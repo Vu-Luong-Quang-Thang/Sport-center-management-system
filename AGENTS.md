@@ -2,6 +2,13 @@
 
 Read `context.md` for project scope, roles, and core flows, and follow `CONTRIBUTING.md` and `docs/SETUP.md` when working in this repository.
 
+## Shared Project Context
+- Use `context.md` as the team's shared reference when planning work, clarifying roles, and deciding which business flow owns a feature.
+- The document is intended to keep collaboration consistent and help the team finish the project; it should guide work without blocking useful improvements.
+- Team members may propose changes that improve delivery, maintainability, or clarity. Discuss proposals that affect scope, roles, business flows, integrations, or architecture before implementing them.
+- When the team approves a material change, update `context.md` and any affected documentation in the same Pull Request so the shared reference remains current.
+- If a task is ambiguous or appears inconsistent with the agreed four-flow scope, raise it with the team instead of silently introducing a different interpretation.
+
 ## 1. Architecture & Stack Constraints
 - **Backend:** ASP.NET Core Web API targeting `.NET 10` (`net10.0`) with Clean Architecture (`Domain`, `Application`, `Infrastructure`, `Api`), `Entity Framework Core 8`, PostgreSQL, and `xUnit`.
   - Keep Entity Framework Core packages on `8.x`; do not upgrade EF Core packages without explicit team approval and full build/test verification.

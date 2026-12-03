@@ -9,7 +9,7 @@ Dự án quản lý trung tâm thể thao của nhóm SWP391.
 - Kiến trúc backend: Clean Architecture
 - Database: PostgreSQL
 - Kiểm thử backend: xUnit
-- Một số tích hợp: VNPay, SePay, SMTP, Cloudinary, Supabase và Gemini
+- Một số tích hợp: VNPay, SePay, SMTP, Cloudinary và Supabase
 
 ## Chuẩn bị môi trường
 

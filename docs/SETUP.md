@@ -43,7 +43,6 @@ dotnet user-secrets set "ConnectionStrings:DefaultConnection" "Host=localhost;Po
 dotnet user-secrets set "Jwt:Secret" "<A_RANDOM_SECRET_AT_LEAST_32_CHARACTERS>" --project backend\SmartGym.Api
 dotnet user-secrets set "Smtp:Password" "<SMTP_PASSWORD>" --project backend\SmartGym.Api
 dotnet user-secrets set "Cloudinary:ApiSecret" "<CLOUDINARY_API_SECRET>" --project backend\SmartGym.Api
-dotnet user-secrets set "Gemini:ApiKey" "<GEMINI_API_KEY>" --project backend\SmartGym.Api
 dotnet user-secrets set "SePay:ApiToken" "<SEPAY_API_TOKEN>" --project backend\SmartGym.Api
 ```
 
