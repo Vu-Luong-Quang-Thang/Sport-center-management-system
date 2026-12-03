@@ -1,6 +1,6 @@
 # Flow 1b – Membership Management (Quản lý gói thành viên)
 
-![Membership Management Diagram](flow-1b-membership-management.png)
+![Membership Management Diagram](<Flow 1b_Membership Management.png>)
 
 Sơ đồ hoạt động (UML Activity Diagram dạng swimlane) mô tả quy trình **hội viên đăng ký gói tập** trên hệ thống **SmartGym**: từ lúc mở trang gói tập, chọn gói, hệ thống kiểm tra điều kiện, cho đến khi tạo subscription và thông báo kết quả.
 
