@@ -42,7 +42,7 @@ public static class BookingEndpoints
             CancellationToken cancellationToken) =>
             await ExecuteAsync(
                 () => service.BookAsync(request.MemberId, classId, request.SubscriptionId, cancellationToken)))
-        .RequireAuthorization(policy => policy.RequireRole("receptionist", "manager"));
+        .RequireAuthorization(policy => policy.RequireRole("receptionist", "center_manager"));
 
         classes.MapPost("/{classId:guid}/cancel-for-member", async (
             Guid classId,
@@ -50,7 +50,7 @@ public static class BookingEndpoints
             BookingService service,
             CancellationToken cancellationToken) =>
             await ExecuteAsync(() => service.CancelAsync(request.MemberId, classId, cancellationToken)))
-        .RequireAuthorization(policy => policy.RequireRole("receptionist", "manager"));
+        .RequireAuthorization(policy => policy.RequireRole("receptionist", "center_manager"));
 
         var schedules = app.MapGroup("/api/schedule").WithTags("Personal Schedule");
 
@@ -78,7 +78,7 @@ public static class BookingEndpoints
             PersonalScheduleService service,
             CancellationToken cancellationToken) =>
             Results.Ok(await service.GetManagerAsync(cancellationToken)))
-        .RequireAuthorization(policy => policy.RequireRole("manager"));
+        .RequireAuthorization(policy => policy.RequireRole("center_manager"));
 
         return app;
     }

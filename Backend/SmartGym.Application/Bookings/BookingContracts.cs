@@ -32,7 +32,4 @@ public sealed record ScheduleEntry(
     string ClassName,
     DateTimeOffset StartsAt,
     DateTimeOffset EndsAt,
-    BookingStatus? BookingStatus,
-    Guid? ParentId,
-    int SessionNumber,
-    int TotalSessions);
+    BookingStatus? BookingStatus);

@@ -5,6 +5,20 @@ namespace SmartGym.Tests.Bookings;
 public sealed class BookingServiceTests
 {
     [Fact]
+    public async Task BookAsync_RejectsEmptyIdentifiers()
+    {
+        var fixture = new Fixture();
+
+        await Assert.ThrowsAsync<ArgumentException>(() => fixture.Service.BookAsync(
+            Guid.Empty, fixture.ClassId, null, CancellationToken.None));
+        await Assert.ThrowsAsync<ArgumentException>(() => fixture.Service.BookAsync(
+            fixture.MemberId, Guid.Empty, null, CancellationToken.None));
+
+        Assert.False(fixture.MembershipWasChecked);
+        Assert.False(fixture.BookWasCalled);
+    }
+
+    [Fact]
     public async Task BookAsync_ReturnsNotFoundBeforeMembershipCheck()
     {
         var fixture = new Fixture { ClassSportId = null };
@@ -51,6 +65,31 @@ public sealed class BookingServiceTests
         Assert.Equal(fixture.SubscriptionId, fixture.CapturedSubscriptionId);
     }
 
+    [Fact]
+    public async Task CancelAsync_RejectsEmptyIdentifiers()
+    {
+        var fixture = new Fixture();
+
+        await Assert.ThrowsAsync<ArgumentException>(() => fixture.Service.CancelAsync(
+            Guid.Empty, fixture.ClassId, CancellationToken.None));
+        await Assert.ThrowsAsync<ArgumentException>(() => fixture.Service.CancelAsync(
+            fixture.MemberId, Guid.Empty, CancellationToken.None));
+
+        Assert.False(fixture.CancelWasCalled);
+    }
+
+    [Fact]
+    public async Task CancelAsync_ForwardsValidatedRequest()
+    {
+        var fixture = new Fixture();
+
+        var result = await fixture.Service.CancelAsync(
+            fixture.MemberId, fixture.ClassId, CancellationToken.None);
+
+        Assert.Equal(BookingOutcome.Cancelled, result.Outcome);
+        Assert.True(fixture.CancelWasCalled);
+    }
+
     private sealed class Fixture : IClassBookingRepository, IMembershipAccessReader
     {
         public Guid MemberId { get; } = Guid.NewGuid();
@@ -62,6 +101,7 @@ public sealed class BookingServiceTests
         public bool HasConflict { get; set; }
         public bool MembershipWasChecked { get; private set; }
         public bool BookWasCalled { get; private set; }
+        public bool CancelWasCalled { get; private set; }
         public Guid? CapturedSubscriptionId { get; private set; }
         public BookingService Service { get; }
 
@@ -98,7 +138,10 @@ public sealed class BookingServiceTests
             return Task.FromResult(new BookingResult(BookingOutcome.Confirmed, classId, Guid.NewGuid()));
         }
 
-        public Task<BookingResult> CancelAsync(Guid memberId, Guid classId, CancellationToken cancellationToken) =>
-            throw new NotSupportedException();
+        public Task<BookingResult> CancelAsync(Guid memberId, Guid classId, CancellationToken cancellationToken)
+        {
+            CancelWasCalled = true;
+            return Task.FromResult(new BookingResult(BookingOutcome.Cancelled, classId, Guid.NewGuid()));
+        }
     }
 }

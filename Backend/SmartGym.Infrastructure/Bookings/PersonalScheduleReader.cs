@@ -25,10 +25,7 @@ public sealed class PersonalScheduleReader(SmartGymDbContext db) : IPersonalSche
                 groupClass.ClassName,
                 groupClass.ScheduleTime,
                 groupClass.ScheduleTime.AddMinutes(groupClass.DurationMinutes),
-                booking.Status,
-                groupClass.ParentId,
-                groupClass.SessionNumber,
-                groupClass.TotalSessions))
+                booking.Status))
         .ToListAsync(cancellationToken);
 
     public async Task<IReadOnlyList<ScheduleEntry>> GetCoachScheduleAsync(
@@ -45,10 +42,7 @@ public sealed class PersonalScheduleReader(SmartGymDbContext db) : IPersonalSche
                 x.ClassName,
                 x.ScheduleTime,
                 x.ScheduleTime.AddMinutes(x.DurationMinutes),
-                null,
-                x.ParentId,
-                x.SessionNumber,
-                x.TotalSessions))
+                null))
             .ToListAsync(cancellationToken);
 
     public async Task<IReadOnlyList<ScheduleEntry>> GetManagerScheduleAsync(CancellationToken cancellationToken) =>
@@ -62,9 +56,6 @@ public sealed class PersonalScheduleReader(SmartGymDbContext db) : IPersonalSche
                 x.ClassName,
                 x.ScheduleTime,
                 x.ScheduleTime.AddMinutes(x.DurationMinutes),
-                null,
-                x.ParentId,
-                x.SessionNumber,
-                x.TotalSessions))
+                null))
             .ToListAsync(cancellationToken);
 }

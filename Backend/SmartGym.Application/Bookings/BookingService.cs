@@ -29,8 +29,13 @@ public sealed class BookingService(
     public Task<BookingResult> CancelAsync(
         Guid memberId,
         Guid classId,
-        CancellationToken cancellationToken) =>
-        repository.CancelAsync(memberId, classId, cancellationToken);
+        CancellationToken cancellationToken)
+    {
+        if (memberId == Guid.Empty || classId == Guid.Empty)
+            throw new ArgumentException("Member and class identifiers are required.");
+
+        return repository.CancelAsync(memberId, classId, cancellationToken);
+    }
 }
 
 public sealed class BookingRuleException(string message) : InvalidOperationException(message);

@@ -15,6 +15,28 @@ public sealed class BookingDomainTests
     }
 
     [Fact]
+    public void GroupClass_ReleaseSeat_MakesCapacityAvailableAgain()
+    {
+        var groupClass = CreateClass(capacity: 1);
+        groupClass.ReserveSeat();
+
+        groupClass.ReleaseSeat();
+
+        Assert.Equal(0, groupClass.CurrentEnrolled);
+        Assert.True(groupClass.HasAvailableSeat);
+    }
+
+    [Fact]
+    public void GroupClass_ReleaseSeat_NeverMakesCountNegative()
+    {
+        var groupClass = CreateClass(capacity: 1);
+
+        groupClass.ReleaseSeat();
+
+        Assert.Equal(0, groupClass.CurrentEnrolled);
+    }
+
+    [Fact]
     public void CancelledBooking_DoesNotOccupySeat()
     {
         var booking = new ClassBooking(

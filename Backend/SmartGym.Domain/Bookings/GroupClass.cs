@@ -12,10 +12,7 @@ public sealed class GroupClass
         string className,
         DateTimeOffset scheduleTime,
         int durationMinutes,
-        int capacity,
-        Guid? parentId = null,
-        int sessionNumber = 1,
-        int totalSessions = 1)
+        int capacity)
     {
         if (string.IsNullOrWhiteSpace(className))
             throw new ArgumentException("Class name is required.", nameof(className));
@@ -32,9 +29,6 @@ public sealed class GroupClass
         ScheduleTime = scheduleTime;
         DurationMinutes = durationMinutes;
         Capacity = capacity;
-        ParentId = parentId;
-        SessionNumber = sessionNumber;
-        TotalSessions = totalSessions;
     }
 
     public Guid Id { get; private set; }
@@ -48,10 +42,6 @@ public sealed class GroupClass
     public int CurrentEnrolled { get; private set; }
     public bool Status { get; private set; } = true;
     public string ApprovalStatus { get; private set; } = "approved";
-    public Guid? ParentId { get; private set; }
-    public int SessionNumber { get; private set; } = 1;
-    public int TotalSessions { get; private set; } = 1;
-
     public DateTimeOffset EndsAt => ScheduleTime.AddMinutes(DurationMinutes);
     public bool IsBookable => Status && ApprovalStatus == "approved" && ScheduleTime > DateTimeOffset.UtcNow;
     public bool HasAvailableSeat => IsBookable && CurrentEnrolled < Capacity;

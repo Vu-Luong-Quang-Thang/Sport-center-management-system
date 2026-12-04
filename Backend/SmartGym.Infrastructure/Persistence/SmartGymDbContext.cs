@@ -25,9 +25,6 @@ public sealed class SmartGymDbContext(DbContextOptions<SmartGymDbContext> option
             entity.Property(x => x.CurrentEnrolled).HasColumnName("current_enrolled");
             entity.Property(x => x.Status).HasColumnName("status");
             entity.Property(x => x.ApprovalStatus).HasColumnName("approval_status").HasMaxLength(20);
-            entity.Property(x => x.ParentId).HasColumnName("parent_id");
-            entity.Property(x => x.SessionNumber).HasColumnName("session_number");
-            entity.Property(x => x.TotalSessions).HasColumnName("total_sessions");
             entity.Ignore(x => x.EndsAt);
             entity.Ignore(x => x.IsBookable);
             entity.Ignore(x => x.HasAvailableSeat);

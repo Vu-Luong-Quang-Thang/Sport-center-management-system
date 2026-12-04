@@ -31,6 +31,7 @@ public sealed class ClassBookingRepository(SmartGymDbContext db) : IClassBooking
             from booking in db.ClassBookings.AsNoTracking()
             join groupClass in db.Classes.AsNoTracking() on booking.ClassId equals groupClass.Id
             where booking.UserId == memberId &&
+                  booking.ClassId != classId &&
                   (booking.Status == BookingStatus.Pending || booking.Status == BookingStatus.Confirmed) &&
                   groupClass.Status &&
                   groupClass.ApprovalStatus == "approved" &&
