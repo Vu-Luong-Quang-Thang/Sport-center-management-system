@@ -48,8 +48,12 @@ pnpm-debug.log*
 *.dmp
 *.bak
 
-# Local tooling
-.agents/
+# AI tooling (ignore local cache/settings, allow shared team skills)
+.agents/*
+!.agents/skills/
 .codex/
 .cursor/
-
+.claude/
+.gemini/
+CLAUDE.local.md
+GEMINI.local.md
