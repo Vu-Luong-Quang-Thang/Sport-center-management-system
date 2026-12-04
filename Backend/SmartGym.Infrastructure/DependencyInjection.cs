@@ -28,6 +28,7 @@ public static partial class DependencyInjection
             options.UseNpgsql(connectionString));
 
         services.AddScoped<IEmailService, LoggingEmailService>();
+        services.AddUserRepositories();
 
         return services;
     }

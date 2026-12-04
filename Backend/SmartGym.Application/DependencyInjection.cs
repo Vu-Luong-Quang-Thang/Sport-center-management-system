@@ -10,6 +10,7 @@ public static partial class DependencyInjection
 {
     public static IServiceCollection AddApplication(this IServiceCollection services)
     {
+        services.AddUserServices();
         return services;
     }
 }
