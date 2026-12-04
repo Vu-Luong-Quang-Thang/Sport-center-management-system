@@ -1,0 +1,34 @@
+namespace SmartGym.Application.Auth;
+
+public sealed record RegisterRequest(
+    string FullName,
+    string Email,
+    string Password,
+    string? PhoneNumber = null,
+    string? Gender = null,
+    DateTime? DateOfBirth = null);
+
+public sealed record LoginRequest(
+    string Email,
+    string Password);
+
+public sealed record AuthUserSummary(
+    Guid Id,
+    string FullName,
+    string Email,
+    string? PhoneNumber,
+    string Role,
+    string? MemberCode,
+    string? AvatarUrl);
+
+public sealed record AuthResponse(
+    string AccessToken,
+    DateTime ExpiresAtUtc,
+    AuthUserSummary User);
+
+public interface IAuthService
+{
+    Task<AuthResponse> RegisterAsync(RegisterRequest request, CancellationToken cancellationToken = default);
+    Task<AuthResponse> LoginAsync(LoginRequest request, CancellationToken cancellationToken = default);
+    Task<AuthUserSummary> GetCurrentUserAsync(Guid userId, CancellationToken cancellationToken = default);
+}

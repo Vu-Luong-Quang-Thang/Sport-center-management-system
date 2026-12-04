@@ -16,6 +16,8 @@ Frontend/.env.*
 !Frontend/.env.example
 backend/**/appsettings.Development.json
 backend/**/appsettings.Local.json
+Backend/**/appsettings.Development.json
+Backend/**/appsettings.Local.json
 **/secrets.json
 **/*.pfx
 **/*.p12

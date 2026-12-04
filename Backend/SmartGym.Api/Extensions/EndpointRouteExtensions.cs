@@ -1,0 +1,34 @@
+using SmartGym.Api.Endpoints.System;
+
+namespace SmartGym.Api.Extensions;
+
+/// <summary>
+/// Central endpoint registration map grouped by business flow.
+/// Each module exposes one <c>Map*Endpoints()</c> extension method inside <c>Endpoints/&lt;Module&gt;/</c>
+/// and adds a single registration line below.
+/// </summary>
+public static class EndpointRouteExtensions
+{
+    public static IEndpointRouteBuilder MapSmartGymEndpoints(this IEndpointRouteBuilder app)
+    {
+        // ── System & Diagnostics ──
+        app.MapHealthEndpoints();
+
+        // ── Flow 1: User & Membership Management (Person 1 & Person 2) ──
+        // app.MapAuthEndpoints();
+        // app.MapUserEndpoints();
+        // app.MapMembershipEndpoints();
+
+        // ── Flow 2: Class Booking & Schedule Management (Person 3, Person 4 & Person 5) ──
+        // app.MapSportEndpoints();
+        // app.MapFacilityEndpoints();
+        // app.MapClassEndpoints();
+        // app.MapBookingEndpoints();
+
+        // ── Flow 3: Payment & Reporting ──
+
+        // ── Flow 4: Training & Attendance Management ──
+
+        return app;
+    }
+}
