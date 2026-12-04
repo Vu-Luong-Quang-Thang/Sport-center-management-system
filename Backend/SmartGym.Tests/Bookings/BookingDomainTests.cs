@@ -1,0 +1,34 @@
+using SmartGym.Domain.Bookings;
+
+namespace SmartGym.Tests.Bookings;
+
+public sealed class BookingDomainTests
+{
+    [Fact]
+    public void GroupClass_PreventsOverbooking()
+    {
+        var groupClass = CreateClass(capacity: 1);
+        groupClass.ReserveSeat();
+
+        Assert.Throws<InvalidOperationException>(groupClass.ReserveSeat);
+        Assert.Equal(1, groupClass.CurrentEnrolled);
+    }
+
+    [Fact]
+    public void CancelledBooking_DoesNotOccupySeat()
+    {
+        var booking = new ClassBooking(
+            Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), null,
+            BookingStatus.Confirmed, DateTimeOffset.UtcNow);
+
+        booking.Cancel(DateTimeOffset.UtcNow);
+
+        Assert.Equal(BookingStatus.Cancelled, booking.Status);
+        Assert.False(booking.OccupiesSeat);
+    }
+
+    private static GroupClass CreateClass(int capacity) =>
+        new(
+            Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(),
+            "Yoga", DateTimeOffset.UtcNow.AddDays(1), 60, capacity);
+}
