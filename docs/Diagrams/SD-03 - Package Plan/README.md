@@ -1,6 +1,6 @@
 # SD-03 – Package Plan (Vòng đời của gói tập)
 
-![State Diagram Package Plan](sd-03-package-plan.png)
+![State Diagram Package Plan](<SD-03 - Package Plan.png>)
 
 ## 1. Sơ đồ này nói về điều gì?
 
