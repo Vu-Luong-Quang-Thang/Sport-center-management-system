@@ -31,6 +31,7 @@ public static partial class DependencyInjection
         services.AddScoped<IEmailService, LoggingEmailService>();
         services.AddUserRepositories();
         services.AddPackageRepositories();
+        services.AddClassInfrastructure();
 
         return services.AddBookingInfrastructure();
     }

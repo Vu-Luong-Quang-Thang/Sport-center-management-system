@@ -34,6 +34,9 @@ public sealed class ClassBookingRepositoryPostgresTests : IAsyncLifetime
                 capacity integer NOT NULL,
                 current_enrolled integer NOT NULL DEFAULT 0,
                 status boolean NOT NULL DEFAULT TRUE,
+                created_at timestamptz NOT NULL DEFAULT now(),
+                level varchar(50) NULL,
+                room varchar(100) NULL,
                 approval_status varchar(50) NOT NULL DEFAULT 'approved'
             );
 
