@@ -29,6 +29,8 @@ public static partial class DependencyInjection
 
         services.AddAuthInfrastructure(configuration);
         services.AddScoped<IEmailService, LoggingEmailService>();
+        services.AddUserRepositories();
+        services.AddPackageRepositories();
         services.AddClassInfrastructure();
 
         return services.AddBookingInfrastructure();

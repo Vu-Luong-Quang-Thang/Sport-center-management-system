@@ -189,6 +189,44 @@ public sealed partial class AccountRecoveryTests
         Assert.Equal(HttpStatusCode.OK, confirmEmail.StatusCode);
     }
 
+    [Fact]
+    public async Task PasswordReset_AllowsPasswordlessFrontDeskMemberToSetInitialPassword()
+    {
+        var emailSink = new CapturingEmailService();
+        await using var app = await CreateTestApplicationAsync(emailSink);
+        using var scope = app.Services.CreateScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<SmartGymDbContext>();
+        var memberRole = await dbContext.Roles.SingleAsync(role => role.Name == RoleNames.Member);
+        var email = "frontdesk-passwordless@smartgym.com";
+        dbContext.Users.Add(new User
+        {
+            RoleId = memberRole.Id,
+            Role = memberRole,
+            FullName = "Front Desk Member",
+            Email = email,
+            PhoneNumber = "0901234567",
+            PasswordHash = null,
+            MemberCode = "MEM-PASSWORDLESS",
+            Status = true,
+            CreatedAt = DateTime.UtcNow
+        });
+        await dbContext.SaveChangesAsync();
+
+        using var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
+        var forgot = await client.PostAsJsonAsync("/api/auth/forgot-password", new ForgotPasswordRequest(email));
+        Assert.Equal(HttpStatusCode.OK, forgot.StatusCode);
+
+        var otp = emailSink.ExtractLatestOtp(email);
+        Assert.NotNull(otp);
+        var reset = await client.PostAsJsonAsync(
+            "/api/auth/reset-password",
+            new ResetPasswordRequest(email, otp, "FirstPassword@123"));
+        Assert.Equal(HttpStatusCode.OK, reset.StatusCode);
+
+        var login = await client.PostAsJsonAsync("/api/auth/login", new LoginRequest(email, "FirstPassword@123"));
+        Assert.Equal(HttpStatusCode.OK, login.StatusCode);
+    }
+
     private static async Task<WebApplication> CreateTestApplicationAsync(IEmailService emailService)
     {
         var dbName = $"recovery-http-tests-{Guid.NewGuid()}";

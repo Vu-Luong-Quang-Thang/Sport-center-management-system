@@ -11,7 +11,10 @@ public static partial class DependencyInjection
     public static IServiceCollection AddApplication(this IServiceCollection services)
     {
         services.AddAuthApplication();
+        services.AddUserServices();
+        services.AddPackageServices();
         services.AddClassApplication();
-        return services.AddBookingApplication();
+        services.AddBookingApplication();
+        return services;
     }
 }

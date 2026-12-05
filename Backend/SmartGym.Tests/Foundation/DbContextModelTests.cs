@@ -27,6 +27,7 @@ public sealed class DbContextModelTests
         Assert.Equal("public", userEntity.GetSchema());
         Assert.Equal("users", userEntity.GetTableName());
         Assert.Equal("password_hash", userEntity.FindProperty(nameof(User.PasswordHash))?.GetColumnName());
+        Assert.True(userEntity.FindProperty(nameof(User.PasswordHash))?.IsNullable);
         Assert.Equal("member_code", userEntity.FindProperty(nameof(User.MemberCode))?.GetColumnName());
         Assert.Equal("role_id", userEntity.FindProperty(nameof(User.RoleId))?.GetColumnName());
     }
