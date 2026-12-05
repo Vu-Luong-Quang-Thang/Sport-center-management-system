@@ -1,21 +1,34 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using SmartGym.Application.Bookings;
-using SmartGym.Infrastructure.Bookings;
+using SmartGym.Application.Abstractions.Email;
+using SmartGym.Infrastructure.Email;
 using SmartGym.Infrastructure.Persistence;
 
 namespace SmartGym.Infrastructure;
 
-public static class DependencyInjection
+/// <summary>
+/// Central entry point for Infrastructure layer registrations (PostgreSQL EF Core, Auth, Email, Repositories).
+/// Declared <c>partial</c> so each module can add a <c>DependencyInjection.&lt;Module&gt;.cs</c> file cleanly without merge conflicts.
+/// </summary>
+public static partial class DependencyInjection
 {
-    public static IServiceCollection AddBookingInfrastructure(
+    public static IServiceCollection AddInfrastructure(
         this IServiceCollection services,
-        string connectionString)
+        IConfiguration configuration)
     {
-        services.AddDbContext<SmartGymDbContext>(options => options.UseNpgsql(connectionString));
-        services.AddScoped<IClassBookingRepository, ClassBookingRepository>();
-        services.AddScoped<IMembershipAccessReader, MembershipAccessReader>();
-        services.AddScoped<IPersonalScheduleReader, PersonalScheduleReader>();
-        return services;
+        var connectionString = configuration.GetConnectionString("DefaultConnection");
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            throw new InvalidOperationException(
+                "ConnectionStrings:DefaultConnection is required. Configure it via appsettings.Development.json or dotnet user-secrets.");
+        }
+
+        services.AddDbContext<SmartGymDbContext>(options =>
+            options.UseNpgsql(connectionString));
+
+        services.AddScoped<IEmailService, LoggingEmailService>();
+
+        return services.AddBookingInfrastructure();
     }
 }

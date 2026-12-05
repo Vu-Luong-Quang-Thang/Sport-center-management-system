@@ -1,54 +1,26 @@
 using Microsoft.EntityFrameworkCore;
-using SmartGym.Domain.Bookings;
 
 namespace SmartGym.Infrastructure.Persistence;
 
-public sealed class SmartGymDbContext(DbContextOptions<SmartGymDbContext> options) : DbContext(options)
+/// <summary>
+/// Shared Entity Framework Core DbContext targeting PostgreSQL (<c>public</c> schema).
+/// <para>
+/// Team convention to prevent merge conflicts:
+/// 1. Do NOT add feature <see cref="DbSet{TEntity}"/> properties or inline mapping rules directly in this file.
+/// 2. Add module DbSets in a sibling partial file: <c>SmartGymDbContext.&lt;Module&gt;.cs</c>.
+/// 3. Add table/column mappings via <see cref="IEntityTypeConfiguration{TEntity}"/> classes under <c>Persistence/Configurations/&lt;Module&gt;/</c>
+///    (auto-discovered by <c>ApplyConfigurationsFromAssembly</c>).
+/// </para>
+/// </summary>
+public partial class SmartGymDbContext(DbContextOptions<SmartGymDbContext> options) : DbContext(options)
 {
-    public DbSet<GroupClass> Classes => Set<GroupClass>();
-    public DbSet<ClassBooking> ClassBookings => Set<ClassBooking>();
-
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
-        modelBuilder.Entity<GroupClass>(entity =>
-        {
-            entity.ToTable("classes");
-            entity.HasKey(x => x.Id);
-            entity.Property(x => x.Id).HasColumnName("id");
-            entity.Property(x => x.SportId).HasColumnName("sport_id");
-            entity.Property(x => x.CoachId).HasColumnName("coach_id");
-            entity.Property(x => x.FacilityId).HasColumnName("facility_id");
-            entity.Property(x => x.ClassName).HasColumnName("class_name").HasMaxLength(200);
-            entity.Property(x => x.ScheduleTime).HasColumnName("schedule_time");
-            entity.Property(x => x.DurationMinutes).HasColumnName("duration_minutes");
-            entity.Property(x => x.Capacity).HasColumnName("capacity");
-            entity.Property(x => x.CurrentEnrolled).HasColumnName("current_enrolled");
-            entity.Property(x => x.Status).HasColumnName("status");
-            entity.Property(x => x.ApprovalStatus).HasColumnName("approval_status").HasMaxLength(20);
-            entity.Ignore(x => x.EndsAt);
-            entity.Ignore(x => x.IsBookable);
-            entity.Ignore(x => x.HasAvailableSeat);
-        });
-
-        modelBuilder.Entity<ClassBooking>(entity =>
-        {
-            entity.ToTable("class_bookings");
-            entity.HasKey(x => x.Id);
-            entity.Property(x => x.Id).HasColumnName("id").HasDefaultValueSql("gen_random_uuid()");
-            entity.Property(x => x.UserId).HasColumnName("user_id");
-            entity.Property(x => x.ClassId).HasColumnName("class_id");
-            entity.Property(x => x.SubscriptionId).HasColumnName("subscription_id");
-            entity.Property(x => x.Status)
-                .HasColumnName("status")
-                .HasConversion(
-                    value => value.ToString().ToLowerInvariant(),
-                    value => Enum.Parse<BookingStatus>(value, true))
-                .HasMaxLength(30);
-            entity.Property(x => x.CreatedAt).HasColumnName("created_at").HasDefaultValueSql("now()");
-            entity.Ignore(x => x.CancelledAt);
-            entity.Ignore(x => x.OccupiesSeat);
-            entity.HasIndex(x => new { x.UserId, x.ClassId }).IsUnique();
-            entity.HasIndex(x => new { x.ClassId, x.Status, x.CreatedAt });
-        });
+        base.OnModelCreating(modelBuilder);
+        modelBuilder.HasDefaultSchema("public");
+        modelBuilder.ApplyConfigurationsFromAssembly(typeof(SmartGymDbContext).Assembly);
+        OnModelCreatingPartial(modelBuilder);
     }
+
+    partial void OnModelCreatingPartial(ModelBuilder modelBuilder);
 }

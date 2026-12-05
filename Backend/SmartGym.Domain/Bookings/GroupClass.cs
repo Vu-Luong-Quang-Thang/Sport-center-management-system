@@ -6,9 +6,9 @@ public sealed class GroupClass
 
     public GroupClass(
         Guid id,
-        Guid sportId,
+        Guid? sportId,
         Guid? coachId,
-        Guid facilityId,
+        Guid? facilityId,
         string className,
         DateTimeOffset scheduleTime,
         int durationMinutes,
@@ -32,9 +32,9 @@ public sealed class GroupClass
     }
 
     public Guid Id { get; private set; }
-    public Guid SportId { get; private set; }
+    public Guid? SportId { get; private set; }
     public Guid? CoachId { get; private set; }
-    public Guid FacilityId { get; private set; }
+    public Guid? FacilityId { get; private set; }
     public string ClassName { get; private set; } = string.Empty;
     public DateTimeOffset ScheduleTime { get; private set; }
     public int DurationMinutes { get; private set; }

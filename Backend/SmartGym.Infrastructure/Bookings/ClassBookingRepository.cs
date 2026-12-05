@@ -1,6 +1,7 @@
 using System.Data;
 using Microsoft.EntityFrameworkCore;
 using SmartGym.Application.Bookings;
+using SmartGym.Application.Common.Exceptions;
 using SmartGym.Domain.Bookings;
 using SmartGym.Infrastructure.Persistence;
 
@@ -8,37 +9,34 @@ namespace SmartGym.Infrastructure.Bookings;
 
 public sealed class ClassBookingRepository(SmartGymDbContext db) : IClassBookingRepository
 {
-    public Task<Guid?> GetClassSportIdAsync(Guid classId, CancellationToken cancellationToken) =>
+    public Task<ClassSportLookup?> GetClassSportAsync(Guid classId, CancellationToken cancellationToken) =>
         db.Classes.AsNoTracking()
             .Where(x => x.Id == classId)
-            .Select(x => (Guid?)x.SportId)
+            .Select(x => new ClassSportLookup(x.SportId))
             .SingleOrDefaultAsync(cancellationToken);
 
-    public async Task<bool> HasScheduleConflictAsync(
+    private async Task<bool> HasScheduleConflictAsync(
         Guid memberId,
         Guid classId,
         CancellationToken cancellationToken)
     {
-        var target = await db.Classes.AsNoTracking()
-            .Where(x => x.Id == classId)
-            .Select(x => new { x.ScheduleTime, x.DurationMinutes })
-            .SingleOrDefaultAsync(cancellationToken);
-        if (target is null)
-            return false;
+        var result = await db.Database.SqlQuery<int>($"""
+            SELECT CASE WHEN EXISTS (
+                SELECT 1
+                FROM classes target
+                JOIN class_bookings cb ON cb.user_id = {memberId}
+                JOIN classes booked_class ON booked_class.id = cb.class_id
+                WHERE target.id = {classId}
+                  AND cb.class_id <> target.id
+                  AND LOWER(CAST(cb.status AS text)) IN ('pending', 'confirmed')
+                  AND booked_class.status = TRUE
+                  AND LOWER(booked_class.approval_status) = 'approved'
+                  AND booked_class.schedule_time < target.schedule_time + make_interval(mins => target.duration_minutes)
+                  AND booked_class.schedule_time + make_interval(mins => booked_class.duration_minutes) > target.schedule_time
+            ) THEN 1 ELSE 0 END AS "Value"
+            """).SingleAsync(cancellationToken);
 
-        var targetEnd = target.ScheduleTime.AddMinutes(target.DurationMinutes);
-        return await (
-            from booking in db.ClassBookings.AsNoTracking()
-            join groupClass in db.Classes.AsNoTracking() on booking.ClassId equals groupClass.Id
-            where booking.UserId == memberId &&
-                  booking.ClassId != classId &&
-                  (booking.Status == BookingStatus.Pending || booking.Status == BookingStatus.Confirmed) &&
-                  groupClass.Status &&
-                  groupClass.ApprovalStatus == "approved" &&
-                  groupClass.ScheduleTime < targetEnd &&
-                  groupClass.ScheduleTime.AddMinutes(groupClass.DurationMinutes) > target.ScheduleTime
-            select booking.Id)
-        .AnyAsync(cancellationToken);
+        return result == 1;
     }
 
     public async Task<BookingResult> BookAsync(
@@ -52,6 +50,9 @@ public sealed class ClassBookingRepository(SmartGymDbContext db) : IClassBooking
         var groupClass = await LockClassAsync(classId, cancellationToken);
         if (groupClass is null)
             return new BookingResult(BookingOutcome.ClassNotFound, classId);
+
+        if (await HasScheduleConflictAsync(memberId, classId, cancellationToken))
+            throw new ConflictException("The class conflicts with the member's current schedule.");
 
         var existing = await db.ClassBookings.SingleOrDefaultAsync(
             x => x.UserId == memberId && x.ClassId == classId,
@@ -149,17 +150,24 @@ public sealed class ClassBookingRepository(SmartGymDbContext db) : IClassBooking
         if (!groupClass.HasAvailableSeat)
             return null;
 
-        var next = await db.ClassBookings
+        var waiting = await db.ClassBookings
             .Where(x => x.ClassId == groupClass.Id && x.Status == BookingStatus.Waiting)
             .OrderBy(x => x.CreatedAt)
             .ThenBy(x => x.Id)
-            .FirstOrDefaultAsync(cancellationToken);
-        if (next is null)
-            return null;
+            .ToListAsync(cancellationToken);
 
-        next.Confirm();
-        groupClass.ReserveSeat();
-        return next.UserId;
+        foreach (var next in waiting)
+        {
+            await LockMemberAsync(next.UserId, cancellationToken);
+            if (await HasScheduleConflictAsync(next.UserId, groupClass.Id, cancellationToken))
+                continue;
+
+            next.Confirm();
+            groupClass.ReserveSeat();
+            return next.UserId;
+        }
+
+        return null;
     }
 
     private Task<GroupClass?> LockClassAsync(Guid classId, CancellationToken cancellationToken) =>

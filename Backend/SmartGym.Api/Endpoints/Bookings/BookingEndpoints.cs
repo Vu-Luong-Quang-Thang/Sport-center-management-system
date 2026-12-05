@@ -1,7 +1,8 @@
 using System.Security.Claims;
 using SmartGym.Application.Bookings;
+using SmartGym.Domain.Constants;
 
-namespace SmartGym.Api.Endpoints;
+namespace SmartGym.Api.Endpoints.Bookings;
 
 public static class BookingEndpoints
 {
@@ -21,7 +22,7 @@ public static class BookingEndpoints
 
             return await ExecuteAsync(
                 () => service.BookAsync(memberId, classId, request.SubscriptionId, cancellationToken));
-        }).RequireAuthorization(policy => policy.RequireRole("member"));
+        }).RequireAuthorization(policy => policy.RequireRole(RoleNames.Member));
 
         classes.MapPost("/{classId:guid}/cancel-booking", async (
             Guid classId,
@@ -33,7 +34,7 @@ public static class BookingEndpoints
                 return Results.Unauthorized();
 
             return await ExecuteAsync(() => service.CancelAsync(memberId, classId, cancellationToken));
-        }).RequireAuthorization(policy => policy.RequireRole("member"));
+        }).RequireAuthorization(policy => policy.RequireRole(RoleNames.Member));
 
         classes.MapPost("/{classId:guid}/book-for-member", async (
             Guid classId,
@@ -42,7 +43,7 @@ public static class BookingEndpoints
             CancellationToken cancellationToken) =>
             await ExecuteAsync(
                 () => service.BookAsync(request.MemberId, classId, request.SubscriptionId, cancellationToken)))
-        .RequireAuthorization(policy => policy.RequireRole("receptionist", "center_manager"));
+        .RequireAuthorization(policy => policy.RequireRole(RoleNames.Receptionist, RoleNames.CenterManager));
 
         classes.MapPost("/{classId:guid}/cancel-for-member", async (
             Guid classId,
@@ -50,7 +51,7 @@ public static class BookingEndpoints
             BookingService service,
             CancellationToken cancellationToken) =>
             await ExecuteAsync(() => service.CancelAsync(request.MemberId, classId, cancellationToken)))
-        .RequireAuthorization(policy => policy.RequireRole("receptionist", "center_manager"));
+        .RequireAuthorization(policy => policy.RequireRole(RoleNames.Receptionist, RoleNames.CenterManager));
 
         var schedules = app.MapGroup("/api/schedule").WithTags("Personal Schedule");
 
@@ -62,7 +63,7 @@ public static class BookingEndpoints
             if (!TryGetUserId(user, out var memberId))
                 return Results.Unauthorized();
             return Results.Ok(await service.GetMemberAsync(memberId, cancellationToken));
-        }).RequireAuthorization(policy => policy.RequireRole("member"));
+        }).RequireAuthorization(policy => policy.RequireRole(RoleNames.Member));
 
         schedules.MapGet("/coach", async (
             ClaimsPrincipal user,
@@ -72,34 +73,27 @@ public static class BookingEndpoints
             if (!TryGetCoachId(user, out var coachId))
                 return Results.Unauthorized();
             return Results.Ok(await service.GetCoachAsync(coachId, cancellationToken));
-        }).RequireAuthorization(policy => policy.RequireRole("coach"));
+        }).RequireAuthorization(policy => policy.RequireRole(RoleNames.Coach));
 
         schedules.MapGet("/manager", async (
             PersonalScheduleService service,
             CancellationToken cancellationToken) =>
             Results.Ok(await service.GetManagerAsync(cancellationToken)))
-        .RequireAuthorization(policy => policy.RequireRole("center_manager"));
+        .RequireAuthorization(policy => policy.RequireRole(RoleNames.CenterManager));
 
         return app;
     }
 
     private static async Task<IResult> ExecuteAsync(Func<Task<BookingResult>> action)
     {
-        try
+        var result = await action();
+        return result.Outcome switch
         {
-            var result = await action();
-            return result.Outcome switch
-            {
-                BookingOutcome.ClassNotFound or BookingOutcome.BookingNotFound => Results.NotFound(result),
-                BookingOutcome.ClassUnavailable => Results.Conflict(result),
-                BookingOutcome.AlreadyBooked or BookingOutcome.AlreadyWaitlisted => Results.Ok(result),
-                _ => Results.Ok(result)
-            };
-        }
-        catch (BookingRuleException exception)
-        {
-            return Results.Conflict(new { message = exception.Message });
-        }
+            BookingOutcome.ClassNotFound or BookingOutcome.BookingNotFound => Results.NotFound(result),
+            BookingOutcome.ClassUnavailable => Results.Conflict(result),
+            BookingOutcome.AlreadyBooked or BookingOutcome.AlreadyWaitlisted => Results.Ok(result),
+            _ => Results.Ok(result)
+        };
     }
 
     private static bool TryGetUserId(ClaimsPrincipal user, out Guid userId) =>

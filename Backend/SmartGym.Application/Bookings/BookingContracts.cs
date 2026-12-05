@@ -26,10 +26,12 @@ public sealed record BookingResult(
 
 public sealed record ScheduleEntry(
     Guid ClassId,
-    Guid SportId,
+    Guid? SportId,
     Guid? CoachId,
-    Guid FacilityId,
+    Guid? FacilityId,
     string ClassName,
     DateTimeOffset StartsAt,
     DateTimeOffset EndsAt,
     BookingStatus? BookingStatus);
+
+public sealed record ClassSportLookup(Guid? SportId);

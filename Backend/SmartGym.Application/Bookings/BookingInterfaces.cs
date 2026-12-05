@@ -11,8 +11,7 @@ public interface IMembershipAccessReader
 
 public interface IClassBookingRepository
 {
-    Task<Guid?> GetClassSportIdAsync(Guid classId, CancellationToken cancellationToken);
-    Task<bool> HasScheduleConflictAsync(Guid memberId, Guid classId, CancellationToken cancellationToken);
+    Task<ClassSportLookup?> GetClassSportAsync(Guid classId, CancellationToken cancellationToken);
     Task<BookingResult> BookAsync(
         Guid memberId,
         Guid classId,

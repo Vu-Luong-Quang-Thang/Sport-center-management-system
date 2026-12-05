@@ -21,7 +21,7 @@ public sealed class BookingServiceTests
     [Fact]
     public async Task BookAsync_ReturnsNotFoundBeforeMembershipCheck()
     {
-        var fixture = new Fixture { ClassSportId = null };
+        var fixture = new Fixture { ClassSport = null };
 
         var result = await fixture.Service.BookAsync(
             fixture.MemberId, fixture.ClassId, null, CancellationToken.None);
@@ -35,21 +35,23 @@ public sealed class BookingServiceTests
     {
         var fixture = new Fixture { HasMembership = false };
 
-        await Assert.ThrowsAsync<BookingRuleException>(() => fixture.Service.BookAsync(
+        await Assert.ThrowsAsync<SmartGym.Application.Common.Exceptions.ConflictException>(() => fixture.Service.BookAsync(
             fixture.MemberId, fixture.ClassId, null, CancellationToken.None));
 
         Assert.False(fixture.BookWasCalled);
     }
 
     [Fact]
-    public async Task BookAsync_RejectsScheduleConflict()
+    public async Task BookAsync_ReturnsUnavailableWhenClassHasNoSport()
     {
-        var fixture = new Fixture { HasConflict = true };
+        var fixture = new Fixture { ClassSport = new ClassSportLookup(null) };
 
-        await Assert.ThrowsAsync<BookingRuleException>(() => fixture.Service.BookAsync(
-            fixture.MemberId, fixture.ClassId, null, CancellationToken.None));
+        var result = await fixture.Service.BookAsync(
+            fixture.MemberId, fixture.ClassId, null, CancellationToken.None);
 
+        Assert.Equal(BookingOutcome.ClassUnavailable, result.Outcome);
         Assert.False(fixture.BookWasCalled);
+        Assert.False(fixture.MembershipWasChecked);
     }
 
     [Fact]
@@ -96,9 +98,8 @@ public sealed class BookingServiceTests
         public Guid ClassId { get; } = Guid.NewGuid();
         public Guid SportId { get; } = Guid.NewGuid();
         public Guid SubscriptionId { get; } = Guid.NewGuid();
-        public Guid? ClassSportId { get; set; }
+        public ClassSportLookup? ClassSport { get; set; }
         public bool HasMembership { get; set; } = true;
-        public bool HasConflict { get; set; }
         public bool MembershipWasChecked { get; private set; }
         public bool BookWasCalled { get; private set; }
         public bool CancelWasCalled { get; private set; }
@@ -107,12 +108,12 @@ public sealed class BookingServiceTests
 
         public Fixture()
         {
-            ClassSportId = SportId;
+            ClassSport = new ClassSportLookup(SportId);
             Service = new BookingService(this, this);
         }
 
-        public Task<Guid?> GetClassSportIdAsync(Guid classId, CancellationToken cancellationToken) =>
-            Task.FromResult(ClassSportId);
+        public Task<ClassSportLookup?> GetClassSportAsync(Guid classId, CancellationToken cancellationToken) =>
+            Task.FromResult(ClassSport);
 
         public Task<bool> HasActiveAccessAsync(
             Guid memberId,
@@ -123,9 +124,6 @@ public sealed class BookingServiceTests
             MembershipWasChecked = true;
             return Task.FromResult(HasMembership);
         }
-
-        public Task<bool> HasScheduleConflictAsync(Guid memberId, Guid classId, CancellationToken cancellationToken) =>
-            Task.FromResult(HasConflict);
 
         public Task<BookingResult> BookAsync(
             Guid memberId,
