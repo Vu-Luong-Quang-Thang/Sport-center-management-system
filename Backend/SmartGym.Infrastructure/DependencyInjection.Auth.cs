@@ -16,8 +16,10 @@ public static partial class DependencyInjection
         jwtOptions.EnsureValid();
 
         services.Configure<JwtOptions>(configuration.GetSection(JwtOptions.SectionName));
+        services.AddSingleton(TimeProvider.System);
         services.AddSingleton<IPasswordHasher, PasswordHasher>();
         services.AddSingleton<ITokenService, TokenService>();
+        services.AddSingleton<IOneTimeTokenStore, HashedOneTimeTokenStore>();
         services.AddScoped<IAuthUserRepository, AuthUserRepository>();
 
         return services;

@@ -40,6 +40,20 @@ public sealed class AuthUserRepository(SmartGymDbContext dbContext) : IAuthUserR
             .Include(u => u.Role)
             .FirstOrDefaultAsync(u => u.Id == userId, cancellationToken);
 
+    public Task<User?> GetTrackedByIdAsync(
+        Guid userId,
+        CancellationToken cancellationToken = default) =>
+        dbContext.Users
+            .FirstOrDefaultAsync(u => u.Id == userId, cancellationToken);
+
+    public Task<User?> GetTrackedByEmailAsync(
+        string normalizedEmail,
+        CancellationToken cancellationToken = default) =>
+        dbContext.Users
+            .FirstOrDefaultAsync(
+                u => u.Email != null && u.Email.ToLower() == normalizedEmail,
+                cancellationToken);
+
     public Task<Role?> GetRoleByNameAsync(
         string roleName,
         CancellationToken cancellationToken = default)
@@ -102,4 +116,7 @@ public sealed class AuthUserRepository(SmartGymDbContext dbContext) : IAuthUserR
         await dbContext.Users.AddAsync(user, cancellationToken);
         await dbContext.SaveChangesAsync(cancellationToken);
     }
+
+    public Task SaveChangesAsync(CancellationToken cancellationToken = default) =>
+        dbContext.SaveChangesAsync(cancellationToken);
 }

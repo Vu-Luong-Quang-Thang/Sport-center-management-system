@@ -1,4 +1,3 @@
-using System.Net.Mail;
 using System.Text.RegularExpressions;
 using SmartGym.Application.Abstractions.Authentication;
 using SmartGym.Application.Common.Exceptions;
@@ -27,8 +26,8 @@ public sealed partial class AuthService(
             throw new DomainException("Họ và tên phải từ 2 đến 100 ký tự.");
         }
 
-        var normalizedEmail = NormalizeAndValidateEmail(request.Email);
-        ValidatePasswordStrength(request.Password);
+        var normalizedEmail = CredentialValidator.NormalizeAndValidateEmail(request.Email);
+        CredentialValidator.ValidatePasswordStrength(request.Password);
 
         var normalizedPhone = NormalizeAndValidatePhone(request.PhoneNumber);
         var normalizedGender = NormalizeOptionalGender(request.Gender);
@@ -187,32 +186,6 @@ public sealed partial class AuthService(
             canonicalRole,
             user.MemberCode,
             user.AvatarUrl);
-
-    private static string NormalizeAndValidateEmail(string? rawEmail)
-    {
-        var email = rawEmail?.Trim().ToLowerInvariant() ?? string.Empty;
-        if (string.IsNullOrWhiteSpace(email) || email.Length > 100)
-        {
-            throw new DomainException("Email không hợp lệ.");
-        }
-
-        if (!MailAddress.TryCreate(email, out var parsed) ||
-            !string.Equals(parsed.Address, email, StringComparison.OrdinalIgnoreCase) ||
-            !parsed.Host.Contains('.', StringComparison.Ordinal))
-        {
-            throw new DomainException("Định dạng email không hợp lệ.");
-        }
-
-        return email;
-    }
-
-    private static void ValidatePasswordStrength(string? password)
-    {
-        if (string.IsNullOrWhiteSpace(password) || password.Length is < 6 or > 128)
-        {
-            throw new DomainException("Mật khẩu phải từ 6 đến 128 ký tự.");
-        }
-    }
 
     private static string? NormalizeAndValidatePhone(string? rawPhone)
     {

@@ -12,7 +12,10 @@ public interface IAuthUserRepository
     Task<bool> PhoneNumberExistsAsync(string normalizedPhone, CancellationToken cancellationToken = default);
     Task<User?> GetByEmailWithRoleAsync(string normalizedEmail, CancellationToken cancellationToken = default);
     Task<User?> GetByIdWithRoleAsync(Guid userId, CancellationToken cancellationToken = default);
+    Task<User?> GetTrackedByIdAsync(Guid userId, CancellationToken cancellationToken = default);
+    Task<User?> GetTrackedByEmailAsync(string normalizedEmail, CancellationToken cancellationToken = default);
     Task<Role?> GetRoleByNameAsync(string roleName, CancellationToken cancellationToken = default);
     Task<Guid?> FindCoachIdByUserIdAsync(Guid userId, CancellationToken cancellationToken = default);
     Task AddUserAsync(User user, CancellationToken cancellationToken = default);
+    Task SaveChangesAsync(CancellationToken cancellationToken = default);
 }
