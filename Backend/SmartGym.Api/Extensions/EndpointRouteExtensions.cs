@@ -1,3 +1,4 @@
+using SmartGym.Api.Endpoints.Auth;
 using SmartGym.Api.Endpoints.System;
 
 namespace SmartGym.Api.Extensions;
@@ -15,7 +16,7 @@ public static class EndpointRouteExtensions
         app.MapHealthEndpoints();
 
         // ── Flow 1: User & Membership Management (Person 1 & Person 2) ──
-        // app.MapAuthEndpoints();
+        app.MapAuthEndpoints();
         // app.MapUserEndpoints();
         // app.MapMembershipEndpoints();
 
