@@ -13,7 +13,7 @@ public sealed class BookingService(
         CancellationToken cancellationToken)
     {
         if (memberId == Guid.Empty || classId == Guid.Empty)
-            throw new ArgumentException("Member and class identifiers are required.");
+            throw new ValidationException("Member and class identifiers are required.");
 
         var classSport = await repository.GetClassSportAsync(classId, cancellationToken);
         if (classSport is null)
@@ -34,7 +34,7 @@ public sealed class BookingService(
         CancellationToken cancellationToken)
     {
         if (memberId == Guid.Empty || classId == Guid.Empty)
-            throw new ArgumentException("Member and class identifiers are required.");
+            throw new ValidationException("Member and class identifiers are required.");
 
         return repository.CancelAsync(memberId, classId, cancellationToken);
     }

@@ -1,4 +1,5 @@
 using SmartGym.Application.Bookings;
+using SmartGym.Application.Common.Exceptions;
 
 namespace SmartGym.Tests.Bookings;
 
@@ -9,9 +10,9 @@ public sealed class BookingServiceTests
     {
         var fixture = new Fixture();
 
-        await Assert.ThrowsAsync<ArgumentException>(() => fixture.Service.BookAsync(
+        await Assert.ThrowsAsync<ValidationException>(() => fixture.Service.BookAsync(
             Guid.Empty, fixture.ClassId, null, CancellationToken.None));
-        await Assert.ThrowsAsync<ArgumentException>(() => fixture.Service.BookAsync(
+        await Assert.ThrowsAsync<ValidationException>(() => fixture.Service.BookAsync(
             fixture.MemberId, Guid.Empty, null, CancellationToken.None));
 
         Assert.False(fixture.MembershipWasChecked);
@@ -72,9 +73,9 @@ public sealed class BookingServiceTests
     {
         var fixture = new Fixture();
 
-        await Assert.ThrowsAsync<ArgumentException>(() => fixture.Service.CancelAsync(
+        await Assert.ThrowsAsync<ValidationException>(() => fixture.Service.CancelAsync(
             Guid.Empty, fixture.ClassId, CancellationToken.None));
-        await Assert.ThrowsAsync<ArgumentException>(() => fixture.Service.CancelAsync(
+        await Assert.ThrowsAsync<ValidationException>(() => fixture.Service.CancelAsync(
             fixture.MemberId, Guid.Empty, CancellationToken.None));
 
         Assert.False(fixture.CancelWasCalled);

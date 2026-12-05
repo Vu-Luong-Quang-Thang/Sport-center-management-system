@@ -17,7 +17,8 @@ public sealed class GlobalExceptionHandler(ILogger<GlobalExceptionHandler> logge
     {
         var (statusCode, title) = exception switch
         {
-            DomainException or ArgumentException => (StatusCodes.Status400BadRequest, "Invalid request"),
+            DomainException or ValidationException or ArgumentException =>
+                (StatusCodes.Status400BadRequest, "Invalid request"),
             UnauthorizedAppException => (StatusCodes.Status401Unauthorized, "Unauthorized"),
             ForbiddenException => (StatusCodes.Status403Forbidden, "Forbidden"),
             NotFoundException => (StatusCodes.Status404NotFound, "Resource not found"),
@@ -31,15 +32,18 @@ public sealed class GlobalExceptionHandler(ILogger<GlobalExceptionHandler> logge
                 httpContext.Request.Method, httpContext.Request.Path);
         }
 
+        var detail = statusCode >= 500
+            ? "An unexpected error occurred. Please try again later."
+            : exception.Message;
+
         var problemDetails = new ProblemDetails
         {
             Status = statusCode,
             Title = title,
-            Detail = statusCode >= 500
-                ? "An unexpected error occurred. Please try again later."
-                : exception.Message,
+            Detail = detail,
             Instance = httpContext.Request.Path
         };
+        problemDetails.Extensions["message"] = detail;
 
         httpContext.Response.StatusCode = statusCode;
         await httpContext.Response.WriteAsJsonAsync(problemDetails, cancellationToken);

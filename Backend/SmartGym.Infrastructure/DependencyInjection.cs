@@ -27,6 +27,7 @@ public static partial class DependencyInjection
         services.AddDbContext<SmartGymDbContext>(options =>
             options.UseNpgsql(connectionString));
 
+        services.AddAuthInfrastructure(configuration);
         services.AddScoped<IEmailService, LoggingEmailService>();
 
         return services.AddBookingInfrastructure();
