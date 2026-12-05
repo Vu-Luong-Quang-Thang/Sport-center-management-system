@@ -40,6 +40,22 @@ public static class AuthenticationExtensions
                         problem.Extensions["message"] = detail;
 
                         await context.Response.WriteAsJsonAsync(problem, context.HttpContext.RequestAborted);
+                    },
+                    OnForbidden = async context =>
+                    {
+                        context.Response.StatusCode = StatusCodes.Status403Forbidden;
+
+                        const string detail = "Bạn không có quyền truy cập chức năng này.";
+                        var problem = new ProblemDetails
+                        {
+                            Status = StatusCodes.Status403Forbidden,
+                            Title = "Forbidden",
+                            Detail = detail,
+                            Instance = context.Request.Path
+                        };
+                        problem.Extensions["message"] = detail;
+
+                        await context.Response.WriteAsJsonAsync(problem, context.HttpContext.RequestAborted);
                     }
                 };
             });

@@ -1,5 +1,6 @@
 using SmartGym.Api.Common;
 using SmartGym.Api.Extensions;
+using SmartGym.Api.Security;
 using SmartGym.Application;
 using SmartGym.Application.Abstractions.Authentication;
 using SmartGym.Infrastructure;
@@ -15,7 +16,7 @@ builder.Services.AddScoped<ICurrentUserService, CurrentUserService>();
 // ── Cross-Cutting API Policies (CORS, Auth, Swagger) ──
 builder.Services.AddSmartGymCors(builder.Configuration);
 builder.Services.AddSmartGymAuthentication(builder.Configuration);
-builder.Services.AddAuthorization();
+builder.Services.AddSmartGymAuthorization();
 builder.Services.AddSmartGymSwagger();
 
 // ── Clean Architecture Layers ──
