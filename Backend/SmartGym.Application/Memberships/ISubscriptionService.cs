@@ -6,4 +6,6 @@ public interface ISubscriptionService
     Task<SubscriptionResponse> SubscribeAsync(SubscriptionWriteRequest request, CancellationToken cancellationToken = default);
     Task<SubscriptionResponse> RenewAsync(Guid subscriptionId, SubscriptionRenewalRequest request, CancellationToken cancellationToken = default);
     Task<SubscriptionResponse> CancelAsync(Guid subscriptionId, CancellationToken cancellationToken = default);
+    Task<SubscriptionResponse> SuspendAsync(Guid subscriptionId, CancellationToken cancellationToken = default);
+    Task<SubscriptionResponse> ReactivateAsync(Guid subscriptionId, CancellationToken cancellationToken = default);
 }

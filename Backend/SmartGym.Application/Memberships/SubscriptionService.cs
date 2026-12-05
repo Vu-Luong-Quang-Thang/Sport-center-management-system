@@ -3,6 +3,7 @@ using SmartGym.Application.Abstractions.Authentication;
 using SmartGym.Application.Common.Exceptions;
 using SmartGym.Domain.Constants;
 using SmartGym.Domain.Entities;
+using SmartGym.Domain.Enums;
 
 namespace SmartGym.Application.Memberships;
 
@@ -43,8 +44,8 @@ public sealed class SubscriptionService(
         var current = await subscriptions.GetByIdAsync(subscriptionId, cancellationToken)
             ?? throw new NotFoundException("Không tìm thấy đăng ký.");
         EnsureCanManage(current.UserId);
-        if (!string.Equals(current.PaymentStatus, "completed", StringComparison.OrdinalIgnoreCase))
-            throw new ConflictException("Chỉ đăng ký đã thanh toán mới được gia hạn.");
+        if (!SubscriptionLifecycleRules.IsStatus(current, SubscriptionPaymentStatuses.Completed))
+            throw new ConflictException("Chỉ đăng ký đã thanh toán và chưa bị hủy/tạm ngưng mới được gia hạn.");
         if (string.IsNullOrWhiteSpace(current.PackageId))
             throw new ConflictException("Đăng ký không còn package để gia hạn.");
 
@@ -64,38 +65,73 @@ public sealed class SubscriptionService(
         return Map(renewal);
     }
 
+    public async Task<SubscriptionResponse> SuspendAsync(Guid subscriptionId, CancellationToken cancellationToken = default)
+    {
+        var actorId = RequireCenterManager();
+        var subscription = await subscriptions.GetByIdAsync(subscriptionId, cancellationToken)
+            ?? throw new NotFoundException("Không tìm thấy đăng ký.");
+
+        if (SubscriptionLifecycleRules.IsStatus(subscription, SubscriptionPaymentStatuses.Suspended))
+            return Map(subscription);
+        if (!SubscriptionLifecycleRules.CanSuspend(subscription, DateTime.UtcNow.Date))
+            throw new ConflictException("Chỉ đăng ký đã thanh toán và còn hiệu lực mới được tạm ngưng.");
+
+        var previous = Snapshot(subscription);
+        subscription.PaymentStatus = SubscriptionPaymentStatuses.Suspended;
+        AddAudit(actorId, subscription, "subscription.suspended", previous);
+        await subscriptions.SaveChangesAsync(cancellationToken);
+
+        return Map(subscription);
+    }
+
+    public async Task<SubscriptionResponse> ReactivateAsync(Guid subscriptionId, CancellationToken cancellationToken = default)
+    {
+        var actorId = RequireCenterManager();
+        var subscription = await subscriptions.GetByIdAsync(subscriptionId, cancellationToken)
+            ?? throw new NotFoundException("Không tìm thấy đăng ký.");
+
+        if (!SubscriptionLifecycleRules.CanReactivate(subscription, DateTime.UtcNow.Date))
+            throw new ConflictException("Chỉ đăng ký đang tạm ngưng và còn hạn mới được kích hoạt lại.");
+
+        var previous = Snapshot(subscription);
+        subscription.PaymentStatus = SubscriptionPaymentStatuses.Completed;
+        AddAudit(actorId, subscription, "subscription.reactivated", previous);
+        await subscriptions.SaveChangesAsync(cancellationToken);
+
+        return Map(subscription);
+    }
+
     public async Task<SubscriptionResponse> CancelAsync(Guid subscriptionId, CancellationToken cancellationToken = default)
     {
         var subscription = await subscriptions.GetByIdAsync(subscriptionId, cancellationToken)
             ?? throw new NotFoundException("Không tìm thấy đăng ký.");
         EnsureCanManage(subscription.UserId);
 
+        if (SubscriptionLifecycleRules.IsStatus(subscription, SubscriptionPaymentStatuses.Cancelled))
+            return Map(subscription);
+
         var today = DateTime.UtcNow.Date;
-        if (subscription.EndDate.Date >= today)
+        if (SubscriptionLifecycleRules.IsStatus(subscription, SubscriptionPaymentStatuses.Expired)
+            || subscription.EndDate.Date < today)
         {
-            var oldValue = JsonSerializer.Serialize(new
-            {
-                paymentStatus = subscription.PaymentStatus,
-                endDate = subscription.EndDate
-            });
-            subscription.EndDate = today.AddDays(-1);
-            subscription.PaymentStatus = "cancelled";
-            subscription.AutoRenew = false;
-            auditLogs.Add(new AuditLog
-            {
-                ActorId = currentUser.UserId,
-                Action = "subscription.cancelled",
-                EntityType = "subscription",
-                EntityId = subscription.Id,
-                OldValue = oldValue,
-                NewValue = JsonSerializer.Serialize(new
-                {
-                    paymentStatus = subscription.PaymentStatus,
-                    endDate = subscription.EndDate
-                })
-            });
-            await subscriptions.SaveChangesAsync(cancellationToken);
+            // Leave an ended subscription untouched; the expiry worker owns expiration transitions.
+            return Map(subscription);
         }
+
+        var canCancel = SubscriptionLifecycleRules.IsStatus(subscription, SubscriptionPaymentStatuses.Pending)
+            || SubscriptionLifecycleRules.IsStatus(subscription, SubscriptionPaymentStatuses.Completed)
+            || SubscriptionLifecycleRules.IsStatus(subscription, SubscriptionPaymentStatuses.Suspended);
+        if (!canCancel)
+            throw new ConflictException("Trạng thái đăng ký hiện tại không thể hủy.");
+
+        var actorId = currentUser.UserId
+            ?? throw new UnauthorizedAppException("Không xác định được tài khoản hiện tại.");
+        var previous = Snapshot(subscription);
+        subscription.EndDate = today.AddDays(-1);
+        subscription.PaymentStatus = SubscriptionPaymentStatuses.Cancelled;
+        subscription.AutoRenew = false;
+        AddAudit(actorId, subscription, "subscription.cancelled", previous);
+        await subscriptions.SaveChangesAsync(cancellationToken);
 
         return Map(subscription);
     }
@@ -103,26 +139,58 @@ public sealed class SubscriptionService(
     private Guid RequireUserId() => currentUser.UserId
         ?? throw new UnauthorizedAppException("Không xác định được tài khoản hiện tại.");
 
+    private Guid RequireCenterManager()
+    {
+        var userId = RequireUserId();
+        if (!RoleNames.TryParseUserRole(currentUser.Role, out var role) || role != UserRole.CenterManager)
+            throw new ForbiddenException("Chỉ quản lý trung tâm được phép tạm ngưng hoặc kích hoạt lại đăng ký.");
+        return userId;
+    }
+
     private void EnsureCanManage(Guid ownerId)
     {
         if (currentUser.UserId == ownerId) return;
-        if (string.Equals(currentUser.Role, RoleNames.CenterManager, StringComparison.OrdinalIgnoreCase)
-            || string.Equals(currentUser.Role, RoleNames.Receptionist, StringComparison.OrdinalIgnoreCase)) return;
+        if (RoleNames.TryParseUserRole(currentUser.Role, out var role)
+            && role is UserRole.CenterManager or UserRole.Receptionist) return;
         throw new ForbiddenException("Không có quyền thao tác đăng ký của người dùng khác.");
     }
 
-    private static SubscriptionResponse Map(Subscription subscription) => new(
-        subscription.Id,
-        subscription.UserId,
-        subscription.PackageId,
-        subscription.Package?.Name,
-        subscription.BillingPeriod,
-        subscription.TotalAmount,
-        subscription.PaymentMethod,
-        subscription.PaymentStatus,
-        subscription.StartDate,
-        subscription.EndDate,
-        subscription.AutoRenew,
-        string.Equals(subscription.PaymentStatus, "completed", StringComparison.OrdinalIgnoreCase)
-            && subscription.EndDate.Date >= DateTime.UtcNow.Date);
+    private void AddAudit(Guid actorId, Subscription subscription, string action, object previousState) =>
+        auditLogs.Add(new AuditLog
+        {
+            ActorId = actorId,
+            Action = action,
+            EntityType = "subscription",
+            EntityId = subscription.Id,
+            OldValue = JsonSerializer.Serialize(previousState),
+            NewValue = JsonSerializer.Serialize(Snapshot(subscription))
+        });
+
+    private static object Snapshot(Subscription subscription) => new
+    {
+        paymentStatus = subscription.PaymentStatus,
+        startDate = subscription.StartDate,
+        endDate = subscription.EndDate,
+        autoRenew = subscription.AutoRenew
+    };
+
+    private static SubscriptionResponse Map(Subscription subscription)
+    {
+        var today = DateTime.UtcNow.Date;
+        return new SubscriptionResponse(
+            subscription.Id,
+            subscription.UserId,
+            subscription.PackageId,
+            subscription.Package?.Name,
+            subscription.BillingPeriod,
+            subscription.TotalAmount,
+            subscription.PaymentMethod,
+            subscription.PaymentStatus,
+            subscription.StartDate,
+            subscription.EndDate,
+            subscription.AutoRenew,
+            SubscriptionLifecycleRules.IsStatus(subscription, SubscriptionPaymentStatuses.Completed)
+                && subscription.StartDate.Date <= today
+                && subscription.EndDate.Date >= today);
+    }
 }

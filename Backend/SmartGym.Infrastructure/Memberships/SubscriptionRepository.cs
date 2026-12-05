@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using SmartGym.Application.Memberships;
+using SmartGym.Domain.Constants;
 using SmartGym.Domain.Entities;
 using SmartGym.Infrastructure.Persistence;
 
@@ -25,8 +26,8 @@ public sealed class SubscriptionRepository(SmartGymDbContext dbContext) : ISubsc
 
     public Task<int> ExpireOverdueAsync(DateTime utcDate, CancellationToken cancellationToken = default) =>
         dbContext.Subscriptions
-            .Where(x => x.PaymentStatus == "completed" && x.EndDate < utcDate.Date)
-            .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.PaymentStatus, "expired"), cancellationToken);
+            .Where(SubscriptionLifecycleRules.OverdueCompletedAt(utcDate))
+            .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.PaymentStatus, SubscriptionPaymentStatuses.Expired), cancellationToken);
 
     private IQueryable<Subscription> QuerySubscriptions() => dbContext.Subscriptions
         .Include(x => x.Package)

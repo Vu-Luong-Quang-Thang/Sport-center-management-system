@@ -32,6 +32,7 @@ public sealed class FrontDeskRegistrationServiceTests
         Assert.Single(registrations.Subscriptions);
         Assert.Single(registrations.Audits);
         Assert.Equal(role.Id, registrations.Users[0].RoleId);
+        Assert.Null(registrations.Users[0].PasswordHash);
     }
 
     [Fact]
