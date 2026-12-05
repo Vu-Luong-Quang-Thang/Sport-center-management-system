@@ -38,6 +38,6 @@ Mô tả vòng đời và các bước chuyển đổi trạng thái của một
 
 ## 5. File nguồn & Liên kết hệ thống
 * **Ảnh sơ đồ (nhúng sẵn XML Draw.io):** [`./sd-01-user-account.drawio.png`](./sd-01-user-account.drawio.png)
-* **Bảng DB liên quan:** `users` (`status`), `roles`, `audit_logs`
-* **API liên quan (Flow 1):** `POST /api/auth/register`, `PATCH /api/users/{id}/status`
-
+* **Bảng DB liên quan:** `users` (`status` kiểu `BOOLEAN`), `roles`, `audit_logs`
+  * *Ghi chú ánh xạ DB (Block 3 tuần):* `Active` tương ứng `users.status = true` (tài khoản đăng ký mới qua `POST /api/auth/register` tự kích hoạt ngay và hỗ trợ xác thực email qua `POST /api/auth/verify-email`); `Suspended` / `Inactive` tương ứng `users.status = false` kèm ghi vết chi tiết trong `audit_logs`.
+* **API liên quan (Flow 1):** `POST /api/auth/register`, `POST /api/auth/verify-email`, `PUT /api/users/{id}/status`
