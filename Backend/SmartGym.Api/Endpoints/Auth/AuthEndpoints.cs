@@ -69,6 +69,8 @@ public static partial class AuthEndpoints
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound);
 
+        group.MapAccountRecoveryEndpoints();
+
         return app;
     }
 }
