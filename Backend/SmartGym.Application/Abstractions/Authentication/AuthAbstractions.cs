@@ -14,11 +14,19 @@ public interface ICurrentUserService
 public interface IPasswordHasher
 {
     string Hash(string password);
-    bool Verify(string password, string storedHash);
+    bool Verify(string password, string? storedHash);
 }
+
+public sealed record GeneratedJwtToken(
+    string AccessToken,
+    DateTime ExpiresAtUtc);
 
 public interface ITokenService
 {
     string GenerateJwtToken(User user, string roleName);
+    GeneratedJwtToken CreateToken(
+        User user,
+        string roleName,
+        IReadOnlyDictionary<string, string>? additionalClaims = null);
     ClaimsPrincipal? ValidateToken(string token);
 }

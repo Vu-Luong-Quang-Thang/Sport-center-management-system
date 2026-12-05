@@ -31,15 +31,18 @@ public sealed class GlobalExceptionHandler(ILogger<GlobalExceptionHandler> logge
                 httpContext.Request.Method, httpContext.Request.Path);
         }
 
+        var detail = statusCode >= 500
+            ? "An unexpected error occurred. Please try again later."
+            : exception.Message;
+
         var problemDetails = new ProblemDetails
         {
             Status = statusCode,
             Title = title,
-            Detail = statusCode >= 500
-                ? "An unexpected error occurred. Please try again later."
-                : exception.Message,
+            Detail = detail,
             Instance = httpContext.Request.Path
         };
+        problemDetails.Extensions["message"] = detail;
 
         httpContext.Response.StatusCode = statusCode;
         await httpContext.Response.WriteAsJsonAsync(problemDetails, cancellationToken);
