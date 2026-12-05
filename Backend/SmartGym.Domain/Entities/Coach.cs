@@ -10,7 +10,7 @@ public sealed class Coach
     public string? Specialty { get; set; }
     public string? Bio { get; set; }
     public int? ExperienceYears { get; set; }
-    public double? Rating { get; set; }
+    public decimal? Rating { get; set; }
     public bool Status { get; set; } = true;
 
     public User User { get; set; } = null!;

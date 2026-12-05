@@ -67,11 +67,15 @@ public sealed class FrontDeskRegistrationService(
         }).ToList();
         var audit = new AuditLog
         {
-            ActorUserId = currentUser.UserId,
+            ActorId = currentUser.UserId,
             Action = "front_desk.member_registered",
             EntityType = "user",
-            EntityId = member.Id.ToString("D"),
-            Details = $"member_code={member.MemberCode}; subscription_id={subscription.Id:D}"
+            EntityId = member.Id,
+            NewValue = System.Text.Json.JsonSerializer.Serialize(new
+            {
+                member.MemberCode,
+                subscriptionId = subscription.Id
+            })
         };
 
         await registrations.RegisterAtomicallyAsync(member, subscription, audit, cancellationToken);

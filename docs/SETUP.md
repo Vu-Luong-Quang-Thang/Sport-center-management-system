@@ -30,34 +30,40 @@ Lưu ý: backend hiện target `net10.0` nhưng các package Entity Framework Co
 
 ## 2. Cấu hình backend local
 
-Sao chép file cấu hình mẫu:
+Backend đọc connection string từ `ConnectionStrings:DefaultConnection`. Sao chép template vào file local đã được Git ignore, rồi thay `ENTER_DATABASE_PASSWORD_LOCALLY` bằng database password trong Supabase Dashboard. File thật không được commit. `Jwt:Secret` cũng cần là khóa riêng của môi trường local, tối thiểu 32 ký tự.
+
+Template đã điền direct database host, username, port và database name của project. Direct connection phù hợp nếu máy có IPv6 hoặc project bật IPv4 add-on. Nếu máy chỉ có IPv4, mở **Connect** trong Dashboard, chọn **Session pooler**, rồi thay host, port và username theo đúng giá trị Dashboard cấp. Không dùng `anon` key hoặc `service_role` key làm mật khẩu PostgreSQL.
+
+Tạo file local từ mẫu:
 
 ```powershell
-Copy-Item templates\appsettings.Development.example.json backend\SmartGym.Api\appsettings.Development.json
+Copy-Item templates\appsettings.Development.example.json Backend\SmartGym.Api\appsettings.Development.json
+notepad Backend\SmartGym.Api\appsettings.Development.json
+dotnet user-secrets set "Jwt:Secret" "<LOCAL_RANDOM_SECRET_AT_LEAST_32_CHARACTERS>" --project Backend\SmartGym.Api
 ```
 
-File development được ignore khỏi Git. Khuyến nghị lưu credential bằng .NET User Secrets:
+Khuyến nghị chuyển connection string khỏi file local sang .NET User Secrets sau khi kết nối được. Không gửi mật khẩu vào chat và không chạy `dotnet user-secrets list` khi chia sẻ màn hình hoặc gửi log vì lệnh đó in giá trị secret.
 
-```powershell
-dotnet user-secrets set "ConnectionStrings:DefaultConnection" "Host=localhost;Port=5432;Database=smartgym;Username=postgres;Password=<LOCAL_PASSWORD>" --project backend\SmartGym.Api
-dotnet user-secrets set "Jwt:Secret" "<A_RANDOM_SECRET_AT_LEAST_32_CHARACTERS>" --project backend\SmartGym.Api
-dotnet user-secrets set "Smtp:Password" "<SMTP_PASSWORD>" --project backend\SmartGym.Api
-dotnet user-secrets set "Cloudinary:ApiSecret" "<CLOUDINARY_API_SECRET>" --project backend\SmartGym.Api
-dotnet user-secrets set "SePay:ApiToken" "<SEPAY_API_TOKEN>" --project backend\SmartGym.Api
-```
-
-Các dịch vụ bên ngoài có thể để trống trong giai đoạn chạy local nếu luồng đang kiểm thử không sử dụng chúng.
+Các dịch vụ ngoài có thể để trống nếu luồng kiểm thử không dùng đến.
 
 ## 3. Chuẩn bị database
 
-Tạo database local, sau đó cập nhật schema từ thư mục gốc:
+Khi dùng Supabase theo Phương án A, database/schema đã được quản lý trong project Supabase. Chỉ kiểm tra khả năng kết nối trước; không chạy lệnh migration hoặc thay đổi schema trên database dùng chung nếu chưa review migration và được nhóm thống nhất.
+
+Kiểm tra kết nối không ghi dữ liệu:
 
 ```powershell
-dotnet restore backend\SmartGym.slnx
-dotnet ef database update --project backend\SmartGym.Infrastructure --startup-project backend\SmartGym.Api
+$env:ASPNETCORE_ENVIRONMENT = "Development"
+dotnet run --project Backend\SmartGym.Api --launch-profile http
 ```
 
-Không dùng database production cho phát triển hoặc test local.
+Mở terminal khác và gọi endpoint chỉ đọc:
+
+```powershell
+Invoke-RestMethod http://localhost:5000/api/health/db
+```
+
+Kết quả `status = healthy` và `database = connected` xác nhận API mở được kết nối PostgreSQL; nó không kiểm tra toàn bộ mapping/cột hoặc nghiệp vụ. Không dùng database production cho test ghi dữ liệu.
 
 ## 4. Chạy backend
 

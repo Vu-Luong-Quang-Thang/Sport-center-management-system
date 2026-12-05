@@ -36,10 +36,11 @@ public sealed class UserAuditLogTests
 
         var auditLogs = await db.AuditLogs.OrderBy(x => x.Action).ToListAsync();
         Assert.Equal(2, auditLogs.Count);
-        Assert.All(auditLogs, log => Assert.Equal(actorId, log.ActorUserId));
+        Assert.All(auditLogs, log => Assert.Equal(actorId, log.ActorId));
         Assert.Contains(auditLogs, log => log.Action == "user.role_changed");
         Assert.Contains(auditLogs, log => log.Action == "user.status_changed");
-        Assert.All(auditLogs, log => Assert.Equal(user.Id.ToString("D"), log.EntityId));
+        Assert.All(auditLogs, log => Assert.Equal(user.Id, log.EntityId));
+        Assert.Contains(auditLogs, log => log.OldValue is not null && log.NewValue is not null);
     }
 
     private sealed class FakeCurrentUserService(Guid? userId, string role) : ICurrentUserService

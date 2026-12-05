@@ -80,11 +80,12 @@ public sealed class SubscriptionService(
             subscription.AutoRenew = false;
             auditLogs.Add(new AuditLog
             {
-                ActorUserId = currentUser.UserId,
+                ActorId = currentUser.UserId,
                 Action = "subscription.cancelled",
                 EntityType = "subscription",
-                EntityId = subscription.Id.ToString("D"),
-                Details = JsonSerializer.Serialize(new { previousEndDate, subscription.EndDate })
+                EntityId = subscription.Id,
+                OldValue = JsonSerializer.Serialize(previousEndDate),
+                NewValue = JsonSerializer.Serialize(subscription.EndDate)
             });
             await subscriptions.SaveChangesAsync(cancellationToken);
         }

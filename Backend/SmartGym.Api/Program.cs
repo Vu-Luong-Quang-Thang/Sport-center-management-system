@@ -15,6 +15,7 @@ builder.Services.AddScoped<ICurrentUserService, CurrentUserService>();
 
 // ── Cross-Cutting API Policies (CORS, Auth, Swagger) ──
 builder.Services.AddSmartGymCors(builder.Configuration);
+builder.Services.AddSmartGymAuthentication(builder.Configuration);
 builder.Services.AddAuthorization();
 builder.Services.AddSmartGymSwagger();
 

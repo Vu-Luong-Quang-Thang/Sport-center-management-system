@@ -12,8 +12,8 @@ public sealed class PackageConfiguration : IEntityTypeConfiguration<Package>
         builder.HasKey(x => x.Id);
 
         builder.Property(x => x.Id).HasColumnName("id").HasMaxLength(100).IsRequired();
-        builder.Property(x => x.Name).HasColumnName("name").HasMaxLength(150).IsRequired();
-        builder.Property(x => x.Tagline).HasColumnName("tagline").HasMaxLength(250);
+        builder.Property(x => x.Name).HasColumnName("name").IsRequired();
+        builder.Property(x => x.Tagline).HasColumnName("tagline");
         builder.Property(x => x.PackageType).HasColumnName("package_type").HasMaxLength(30).IsRequired();
         builder.Property(x => x.MonthlyPrice).HasColumnName("monthly_price").HasPrecision(12, 2);
         builder.Property(x => x.YearlyPrice).HasColumnName("yearly_price").HasPrecision(12, 2);

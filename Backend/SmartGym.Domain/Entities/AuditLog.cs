@@ -4,10 +4,12 @@ namespace SmartGym.Domain.Entities;
 public sealed class AuditLog
 {
     public Guid Id { get; set; } = Guid.NewGuid();
-    public Guid? ActorUserId { get; set; }
+    public Guid? ActorId { get; set; }
     public string Action { get; set; } = null!;
     public string EntityType { get; set; } = null!;
-    public string EntityId { get; set; } = null!;
-    public string? Details { get; set; }
+    public Guid? EntityId { get; set; }
+    public string? OldValue { get; set; }
+    public string? NewValue { get; set; }
+    public string? IpAddress { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }

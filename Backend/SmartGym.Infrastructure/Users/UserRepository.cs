@@ -30,23 +30,24 @@ public sealed class UserRepository(SmartGymDbContext dbContext, ICurrentUserServ
         {
             var roleId = entry.Property(x => x.RoleId);
             if (roleId.IsModified && !Equals(roleId.OriginalValue, roleId.CurrentValue))
-                dbContext.AuditLogs.Add(CreateAudit(entry.Entity.Id, "user.role_changed", new { oldValue = roleId.OriginalValue, newValue = roleId.CurrentValue }));
+                dbContext.AuditLogs.Add(CreateAudit(entry.Entity.Id, "user.role_changed", roleId.OriginalValue, roleId.CurrentValue));
 
             var status = entry.Property(x => x.Status);
             if (status.IsModified && !Equals(status.OriginalValue, status.CurrentValue))
-                dbContext.AuditLogs.Add(CreateAudit(entry.Entity.Id, "user.status_changed", new { oldValue = status.OriginalValue, newValue = status.CurrentValue }));
+                dbContext.AuditLogs.Add(CreateAudit(entry.Entity.Id, "user.status_changed", status.OriginalValue, status.CurrentValue));
         }
 
         await dbContext.SaveChangesAsync(cancellationToken);
     }
 
-    private AuditLog CreateAudit(Guid userId, string action, object details) => new()
+    private AuditLog CreateAudit(Guid userId, string action, object? oldValue, object? newValue) => new()
     {
-        ActorUserId = currentUser.UserId,
+        ActorId = currentUser.UserId,
         Action = action,
         EntityType = "user",
-        EntityId = userId.ToString("D"),
-        Details = JsonSerializer.Serialize(details)
+        EntityId = userId,
+        OldValue = JsonSerializer.Serialize(oldValue),
+        NewValue = JsonSerializer.Serialize(newValue)
     };
 
     private IQueryable<User> QueryUsers() => dbContext.Users
