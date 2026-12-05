@@ -62,14 +62,14 @@ Tài liệu mô tả sơ đồ quan hệ thực thể (ERD) của hệ thống q
 
 | Bảng | Mô tả | Cột chính |
 |---|---|---|
-| `ROLES` | Danh sách vai trò (ví dụ: admin, coach, member). | `id`, `name`, `description` |
+| `ROLES` | Danh sách vai trò (ví dụ: center_manager,receptionist, coach, member). | `id`, `name`, `description` |
 | `USERS` | Bảng trung tâm của hệ thống, lưu mọi tài khoản (hội viên, huấn luyện viên, nhân viên). | `role_id` (FK), `full_name`, `phone_number`, `email`, `password_hash`, `date_of_birth`, `gender`, `emergency_contact`, `member_code`, `training_goal`, `training_level`, `status` |
 
 ### 2. Huấn luyện viên
 
 | Bảng | Mô tả | Cột chính |
 |---|---|---|
-| `COACHES` | Thông tin cơ bản của huấn luyện viên, gắn với một `USERS`. | `user_id` (FK), `speciality`, `bio`, `experience_years`, `rating`, `status` |
+| `COACHES` | Thông tin cơ bản của huấn luyện viên, gắn với một `USERS`. | `user_id` (FK), `specialty`, `bio`, `experience_years`, `rating`, `status` |
 | `COACH_PROFILES` | Hồ sơ mở rộng của huấn luyện viên (quan hệ 1–1 với `USERS`, `user_id` vừa là PK vừa là FK). | `specialties`, `certifications`, `experience_years`, `bio` |
 | `COACH_SPORTS` | Bảng trung gian N–N giữa huấn luyện viên và môn thể thao. | `coach_id` (FK), `sport_id` (FK) |
 
