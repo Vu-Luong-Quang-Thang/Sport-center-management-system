@@ -27,5 +27,7 @@ public sealed class PackageConfiguration : IEntityTypeConfiguration<Package>
             .HasForeignKey(x => x.PackageId).OnDelete(DeleteBehavior.Cascade);
         builder.HasMany(x => x.Sports).WithOne(x => x.Package)
             .HasForeignKey(x => x.PackageId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasMany(x => x.Subscriptions).WithOne(x => x.Package)
+            .HasForeignKey(x => x.PackageId).OnDelete(DeleteBehavior.Restrict);
     }
 }

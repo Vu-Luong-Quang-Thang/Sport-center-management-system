@@ -21,9 +21,7 @@ public sealed class PackageRepository(SmartGymDbContext dbContext) : IPackageRep
     }
 
     public Task<bool> HasSubscriptionsAsync(string packageId, CancellationToken cancellationToken = default) =>
-        dbContext.Database.SqlQuery<bool>(
-                $"SELECT EXISTS (SELECT 1 FROM public.subscriptions WHERE package_id = {packageId}) AS \"Value\"")
-            .SingleAsync(cancellationToken);
+        dbContext.Subscriptions.AnyAsync(x => x.PackageId == packageId, cancellationToken);
 
     public async Task AddAsync(Package package, CancellationToken cancellationToken = default)
     {

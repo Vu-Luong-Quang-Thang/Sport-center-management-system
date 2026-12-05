@@ -16,4 +16,5 @@ public sealed class Package
     public ICollection<PackageFeature> Features { get; set; } = new List<PackageFeature>();
     public ICollection<MembershipBenefit> Benefits { get; set; } = new List<MembershipBenefit>();
     public ICollection<PackageSport> Sports { get; set; } = new List<PackageSport>();
+    public ICollection<Subscription> Subscriptions { get; set; } = new List<Subscription>();
 }

@@ -8,4 +8,5 @@ public partial class User
 {
     public Coach? Coach { get; set; }
     public CoachProfile? CoachProfile { get; set; }
+    public ICollection<Subscription> Subscriptions { get; set; } = new List<Subscription>();
 }

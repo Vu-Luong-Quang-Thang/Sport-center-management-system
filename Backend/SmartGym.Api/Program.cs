@@ -1,4 +1,5 @@
 using SmartGym.Api.Common;
+using SmartGym.Api.BackgroundServices;
 using SmartGym.Api.Extensions;
 using SmartGym.Application;
 using SmartGym.Application.Abstractions.Authentication;
@@ -20,6 +21,7 @@ builder.Services.AddSmartGymSwagger();
 // ── Clean Architecture Layers ──
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
+builder.Services.AddHostedService<SubscriptionExpiryWorker>();
 
 var app = builder.Build();
 
