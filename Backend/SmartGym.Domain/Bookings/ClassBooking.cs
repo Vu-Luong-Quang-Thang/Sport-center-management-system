@@ -39,4 +39,12 @@ public sealed class ClassBooking
         Status = BookingStatus.Cancelled;
         CancelledAt = now;
     }
+
+    public void MarkClassCancelled(DateTimeOffset now)
+    {
+        if (Status is BookingStatus.Cancelled or BookingStatus.Rejected or BookingStatus.ClassCancelled)
+            return;
+        Status = BookingStatus.ClassCancelled;
+        CancelledAt = now;
+    }
 }

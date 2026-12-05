@@ -1,6 +1,6 @@
 namespace SmartGym.Domain.Bookings;
 
-public sealed class GroupClass
+public sealed partial class GroupClass
 {
     private GroupClass() { }
 
@@ -26,9 +26,10 @@ public sealed class GroupClass
         CoachId = coachId;
         FacilityId = facilityId;
         ClassName = className.Trim();
-        ScheduleTime = scheduleTime;
+        ScheduleTime = scheduleTime.ToUniversalTime();
         DurationMinutes = durationMinutes;
         Capacity = capacity;
+        CreatedAt = DateTimeOffset.UtcNow;
     }
 
     public Guid Id { get; private set; }
