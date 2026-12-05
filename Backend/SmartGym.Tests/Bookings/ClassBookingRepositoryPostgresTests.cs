@@ -1,0 +1,144 @@
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
+using SmartGym.Application.Bookings;
+using SmartGym.Domain.Bookings;
+using SmartGym.Infrastructure.Bookings;
+using SmartGym.Infrastructure.Persistence;
+using Testcontainers.PostgreSql;
+
+namespace SmartGym.Tests.Bookings;
+
+public sealed class ClassBookingRepositoryPostgresTests : IAsyncLifetime
+{
+    private readonly PostgreSqlContainer _postgres = new PostgreSqlBuilder("postgres:16-alpine")
+        .WithDatabase("smartgym_tests")
+        .WithUsername("smartgym")
+        .WithPassword("smartgym_tests")
+        .Build();
+
+    public async Task InitializeAsync()
+    {
+        await _postgres.StartAsync();
+        await using var connection = new NpgsqlConnection(_postgres.GetConnectionString());
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            CREATE TABLE classes (
+                id uuid PRIMARY KEY,
+                sport_id uuid NULL,
+                coach_id uuid NULL,
+                facility_id uuid NULL,
+                class_name varchar(200) NOT NULL,
+                schedule_time timestamptz NOT NULL,
+                duration_minutes integer NOT NULL,
+                capacity integer NOT NULL,
+                current_enrolled integer NOT NULL DEFAULT 0,
+                status boolean NOT NULL DEFAULT TRUE,
+                approval_status varchar(50) NOT NULL DEFAULT 'approved'
+            );
+
+            CREATE TABLE class_bookings (
+                id uuid PRIMARY KEY,
+                user_id uuid NOT NULL,
+                class_id uuid NOT NULL REFERENCES classes(id),
+                subscription_id uuid NULL,
+                status varchar(50) NOT NULL,
+                created_at timestamptz NOT NULL DEFAULT now(),
+                CONSTRAINT uq_class_bookings_user_class UNIQUE (user_id, class_id)
+            );
+
+            CREATE INDEX ix_class_bookings_waitlist
+                ON class_bookings (class_id, status, created_at);
+            """;
+        await command.ExecuteNonQueryAsync();
+    }
+
+    public Task DisposeAsync() => _postgres.DisposeAsync().AsTask();
+
+    [Fact]
+    public async Task ConcurrentBooking_RespectsCapacity_AndCancellationPromotesFirstWaitingMember()
+    {
+        var classId = Guid.NewGuid();
+        var members = Enumerable.Range(0, 5).Select(_ => Guid.NewGuid()).ToArray();
+        await SeedClassAsync(classId, capacity: 2);
+
+        var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var bookingTasks = members.Select(async memberId =>
+        {
+            await start.Task;
+            await using var db = CreateDbContext();
+            return await new ClassBookingRepository(db)
+                .BookAsync(memberId, classId, subscriptionId: null, CancellationToken.None);
+        }).ToArray();
+
+        start.SetResult();
+        var results = await Task.WhenAll(bookingTasks);
+
+        Assert.Equal(2, results.Count(x => x.Outcome == BookingOutcome.Confirmed));
+        Assert.Equal(3, results.Count(x => x.Outcome == BookingOutcome.Waitlisted));
+
+        await using (var verificationDb = CreateDbContext())
+        {
+            var groupClass = await verificationDb.Classes.SingleAsync(x => x.Id == classId);
+            var confirmedCount = await verificationDb.ClassBookings.CountAsync(
+                x => x.ClassId == classId && x.Status == BookingStatus.Confirmed);
+            Assert.Equal(2, groupClass.CurrentEnrolled);
+            Assert.Equal(groupClass.Capacity, confirmedCount);
+        }
+
+        Guid firstWaitingMember;
+        await using (var orderingDb = CreateDbContext())
+        {
+            firstWaitingMember = await orderingDb.ClassBookings
+                .Where(x => x.ClassId == classId && x.Status == BookingStatus.Waiting)
+                .OrderBy(x => x.CreatedAt)
+                .ThenBy(x => x.Id)
+                .Select(x => x.UserId)
+                .FirstAsync();
+        }
+
+        var confirmedBookingId = results.First(x => x.Outcome == BookingOutcome.Confirmed).BookingId;
+        await using var lookupDb = CreateDbContext();
+        var memberToCancel = await lookupDb.ClassBookings
+            .Where(x => x.Id == confirmedBookingId)
+            .Select(x => x.UserId)
+            .SingleAsync();
+
+        await using var cancellationDb = CreateDbContext();
+        var cancellation = await new ClassBookingRepository(cancellationDb)
+            .CancelAsync(memberToCancel, classId, CancellationToken.None);
+
+        Assert.Equal(BookingOutcome.Cancelled, cancellation.Outcome);
+        Assert.Equal(firstWaitingMember, cancellation.PromotedMemberId);
+
+        await using var finalDb = CreateDbContext();
+        var promoted = await finalDb.ClassBookings.SingleAsync(
+            x => x.ClassId == classId && x.UserId == firstWaitingMember);
+        var finalClass = await finalDb.Classes.SingleAsync(x => x.Id == classId);
+        Assert.Equal(BookingStatus.Confirmed, promoted.Status);
+        Assert.Equal(2, finalClass.CurrentEnrolled);
+    }
+
+    private SmartGymDbContext CreateDbContext()
+    {
+        var options = new DbContextOptionsBuilder<SmartGymDbContext>()
+            .UseNpgsql(_postgres.GetConnectionString())
+            .Options;
+        return new SmartGymDbContext(options);
+    }
+
+    private async Task SeedClassAsync(Guid classId, int capacity)
+    {
+        await using var db = CreateDbContext();
+        db.Classes.Add(new GroupClass(
+            classId,
+            sportId: null,
+            coachId: null,
+            facilityId: null,
+            className: "Concurrent booking test",
+            scheduleTime: DateTimeOffset.UtcNow.AddDays(7),
+            durationMinutes: 60,
+            capacity));
+        await db.SaveChangesAsync();
+    }
+}
