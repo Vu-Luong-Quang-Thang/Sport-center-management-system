@@ -1,6 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
+using SmartGym.Api.Security;
 using SmartGym.Application.Memberships;
-using SmartGym.Domain.Constants;
 
 namespace SmartGym.Api.Endpoints.Memberships;
 
@@ -23,7 +23,7 @@ public static class PackageEndpoints
         {
             var package = await service.CreatePackageAsync(request, cancellationToken);
             return Results.Created($"/api/packages/{package.Id}", package);
-        }).RequireAuthorization(policy => policy.RequireRole(RoleNames.CenterManager));
+        }).RequireAuthorization(AuthorizationPolicies.CenterManagerOnly);
 
         group.MapPut("/{id}", async (
             string id,
@@ -31,14 +31,28 @@ public static class PackageEndpoints
             IPackageService service,
             CancellationToken cancellationToken) =>
             Results.Ok(await service.UpdatePackageAsync(id, request, cancellationToken)))
-            .RequireAuthorization(policy => policy.RequireRole(RoleNames.CenterManager));
+            .RequireAuthorization(AuthorizationPolicies.CenterManagerOnly);
+
+        group.MapPost("/{id}/suspend", async (
+            string id,
+            IPackageService service,
+            CancellationToken cancellationToken) =>
+            Results.Ok(await service.SuspendPackageAsync(id, cancellationToken)))
+            .RequireAuthorization(AuthorizationPolicies.CenterManagerOnly);
+
+        group.MapPost("/{id}/reactivate", async (
+            string id,
+            IPackageService service,
+            CancellationToken cancellationToken) =>
+            Results.Ok(await service.ReactivatePackageAsync(id, cancellationToken)))
+            .RequireAuthorization(AuthorizationPolicies.CenterManagerOnly);
 
         group.MapDelete("/{id}", async (
             string id,
             IPackageService service,
             CancellationToken cancellationToken) =>
             Results.Ok(await service.DeletePackageAsync(id, cancellationToken)))
-            .RequireAuthorization(policy => policy.RequireRole(RoleNames.CenterManager));
+            .RequireAuthorization(AuthorizationPolicies.CenterManagerOnly);
 
         return app;
     }

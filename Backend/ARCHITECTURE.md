@@ -98,6 +98,11 @@ Trong `Application` / `Domain`, chỉ cần ném các exception có sẵn — `G
 - `NotFoundException("...")` → `404 Not Found`
 - `ConflictException("...")` → `409 Conflict`
 
+### Quy tắc 4 — Phân quyền RBAC cho 4 vai trò (`center_manager`, `receptionist`, `coach`, `member`)
+Sử dụng các policy chuẩn trong `AuthorizationPolicies` hoặc extension `RequireRoles(...)` trên Minimal API endpoint / group (tự động trả `401` / `403` dạng `ProblemDetails`):
+- Theo Policy có sẵn: `.RequireAuthorization(AuthorizationPolicies.CenterManagerOnly)` (hoặc `ReceptionistOnly`, `CoachOnly`, `MemberOnly`, `FrontDeskOrManager`, `StaffOnly`).
+- Theo Endpoint Filter linh hoạt: `.RequireRoles(UserRole.CenterManager, UserRole.Receptionist)`.
+
 ---
 
 ## 3. Lệnh kiểm tra bắt buộc trước khi tạo Pull Request

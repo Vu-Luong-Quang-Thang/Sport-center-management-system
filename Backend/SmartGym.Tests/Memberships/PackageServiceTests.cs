@@ -66,6 +66,43 @@ public sealed class PackageServiceTests
         Assert.Equal(1, repository.DeleteCount);
     }
 
+    [Fact]
+    public async Task SuspendPackageAsync_DisablesPackageAndSavesChanges()
+    {
+        var package = CreatePackage("gym");
+        var repository = new FakePackageRepository(package);
+        var service = new PackageService(repository);
+
+        var result = await service.SuspendPackageAsync("gym");
+
+        Assert.False(result.IsActive);
+        Assert.False(package.Status);
+        Assert.Equal(1, repository.SaveChangesCount);
+    }
+
+    [Fact]
+    public async Task ReactivatePackageAsync_EnablesPreviouslySuspendedPackage()
+    {
+        var package = CreatePackage("gym");
+        package.Status = false;
+        var repository = new FakePackageRepository(package);
+        var service = new PackageService(repository);
+
+        var result = await service.ReactivatePackageAsync("gym");
+
+        Assert.True(result.IsActive);
+        Assert.True(package.Status);
+        Assert.Equal(1, repository.SaveChangesCount);
+    }
+
+    [Fact]
+    public async Task SuspendPackageAsync_UnknownPackageThrowsNotFound()
+    {
+        var service = new PackageService(new FakePackageRepository());
+
+        await Assert.ThrowsAsync<NotFoundException>(() => service.SuspendPackageAsync("missing"));
+    }
+
     [Theory]
     [InlineData("other")]
     [InlineData("")]

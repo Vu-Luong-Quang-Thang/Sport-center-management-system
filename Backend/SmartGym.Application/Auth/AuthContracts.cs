@@ -6,7 +6,8 @@ public sealed record RegisterRequest(
     string Password,
     string? PhoneNumber = null,
     string? Gender = null,
-    DateTime? DateOfBirth = null);
+    DateTime? DateOfBirth = null,
+    string? RoleName = null);
 
 public sealed record LoginRequest(
     string Email,
@@ -24,7 +25,17 @@ public sealed record AuthUserSummary(
 public sealed record AuthResponse(
     string AccessToken,
     DateTime ExpiresAtUtc,
-    AuthUserSummary User);
+    AuthUserSummary User)
+{
+    public string Token => AccessToken;
+    public Guid Id => User.Id;
+    public string FullName => User.FullName;
+    public string Email => User.Email;
+    public string? PhoneNumber => User.PhoneNumber;
+    public string Role => User.Role;
+    public string? MemberCode => User.MemberCode;
+    public string? AvatarUrl => User.AvatarUrl;
+}
 
 public interface IAuthService
 {

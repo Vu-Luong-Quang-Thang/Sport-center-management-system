@@ -1,5 +1,5 @@
+using SmartGym.Api.Security;
 using SmartGym.Application.Memberships;
-using SmartGym.Domain.Constants;
 
 namespace SmartGym.Api.Endpoints.Reception;
 
@@ -16,7 +16,7 @@ public static class FrontDeskRegistrationEndpoints
             return Results.Created($"/api/users/{result.UserId}", result);
         })
         .WithTags("Reception")
-        .RequireAuthorization(policy => policy.RequireRole(RoleNames.Receptionist, RoleNames.CenterManager));
+        .RequireAuthorization(AuthorizationPolicies.FrontDeskOrManager);
 
         return app;
     }

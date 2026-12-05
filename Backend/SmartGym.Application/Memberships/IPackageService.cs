@@ -6,5 +6,7 @@ public interface IPackageService
     Task<PackageResponse> GetPackageAsync(string id, CancellationToken cancellationToken = default);
     Task<PackageResponse> CreatePackageAsync(PackageWriteRequest request, CancellationToken cancellationToken = default);
     Task<PackageResponse> UpdatePackageAsync(string id, PackageWriteRequest request, CancellationToken cancellationToken = default);
+    Task<PackageResponse> SuspendPackageAsync(string id, CancellationToken cancellationToken = default);
+    Task<PackageResponse> ReactivatePackageAsync(string id, CancellationToken cancellationToken = default);
     Task<PackageDeleteResult> DeletePackageAsync(string id, CancellationToken cancellationToken = default);
 }

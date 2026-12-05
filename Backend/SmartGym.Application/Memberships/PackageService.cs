@@ -58,6 +58,30 @@ public sealed class PackageService(IPackageRepository packages) : IPackageServic
         return Map(package);
     }
 
+    public Task<PackageResponse> SuspendPackageAsync(string id, CancellationToken cancellationToken = default) =>
+        SetPackageStatusAsync(id, isActive: false, cancellationToken);
+
+    public Task<PackageResponse> ReactivatePackageAsync(string id, CancellationToken cancellationToken = default) =>
+        SetPackageStatusAsync(id, isActive: true, cancellationToken);
+
+    private async Task<PackageResponse> SetPackageStatusAsync(
+        string id,
+        bool isActive,
+        CancellationToken cancellationToken)
+    {
+        var normalizedId = NormalizeId(id);
+        var package = await packages.GetByIdAsync(normalizedId, includeInactive: true, cancellationToken)
+            ?? throw new NotFoundException("Không tìm thấy gói tập.");
+
+        if (package.Status != isActive)
+        {
+            package.Status = isActive;
+            await packages.SaveChangesAsync(cancellationToken);
+        }
+
+        return Map(package);
+    }
+
     public async Task<PackageDeleteResult> DeletePackageAsync(string id, CancellationToken cancellationToken = default)
     {
         var normalizedId = NormalizeId(id);

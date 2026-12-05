@@ -1,6 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
+using SmartGym.Api.Security;
 using SmartGym.Application.Users;
-using SmartGym.Domain.Constants;
 
 namespace SmartGym.Api.Endpoints.Users;
 
@@ -23,7 +23,7 @@ public static class UserEndpoints
 
         group.MapGet("", async (IUserService service, CancellationToken cancellationToken) =>
             Results.Ok(await service.GetDirectoryAsync(cancellationToken)))
-            .RequireAuthorization(policy => policy.RequireRole(RoleNames.CenterManager, RoleNames.Receptionist));
+            .RequireAuthorization(AuthorizationPolicies.FrontDeskOrManager);
 
         group.MapGet("/{userId:guid}", async (
             Guid userId,
@@ -39,7 +39,7 @@ public static class UserEndpoints
         {
             await service.UpdateRoleAsync(userId, request, cancellationToken);
             return Results.NoContent();
-        }).RequireAuthorization(policy => policy.RequireRole(RoleNames.CenterManager));
+        }).RequireAuthorization(AuthorizationPolicies.CenterManagerOnly);
 
         group.MapPut("/{userId:guid}/status", async (
             Guid userId,
@@ -49,7 +49,7 @@ public static class UserEndpoints
         {
             await service.UpdateStatusAsync(userId, request, cancellationToken);
             return Results.NoContent();
-        }).RequireAuthorization(policy => policy.RequireRole(RoleNames.CenterManager));
+        }).RequireAuthorization(AuthorizationPolicies.CenterManagerOnly);
 
         return app;
     }

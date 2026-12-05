@@ -73,10 +73,13 @@ public sealed class SubscriptionService(
         var today = DateTime.UtcNow.Date;
         if (subscription.EndDate.Date >= today)
         {
-            var previousEndDate = subscription.EndDate;
+            var oldValue = JsonSerializer.Serialize(new
+            {
+                paymentStatus = subscription.PaymentStatus,
+                endDate = subscription.EndDate
+            });
             subscription.EndDate = today.AddDays(-1);
-            if (string.Equals(subscription.PaymentStatus, "pending", StringComparison.OrdinalIgnoreCase))
-                subscription.PaymentStatus = "failed";
+            subscription.PaymentStatus = "cancelled";
             subscription.AutoRenew = false;
             auditLogs.Add(new AuditLog
             {
@@ -84,8 +87,12 @@ public sealed class SubscriptionService(
                 Action = "subscription.cancelled",
                 EntityType = "subscription",
                 EntityId = subscription.Id,
-                OldValue = JsonSerializer.Serialize(previousEndDate),
-                NewValue = JsonSerializer.Serialize(subscription.EndDate)
+                OldValue = oldValue,
+                NewValue = JsonSerializer.Serialize(new
+                {
+                    paymentStatus = subscription.PaymentStatus,
+                    endDate = subscription.EndDate
+                })
             });
             await subscriptions.SaveChangesAsync(cancellationToken);
         }

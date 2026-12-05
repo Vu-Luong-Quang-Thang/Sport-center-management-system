@@ -90,6 +90,11 @@ public sealed class SubscriptionServiceTests
 
         Assert.False(result.IsActive);
         Assert.False(subscription.AutoRenew);
+        Assert.Equal("cancelled", result.PaymentStatus);
+        using var oldValue = System.Text.Json.JsonDocument.Parse(audit.Items[0].OldValue!);
+        using var newValue = System.Text.Json.JsonDocument.Parse(audit.Items[0].NewValue!);
+        Assert.Equal("completed", oldValue.RootElement.GetProperty("paymentStatus").GetString());
+        Assert.Equal("cancelled", newValue.RootElement.GetProperty("paymentStatus").GetString());
         Assert.Equal(DateTime.UtcNow.Date.AddDays(-1), subscription.EndDate.Date);
         Assert.Single(audit.Items);
         Assert.Equal(1, repository.SaveChangesCount);
