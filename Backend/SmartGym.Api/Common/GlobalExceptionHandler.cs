@@ -17,7 +17,8 @@ public sealed class GlobalExceptionHandler(ILogger<GlobalExceptionHandler> logge
     {
         var (statusCode, title) = exception switch
         {
-            DomainException or ArgumentException => (StatusCodes.Status400BadRequest, "Invalid request"),
+            DomainException or ValidationException or ArgumentException =>
+                (StatusCodes.Status400BadRequest, "Invalid request"),
             UnauthorizedAppException => (StatusCodes.Status401Unauthorized, "Unauthorized"),
             ForbiddenException => (StatusCodes.Status403Forbidden, "Forbidden"),
             NotFoundException => (StatusCodes.Status404NotFound, "Resource not found"),

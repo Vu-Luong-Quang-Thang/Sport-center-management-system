@@ -1,0 +1,46 @@
+using Microsoft.EntityFrameworkCore;
+using SmartGym.Application.Bookings;
+using SmartGym.Infrastructure.Persistence;
+
+namespace SmartGym.Infrastructure.Bookings;
+
+public sealed class MembershipAccessReader(SmartGymDbContext db) : IMembershipAccessReader
+{
+    public async Task<bool> HasActiveAccessAsync(
+        Guid memberId,
+        Guid sportId,
+        Guid? subscriptionId,
+        CancellationToken cancellationToken)
+    {
+        var result = await db.Database.SqlQuery<int>($"""
+            SELECT CASE WHEN EXISTS (
+                SELECT 1
+                FROM subscriptions s
+                WHERE s.user_id = {memberId}
+                  AND ({subscriptionId} IS NULL OR s.id = {subscriptionId})
+                  AND LOWER(CAST(s.payment_status AS text)) IN ('completed', 'paid')
+                  AND s.start_date <= CURRENT_DATE
+                  AND s.end_date >= CURRENT_DATE
+                  AND (
+                      s.sport_id = {sportId}
+                      OR EXISTS (
+                          SELECT 1
+                          FROM subscription_sports ss
+                          WHERE ss.subscription_id = s.id
+                            AND ss.sport_id = {sportId}
+                      )
+                      OR (
+                          s.sport_id IS NULL
+                          AND NOT EXISTS (
+                              SELECT 1
+                              FROM subscription_sports ss
+                              WHERE ss.subscription_id = s.id
+                          )
+                      )
+                  )
+            ) THEN 1 ELSE 0 END AS "Value"
+            """).SingleAsync(cancellationToken);
+
+        return result == 1;
+    }
+}
