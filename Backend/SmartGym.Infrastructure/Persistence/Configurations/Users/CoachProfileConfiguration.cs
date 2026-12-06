@@ -14,7 +14,7 @@ public sealed class CoachProfileConfiguration : IEntityTypeConfiguration<CoachPr
         builder.Property(x => x.UserId).HasColumnName("user_id");
         builder.Property(x => x.Specialties).HasColumnName("specialties");
         builder.Property(x => x.Certifications).HasColumnName("certifications");
-        builder.Property(x => x.ExperienceYears).HasColumnName("experience_years");
+        builder.Property(x => x.ExperienceYears).HasColumnName("experience_years").HasDefaultValue(0);
         builder.Property(x => x.Bio).HasColumnName("bio");
 
         builder.HasOne(x => x.User)

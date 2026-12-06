@@ -16,7 +16,7 @@ internal static class SubscriptionFactory
         };
 
         var amount = period == "monthly" ? package.MonthlyPrice : package.YearlyPrice;
-        if (amount is null || amount < 0)
+        if (amount is null || amount <= 0)
             throw new ArgumentException("Gói không có mức giá hợp lệ cho chu kỳ đã chọn.");
 
         var method = paymentMethod?.Trim().ToLowerInvariant();
