@@ -15,8 +15,13 @@ public sealed class UserRepository(SmartGymDbContext dbContext, ICurrentUserServ
     public async Task<IReadOnlyList<User>> GetDirectoryAsync(CancellationToken cancellationToken = default) =>
         await QueryUsers().OrderBy(user => user.FullName).ToListAsync(cancellationToken);
 
-    public Task<bool> EmailInUseAsync(string email, Guid exceptUserId, CancellationToken cancellationToken = default) =>
-        dbContext.Users.AnyAsync(user => user.Id != exceptUserId && user.Email != null && user.Email.ToLower() == email, cancellationToken);
+    public Task<bool> EmailInUseAsync(string email, Guid exceptUserId, CancellationToken cancellationToken = default)
+    {
+        var normalizedEmail = email.Trim().ToLowerInvariant();
+        return dbContext.Users.AnyAsync(
+            user => user.Id != exceptUserId && user.Email != null && user.Email.ToLower() == normalizedEmail,
+            cancellationToken);
+    }
 
     public Task<bool> PhoneInUseAsync(string phoneNumber, Guid exceptUserId, CancellationToken cancellationToken = default) =>
         dbContext.Users.AnyAsync(user => user.Id != exceptUserId && user.PhoneNumber == phoneNumber, cancellationToken);

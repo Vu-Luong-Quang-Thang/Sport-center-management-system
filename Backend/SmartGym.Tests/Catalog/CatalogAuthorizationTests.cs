@@ -1,0 +1,189 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using SmartGym.Api.Common;
+using SmartGym.Api.Endpoints.Catalog;
+using SmartGym.Api.Extensions;
+using SmartGym.Api.Security;
+using SmartGym.Application.Abstractions.Authentication;
+using SmartGym.Application.Facilities;
+using SmartGym.Application.Sports;
+using SmartGym.Domain.Constants;
+using SmartGym.Domain.Entities;
+using SmartGym.Infrastructure.Authentication;
+
+namespace SmartGym.Tests.Catalog;
+
+public sealed class CatalogAuthorizationTests
+{
+    private const string ValidTestJwtKey = "CatalogRbacTestOnly_JwtSigningKey_AtLeast32Bytes!";
+
+    [Fact]
+    public async Task PublicCatalogGetEndpoints_AllowAnonymousAccess()
+    {
+        await using var app = await CreateCatalogTestAppAsync();
+        using var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
+
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/sports")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/facilities")).StatusCode);
+    }
+
+    [Theory]
+    [InlineData(RoleNames.CenterManager, HttpStatusCode.Created)]
+    [InlineData(RoleNames.Receptionist, HttpStatusCode.Forbidden)]
+    [InlineData(RoleNames.Coach, HttpStatusCode.Forbidden)]
+    [InlineData(RoleNames.Member, HttpStatusCode.Forbidden)]
+    public async Task CreateSportAndFacility_RequireCenterManagerRole(string roleName, HttpStatusCode expectedStatus)
+    {
+        await using var app = await CreateCatalogTestAppAsync();
+        using var client = CreateAuthenticatedClient(app, roleName);
+
+        var sportResp = await client.PostAsJsonAsync("/api/sports", new SportWriteRequest { Name = "Yoga" });
+        var facilityResp = await client.PostAsJsonAsync("/api/facilities", new FacilityWriteRequest { Name = "Branch 1" });
+
+        Assert.Equal(expectedStatus, sportResp.StatusCode);
+        Assert.Equal(expectedStatus, facilityResp.StatusCode);
+    }
+
+    [Fact]
+    public async Task WriteEndpoints_WithoutToken_Return401Unauthorized()
+    {
+        await using var app = await CreateCatalogTestAppAsync();
+        using var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
+
+        var sportResp = await client.PostAsJsonAsync("/api/sports", new SportWriteRequest { Name = "Yoga" });
+        var coachSportResp = await client.PutAsJsonAsync(
+            $"/api/coaches/{Guid.NewGuid()}/sports",
+            new AssignCoachSportsRequest([]));
+
+        Assert.Equal(HttpStatusCode.Unauthorized, sportResp.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, coachSportResp.StatusCode);
+    }
+
+    [Theory]
+    [InlineData(RoleNames.CenterManager, HttpStatusCode.OK)]
+    [InlineData(RoleNames.Receptionist, HttpStatusCode.Forbidden)]
+    [InlineData(RoleNames.Coach, HttpStatusCode.Forbidden)]
+    [InlineData(RoleNames.Member, HttpStatusCode.Forbidden)]
+    public async Task ReplaceCoachSports_RequiresCenterManagerRole(string roleName, HttpStatusCode expectedStatus)
+    {
+        await using var app = await CreateCatalogTestAppAsync();
+        using var client = CreateAuthenticatedClient(app, roleName);
+
+        var resp = await client.PutAsJsonAsync(
+            $"/api/coaches/{Guid.NewGuid()}/sports",
+            new AssignCoachSportsRequest([]));
+
+        Assert.Equal(expectedStatus, resp.StatusCode);
+    }
+
+    private static HttpClient CreateAuthenticatedClient(WebApplication app, string roleName)
+    {
+        var tokenService = app.Services.GetRequiredService<ITokenService>();
+        var token = tokenService.GenerateJwtToken(
+            new User
+            {
+                Id = Guid.NewGuid(),
+                FullName = $"Test {roleName}",
+                Email = $"{roleName}@smartgym.com",
+                Status = true
+            },
+            roleName);
+
+        var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        return client;
+    }
+
+    private static async Task<WebApplication> CreateCatalogTestAppAsync()
+    {
+        var builder = WebApplication.CreateBuilder();
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        builder.Logging.ClearProviders();
+
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Jwt:Issuer"] = "SmartGym.Api",
+            ["Jwt:Audience"] = "SmartGym.Client",
+            ["Jwt:Secret"] = ValidTestJwtKey,
+            ["Jwt:ExpiresInMinutes"] = "60"
+        });
+
+        builder.Services.AddProblemDetails();
+        builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
+        builder.Services.AddHttpContextAccessor();
+        builder.Services.AddScoped<ICurrentUserService, CurrentUserService>();
+        builder.Services.AddSmartGymAuthentication(builder.Configuration);
+        builder.Services.AddSmartGymAuthorization();
+
+        builder.Services.AddSingleton<ISportService, StubSportService>();
+        builder.Services.AddSingleton<IFacilityService, StubFacilityService>();
+        builder.Services.AddSingleton<ICoachSportService, StubCoachSportService>();
+        builder.Services.AddSingleton<ITokenService>(
+            new TokenService(Options.Create(new JwtOptions
+            {
+                Issuer = "SmartGym.Api",
+                Audience = "SmartGym.Client",
+                Secret = ValidTestJwtKey,
+                ExpiresInMinutes = 60
+            })));
+
+        var app = builder.Build();
+        app.UseExceptionHandler();
+        app.UseAuthentication();
+        app.UseAuthorization();
+        app.MapSportEndpoints();
+        app.MapFacilityEndpoints();
+        app.MapCoachSportEndpoints();
+
+        await app.StartAsync();
+        return app;
+    }
+
+    private sealed class StubSportService : ISportService
+    {
+        private static SportResponse Sample(Guid id, string name = "Yoga") => new(id, name, null, null, true);
+        public Task<IReadOnlyList<SportResponse>> GetSportsAsync(bool includeInactive = false, CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<SportResponse>>([]);
+        public Task<SportResponse> GetSportAsync(Guid id, bool includeInactive = false, CancellationToken cancellationToken = default) => Task.FromResult(Sample(id));
+        public Task<SportPricingResponse> GetSportPricingAsync(Guid sportId, CancellationToken cancellationToken = default) => Task.FromResult(new SportPricingResponse(sportId, "Yoga", []));
+        public Task<SportResponse> CreateSportAsync(SportWriteRequest request, CancellationToken cancellationToken = default) => Task.FromResult(Sample(Guid.NewGuid(), request.Name));
+        public Task<SportResponse> UpdateSportAsync(Guid id, SportWriteRequest request, CancellationToken cancellationToken = default) => Task.FromResult(Sample(id, request.Name));
+        public Task<SportResponse> DeactivateSportAsync(Guid id, CancellationToken cancellationToken = default) => Task.FromResult(Sample(id));
+        public Task<SportResponse> ReactivateSportAsync(Guid id, CancellationToken cancellationToken = default) => Task.FromResult(Sample(id));
+        public Task<SportDeleteResult> DeleteSportAsync(Guid id, CancellationToken cancellationToken = default) => Task.FromResult(new SportDeleteResult(id, false));
+    }
+
+    private sealed class StubFacilityService : IFacilityService
+    {
+        private static FacilityResponse Sample(Guid id, string name = "Branch 1") => new(id, name, "HCMC", null, null, true);
+        public Task<IReadOnlyList<FacilityResponse>> GetFacilitiesAsync(bool includeInactive = false, CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<FacilityResponse>>([]);
+        public Task<FacilityResponse> GetFacilityAsync(Guid id, bool includeInactive = false, CancellationToken cancellationToken = default) => Task.FromResult(Sample(id));
+        public Task<FacilityResponse> CreateFacilityAsync(FacilityWriteRequest request, CancellationToken cancellationToken = default) => Task.FromResult(Sample(Guid.NewGuid(), request.Name));
+        public Task<FacilityResponse> UpdateFacilityAsync(Guid id, FacilityWriteRequest request, CancellationToken cancellationToken = default) => Task.FromResult(Sample(id, request.Name));
+        public Task<FacilityResponse> DeactivateFacilityAsync(Guid id, CancellationToken cancellationToken = default) => Task.FromResult(Sample(id));
+        public Task<FacilityResponse> ReactivateFacilityAsync(Guid id, CancellationToken cancellationToken = default) => Task.FromResult(Sample(id));
+        public Task<FacilityDeleteResult> DeleteFacilityAsync(Guid id, CancellationToken cancellationToken = default) => Task.FromResult(new FacilityDeleteResult(id, false));
+    }
+
+    private sealed class StubCoachSportService : ICoachSportService
+    {
+        public Task<CoachSportAssignmentResponse> GetCoachSportsAsync(Guid coachId, bool includeInactiveSports = false, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new CoachSportAssignmentResponse(coachId, Guid.NewGuid(), "Coach", true, []));
+        public Task<IReadOnlyList<SportCoachSummaryResponse>> GetSportCoachesAsync(Guid sportId, bool includeInactiveCoaches = false, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<SportCoachSummaryResponse>>([]);
+        public Task<CoachQualificationResponse> IsCoachQualifiedAsync(Guid coachId, Guid sportId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new CoachQualificationResponse(coachId, sportId, true));
+        public Task<CoachSportAssignmentResponse> ReplaceCoachSportsAsync(Guid coachId, AssignCoachSportsRequest request, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new CoachSportAssignmentResponse(coachId, Guid.NewGuid(), "Coach", true, []));
+        public Task<CoachSportAssignmentResponse> AssignSportToCoachAsync(Guid coachId, Guid sportId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new CoachSportAssignmentResponse(coachId, Guid.NewGuid(), "Coach", true, []));
+        public Task RemoveSportFromCoachAsync(Guid coachId, Guid sportId, CancellationToken cancellationToken = default) =>
+            Task.CompletedTask;
+    }
+}

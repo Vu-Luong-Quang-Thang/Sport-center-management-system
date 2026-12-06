@@ -23,6 +23,10 @@ public sealed class PackageModelTests
         Assert.Equal("package_features", feature?.GetTableName());
         Assert.Equal("membership_benefits", benefit?.GetTableName());
         Assert.Equal("package_sports", sport?.GetTableName());
+        Assert.Equal(nameof(PackageSport.Id), sport?.FindPrimaryKey()?.Properties.Single().Name);
+        Assert.Contains(sport!.GetIndexes(), index => index.IsUnique
+            && index.Properties.Select(property => property.Name)
+                .SequenceEqual([nameof(PackageSport.PackageId), nameof(PackageSport.SportId)]));
         Assert.Equal("package_type", package?.FindProperty(nameof(Package.PackageType))?.GetColumnName());
         Assert.Equal("package_id", feature?.FindProperty(nameof(PackageFeature.PackageId))?.GetColumnName());
         Assert.Equal("benefit_type", benefit?.FindProperty(nameof(MembershipBenefit.BenefitType))?.GetColumnName());

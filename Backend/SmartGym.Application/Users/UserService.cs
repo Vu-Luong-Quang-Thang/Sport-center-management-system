@@ -23,7 +23,7 @@ public sealed class UserService(IUserRepository users, ICurrentUserService curre
         if (string.IsNullOrWhiteSpace(fullName))
             throw new ArgumentException("Họ tên không được để trống.");
 
-        var email = NormalizeOptional(request.Email);
+        var email = NormalizeEmail(request.Email);
         if (request.Email is not null && email is null)
             throw new ArgumentException("Email không được để trống.");
         if (email is not null)
@@ -64,8 +64,8 @@ public sealed class UserService(IUserRepository users, ICurrentUserService curre
 
         if (isCoach && hasCoachFields)
         {
-            user.CoachProfile ??= new CoachProfile { UserId = user.Id };
-            user.Coach ??= new Coach { Id = Guid.Empty, UserId = user.Id, Status = user.Status };
+            user.CoachProfile ??= new CoachProfile { UserId = user.Id, ExperienceYears = 0 };
+            user.Coach ??= new Coach { Id = Guid.Empty, UserId = user.Id, ExperienceYears = 0, Rating = 0m, Status = user.Status };
             if (request.CoachSpecialties is not null)
             {
                 user.CoachProfile.Specialties = NormalizeOptional(request.CoachSpecialties);
@@ -75,8 +75,8 @@ public sealed class UserService(IUserRepository users, ICurrentUserService curre
                 user.CoachProfile.Certifications = NormalizeOptional(request.CoachCertifications);
             if (request.CoachExperienceYears.HasValue)
             {
-                user.CoachProfile.ExperienceYears = request.CoachExperienceYears;
-                user.Coach.ExperienceYears = request.CoachExperienceYears;
+                user.CoachProfile.ExperienceYears = request.CoachExperienceYears.Value;
+                user.Coach.ExperienceYears = request.CoachExperienceYears.Value;
             }
             if (request.CoachBio is not null)
             {
@@ -114,6 +114,8 @@ public sealed class UserService(IUserRepository users, ICurrentUserService curre
         var normalizedRole = request.Role.Trim().ToLowerInvariant();
         if (!RoleNames.All.Contains(normalizedRole, StringComparer.Ordinal))
             throw new ArgumentException("Role không hợp lệ.");
+        if (currentUser.UserId == userId && normalizedRole != RoleNames.CenterManager)
+            throw new ConflictException("Quản lý không thể tự hạ quyền của chính mình.");
 
         var user = await users.GetByIdAsync(userId, cancellationToken)
             ?? throw new NotFoundException("Không tìm thấy người dùng.");
@@ -124,8 +126,8 @@ public sealed class UserService(IUserRepository users, ICurrentUserService curre
         user.Role = role;
         if (normalizedRole == RoleNames.Coach)
         {
-            user.Coach ??= new Coach { Id = Guid.Empty, UserId = user.Id, Status = user.Status };
-            user.CoachProfile ??= new CoachProfile { UserId = user.Id };
+            user.Coach ??= new Coach { Id = Guid.Empty, UserId = user.Id, ExperienceYears = 0, Rating = 0m, Status = user.Status };
+            user.CoachProfile ??= new CoachProfile { UserId = user.Id, ExperienceYears = 0 };
         }
 
         await users.SaveChangesAsync(cancellationToken);
@@ -135,6 +137,8 @@ public sealed class UserService(IUserRepository users, ICurrentUserService curre
     {
         EnsureManagerAccess();
         ArgumentNullException.ThrowIfNull(request);
+        if (currentUser.UserId == userId && !request.IsActive)
+            throw new ConflictException("Quản lý không thể tự khóa tài khoản của chính mình.");
         var user = await users.GetByIdAsync(userId, cancellationToken)
             ?? throw new NotFoundException("Không tìm thấy người dùng.");
 
@@ -169,6 +173,9 @@ public sealed class UserService(IUserRepository users, ICurrentUserService curre
 
     private static string? NormalizeOptional(string? value) =>
         string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    private static string? NormalizeEmail(string? value) =>
+        string.IsNullOrWhiteSpace(value) ? null : value.Trim().ToLowerInvariant();
 
     private static UserProfileResponse Map(User user) => new(
         user.Id,

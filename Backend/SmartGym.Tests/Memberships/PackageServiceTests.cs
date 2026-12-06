@@ -27,6 +27,8 @@ public sealed class PackageServiceTests
         Assert.Equal("yoga", result.Id);
         Assert.Equal("Yoga Plan", result.Name);
         Assert.Equal("sport", result.PackageType);
+        Assert.Equal(250_000m, result.MonthlyPrice);
+        Assert.Equal(0m, result.YearlyPrice);
         Assert.True(result.IsActive);
         Assert.Single(result.Features);
         Assert.Equal("Weekly classes", result.Features[0].Text);
@@ -121,6 +123,16 @@ public sealed class PackageServiceTests
         var request = ValidRequest() with { MonthlyPrice = -1m };
 
         await Assert.ThrowsAsync<ArgumentException>(() => service.CreatePackageAsync(request));
+    }
+
+    [Fact]
+    public async Task CreatePackageAsync_MissingPriceIsStoredAsZero()
+    {
+        var service = new PackageService(new FakePackageRepository());
+
+        var result = await service.CreatePackageAsync(ValidRequest() with { YearlyPrice = null });
+
+        Assert.Equal(0m, result.YearlyPrice);
     }
 
     [Fact]

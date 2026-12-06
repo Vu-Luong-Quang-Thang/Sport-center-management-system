@@ -103,6 +103,46 @@ public sealed class AuthServiceTests
     }
 
     [Fact]
+    public async Task RegisterAsync_WhenCenterManagerCreatesCoach_CreatesCoachProfileAndEmbedsCoachIdClaim()
+    {
+        await using var dbContext = await CreateSeededDbContextAsync();
+        var (managerAuth, tokenService) = CreateAuthServices(dbContext, new StubCurrentUserService
+        {
+            UserId = Guid.NewGuid(),
+            Email = "manager@sportcenter.vn",
+            Role = RoleNames.CenterManager,
+            IsAuthenticated = true
+        });
+
+        var created = await managerAuth.RegisterAsync(new RegisterRequest(
+            FullName: "Coach Hoa",
+            Email: "coach.hoa@sportcenter.vn",
+            Password: "Password@123",
+            RoleName: RoleNames.Coach));
+
+        Assert.Equal(RoleNames.Coach, created.User.Role);
+        Assert.Null(created.User.MemberCode);
+
+        var coach = await dbContext.Coaches.SingleOrDefaultAsync(c => c.UserId == created.User.Id);
+        Assert.NotNull(coach);
+        Assert.NotEqual(Guid.Empty, coach!.Id);
+        Assert.Equal(0, coach.ExperienceYears);
+        Assert.Equal(0m, coach.Rating);
+        Assert.True(coach.Status);
+
+        var coachProfile = await dbContext.CoachProfiles.SingleOrDefaultAsync(p => p.UserId == created.User.Id);
+        Assert.NotNull(coachProfile);
+        Assert.Equal(0, coachProfile!.ExperienceYears);
+
+        var registerPrincipal = tokenService.ValidateToken(created.AccessToken);
+        Assert.Equal(coach.Id.ToString(), registerPrincipal?.FindFirst("coach_id")?.Value);
+
+        var loginResult = await managerAuth.LoginAsync(new LoginRequest("coach.hoa@sportcenter.vn", "Password@123"));
+        var loginPrincipal = tokenService.ValidateToken(loginResult.AccessToken);
+        Assert.Equal(coach.Id.ToString(), loginPrincipal?.FindFirst("coach_id")?.Value);
+    }
+
+    [Fact]
     public async Task LoginAsync_RejectsWrongPasswordAndInactiveAccount()
     {
         await using var dbContext = await CreateSeededDbContextAsync();
