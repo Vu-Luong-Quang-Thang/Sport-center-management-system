@@ -20,6 +20,9 @@ public sealed class GroupClassConfiguration : IEntityTypeConfiguration<GroupClas
         entity.Property(x => x.Capacity).HasColumnName("capacity");
         entity.Property(x => x.CurrentEnrolled).HasColumnName("current_enrolled");
         entity.Property(x => x.Status).HasColumnName("status");
+        entity.Property(x => x.CreatedAt).HasColumnName("created_at").HasDefaultValueSql("now()");
+        entity.Property(x => x.Level).HasColumnName("level").HasMaxLength(50);
+        entity.Property(x => x.Room).HasColumnName("room").HasMaxLength(100);
         entity.Property(x => x.ApprovalStatus).HasColumnName("approval_status").HasMaxLength(50);
         entity.Ignore(x => x.EndsAt);
         entity.Ignore(x => x.IsBookable);

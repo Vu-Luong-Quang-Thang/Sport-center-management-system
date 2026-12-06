@@ -1,10 +1,11 @@
 using SmartGym.Api.Endpoints.Auth;
+using SmartGym.Api.Endpoints.Bookings;
 using SmartGym.Api.Endpoints.Catalog;
-using SmartGym.Api.Endpoints.System;
-using SmartGym.Api.Endpoints.Users;
+using SmartGym.Api.Endpoints.Classes;
 using SmartGym.Api.Endpoints.Memberships;
 using SmartGym.Api.Endpoints.Reception;
-using SmartGym.Api.Endpoints.Bookings;
+using SmartGym.Api.Endpoints.System;
+using SmartGym.Api.Endpoints.Users;
 
 namespace SmartGym.Api.Extensions;
 
@@ -31,7 +32,7 @@ public static class EndpointRouteExtensions
         app.MapSportEndpoints();
         app.MapFacilityEndpoints();
         app.MapCoachSportEndpoints();
-        // app.MapClassEndpoints();
+        app.MapClassEndpoints();
         app.MapBookingEndpoints();
 
         // ── Flow 3: Payment & Reporting ──
