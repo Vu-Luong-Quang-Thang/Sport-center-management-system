@@ -14,7 +14,7 @@ export interface StoredAuthSession {
   user: AuthUser;
 }
 
-const SESSION_STORAGE_KEY = 'smartgym.auth.session';
+export const SESSION_STORAGE_KEY = 'smartgym.auth.session';
 
 export function readStoredSession(): StoredAuthSession | null {
   try {

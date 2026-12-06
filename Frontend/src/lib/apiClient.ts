@@ -6,6 +6,7 @@ export interface ProblemDetails {
   title?: string;
   status?: number;
   detail?: string;
+  message?: string;
   instance?: string;
   errors?: Record<string, string[]>;
 }
@@ -24,7 +25,8 @@ export class ApiError extends Error {
 
 export const AUTH_UNAUTHORIZED_EVENT = 'smartgym:auth:unauthorized';
 
-type QueryValue = string | number | boolean | null | undefined;
+type QueryScalar = string | number | boolean | null | undefined;
+type QueryValue = QueryScalar | readonly QueryScalar[];
 
 export interface ApiRequestOptions extends Omit<RequestInit, 'body'> {
   body?: unknown;
@@ -40,7 +42,13 @@ function buildUrl(path: string, query?: Record<string, QueryValue>): string {
 
   if (query) {
     for (const [key, value] of Object.entries(query)) {
-      if (value !== undefined && value !== null && value !== '') {
+      if (Array.isArray(value)) {
+        for (const item of value) {
+          if (item !== undefined && item !== null && item !== '') {
+            url.searchParams.append(key, String(item));
+          }
+        }
+      } else if (value !== undefined && value !== null && value !== '') {
         url.searchParams.set(key, String(value));
       }
     }
@@ -52,6 +60,10 @@ function buildUrl(path: string, query?: Record<string, QueryValue>): string {
 function extractErrorMessage(problem: ProblemDetails | undefined, status: number): string {
   if (problem?.detail && problem.detail.trim().length > 0) {
     return problem.detail;
+  }
+
+  if (problem?.message && problem.message.trim().length > 0) {
+    return problem.message;
   }
 
   if (problem?.errors) {
@@ -77,11 +89,18 @@ function extractErrorMessage(problem: ProblemDetails | undefined, status: number
   return `Yêu cầu thất bại (HTTP ${status}).`;
 }
 
-async function request<T>(method: string, path: string, options: ApiRequestOptions = {}): Promise<T> {
-  const { body, query, skipAuth, suppressUnauthorizedEvent, headers: customHeaders, ...rest } = options;
+async function performFetch(
+  method: string,
+  path: string,
+  options: ApiRequestOptions = {},
+  defaultAccept = 'application/json, application/problem+json',
+): Promise<Response> {
+  const { body, query, skipAuth, headers: customHeaders, ...rest } = options;
 
   const headers = new Headers(customHeaders);
-  headers.set('Accept', 'application/json, application/problem+json');
+  if (!headers.has('Accept')) {
+    headers.set('Accept', defaultAccept);
+  }
 
   const isFormData = typeof FormData !== 'undefined' && body instanceof FormData;
   if (body !== undefined && !isFormData && !headers.has('Content-Type')) {
@@ -93,9 +112,8 @@ async function request<T>(method: string, path: string, options: ApiRequestOptio
     headers.set('Authorization', `Bearer ${token}`);
   }
 
-  let response: Response;
   try {
-    response = await fetch(buildUrl(path, query), {
+    return await fetch(buildUrl(path, query), {
       method,
       headers,
       body: body === undefined ? undefined : isFormData ? (body as FormData) : JSON.stringify(body),
@@ -107,6 +125,31 @@ async function request<T>(method: string, path: string, options: ApiRequestOptio
       0,
     );
   }
+}
+
+async function parseErrorResponse(
+  response: Response,
+  options: ApiRequestOptions,
+): Promise<never> {
+  const contentType = response.headers.get('content-type') ?? '';
+  const isJson = contentType.includes('application/json') || contentType.includes('+json');
+  const payload = isJson ? await response.json().catch(() => undefined) : undefined;
+  const problem = typeof payload === 'object' && payload !== null ? (payload as ProblemDetails) : undefined;
+  const message = extractErrorMessage(problem, response.status);
+
+  if (response.status === 401 && !options.skipAuth && !options.suppressUnauthorizedEvent) {
+    window.dispatchEvent(new CustomEvent(AUTH_UNAUTHORIZED_EVENT));
+  }
+
+  throw new ApiError(message, response.status, problem);
+}
+
+async function request<T>(method: string, path: string, options: ApiRequestOptions = {}): Promise<T> {
+  const response = await performFetch(method, path, options);
+
+  if (!response.ok) {
+    await parseErrorResponse(response, options);
+  }
 
   if (response.status === 204) {
     return undefined as T;
@@ -114,20 +157,21 @@ async function request<T>(method: string, path: string, options: ApiRequestOptio
 
   const contentType = response.headers.get('content-type') ?? '';
   const isJson = contentType.includes('application/json') || contentType.includes('+json');
-  const payload = isJson ? await response.json().catch(() => undefined) : await response.text().catch(() => '');
-
-  if (!response.ok) {
-    const problem = typeof payload === 'object' && payload !== null ? (payload as ProblemDetails) : undefined;
-    const message = extractErrorMessage(problem, response.status);
-
-    if (response.status === 401 && !skipAuth && !suppressUnauthorizedEvent) {
-      window.dispatchEvent(new CustomEvent(AUTH_UNAUTHORIZED_EVENT));
-    }
-
-    throw new ApiError(message, response.status, problem);
+  if (!isJson) {
+    const text = await response.text().catch(() => '');
+    return (text.length === 0 ? undefined : text) as T;
   }
 
-  return payload as T;
+  return (await response.json()) as T;
+}
+
+async function getBlob(path: string, options: ApiRequestOptions = {}): Promise<Blob> {
+  const response = await performFetch('GET', path, options, '*/*');
+  if (!response.ok) {
+    await parseErrorResponse(response, options);
+  }
+
+  return response.blob();
 }
 
 export const apiClient = {
@@ -139,4 +183,5 @@ export const apiClient = {
   patch: <T>(path: string, body?: unknown, options?: ApiRequestOptions) =>
     request<T>('PATCH', path, { ...options, body }),
   delete: <T>(path: string, options?: ApiRequestOptions) => request<T>('DELETE', path, options),
+  getBlob,
 };

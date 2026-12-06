@@ -10,8 +10,8 @@ import {
   UnauthorizedPage,
   VerifyEmailPage,
 } from '@/features/auth';
-import { BookingsModulePage } from '@/features/bookings';
 import { CatalogModulePage } from '@/features/catalog';
+import { EnrollmentModulePage } from '@/features/enrollment';
 import {
   FrontDeskModulePage,
   MembershipsModulePage,
@@ -44,7 +44,7 @@ export function AppRouter() {
                 path="/dashboard/manager"
                 element={<RoleDashboardPage expectedRole={USER_ROLES.CENTER_MANAGER} />}
               />
-              <Route path="/users" element={<UsersManagementModulePage />} />
+              <Route path="/users/*" element={<UsersManagementModulePage />} />
             </Route>
 
             <Route element={<ProtectedRoute allowedRoles={[USER_ROLES.RECEPTIONIST]} />}>
@@ -69,16 +69,17 @@ export function AppRouter() {
             </Route>
 
             <Route element={<ProtectedRoute allowedRoles={FRONT_DESK_ROLES} />}>
-              <Route path="/front-desk" element={<FrontDeskModulePage />} />
+              <Route path="/front-desk/*" element={<FrontDeskModulePage />} />
             </Route>
 
             <Route element={<ProtectedRoute allowedRoles={STAFF_ROLES} />}>
-              <Route path="/catalog" element={<CatalogModulePage />} />
-              <Route path="/scheduling" element={<SchedulingModulePage />} />
+              <Route path="/scheduling/*" element={<SchedulingModulePage />} />
             </Route>
 
-            <Route path="/memberships" element={<MembershipsModulePage />} />
-            <Route path="/bookings" element={<BookingsModulePage />} />
+            {/* Module wildcards allow each track to add nested <Routes> without editing AppRouter */}
+            <Route path="/memberships/*" element={<MembershipsModulePage />} />
+            <Route path="/catalog/*" element={<CatalogModulePage />} />
+            <Route path="/bookings/*" element={<EnrollmentModulePage />} />
             <Route path="/change-password" element={<ChangePasswordPage />} />
           </Route>
         </Route>

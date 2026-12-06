@@ -38,8 +38,8 @@ export function RegisterPage() {
       return;
     }
 
-    if (password.length < 8) {
-      setError('Mật khẩu phải có tối thiểu 8 ký tự (gồm chữ hoa, chữ thường, số và ký tự đặc biệt).');
+    if (password.length < 6 || password.length > 128) {
+      setError('Mật khẩu phải từ 6 đến 128 ký tự.');
       return;
     }
 
@@ -159,6 +159,7 @@ export function RegisterPage() {
           <input
             id="reg-dob"
             type="date"
+            max={new Date().toISOString().split('T')[0]}
             value={dateOfBirth}
             onChange={(e) => setDateOfBirth(e.target.value)}
             className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 focus:outline-none"
@@ -177,7 +178,7 @@ export function RegisterPage() {
               required
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="Tối thiểu 8 ký tự, gồm hoa, thường, số, ký tự đặc biệt"
+              placeholder="Từ 6 đến 128 ký tự"
               className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pr-10 pl-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 focus:outline-none"
             />
             <button

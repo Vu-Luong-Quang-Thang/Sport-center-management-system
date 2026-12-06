@@ -8,8 +8,10 @@ import {
   type ReactNode,
 } from 'react';
 import { AUTH_UNAUTHORIZED_EVENT, ApiError } from '@/lib/apiClient';
+import { extractCoachIdFromToken } from '@/lib/jwt';
 import { normalizeRole, type UserRole } from '@/lib/roles';
 import {
+  SESSION_STORAGE_KEY,
   clearStoredSession,
   readStoredSession,
   writeStoredSession,
@@ -21,6 +23,7 @@ import { authApi, type LoginPayload, type RegisterPayload } from '../api/authApi
 interface AuthContextValue {
   user: AuthUser | null;
   role: UserRole | null;
+  coachId: string | null;
   accessToken: string | null;
   expiresAtUtc: string | null;
   isAuthenticated: boolean;
@@ -116,9 +119,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       logout();
     };
 
+    const handleStorageChange = (event: StorageEvent) => {
+      if (event.key !== null && event.key !== SESSION_STORAGE_KEY) {
+        return;
+      }
+
+      setSession(readStoredSession());
+    };
+
     window.addEventListener(AUTH_UNAUTHORIZED_EVENT, handleUnauthorized);
+    window.addEventListener('storage', handleStorageChange);
     return () => {
       window.removeEventListener(AUTH_UNAUTHORIZED_EVENT, handleUnauthorized);
+      window.removeEventListener('storage', handleStorageChange);
     };
   }, [logout]);
 
@@ -149,11 +162,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const role = useMemo(() => normalizeRole(session?.user.role), [session?.user.role]);
+  const coachId = useMemo(() => extractCoachIdFromToken(session?.accessToken), [session?.accessToken]);
 
   const value = useMemo<AuthContextValue>(
     () => ({
       user: session?.user ?? null,
       role,
+      coachId,
       accessToken: session?.accessToken ?? null,
       expiresAtUtc: session?.expiresAtUtc ?? null,
       isAuthenticated: Boolean(session?.accessToken && session?.user),
@@ -163,7 +178,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       logout,
       refreshUser,
     }),
-    [session, role, isLoading, login, register, logout, refreshUser],
+    [session, role, coachId, isLoading, login, register, logout, refreshUser],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

@@ -27,8 +27,8 @@ interface PublicPackageItem {
   id: string;
   name: string;
   tagline: string | null;
-  monthlyPrice: number;
-  yearlyPrice: number;
+  monthlyPrice: number | null;
+  yearlyPrice: number | null;
   description: string | null;
 }
 
@@ -378,12 +378,28 @@ export function HomePage() {
                     ) : null}
 
                     <div className="mt-5 flex items-baseline gap-1">
-                      <span className="text-3xl font-extrabold">{formatVnd(pkg.monthlyPrice)}</span>
-                      <span className={`text-xs ${highlighted ? 'text-slate-400' : 'text-slate-500'}`}>
-                        / tháng
-                      </span>
+                      {pkg.monthlyPrice !== null && pkg.monthlyPrice > 0 ? (
+                        <>
+                          <span className="text-3xl font-extrabold">{formatVnd(pkg.monthlyPrice)}</span>
+                          <span className={`text-xs ${highlighted ? 'text-slate-400' : 'text-slate-500'}`}>
+                            / tháng
+                          </span>
+                        </>
+                      ) : pkg.yearlyPrice !== null && pkg.yearlyPrice > 0 ? (
+                        <>
+                          <span className="text-3xl font-extrabold">{formatVnd(pkg.yearlyPrice)}</span>
+                          <span className={`text-xs ${highlighted ? 'text-slate-400' : 'text-slate-500'}`}>
+                            / năm
+                          </span>
+                        </>
+                      ) : (
+                        <span className="text-2xl font-extrabold">Liên hệ</span>
+                      )}
                     </div>
-                    {pkg.yearlyPrice > 0 ? (
+                    {pkg.monthlyPrice !== null &&
+                    pkg.monthlyPrice > 0 &&
+                    pkg.yearlyPrice !== null &&
+                    pkg.yearlyPrice > 0 ? (
                       <p className={`mt-1 text-xs ${highlighted ? 'text-slate-400' : 'text-slate-500'}`}>
                         Hoặc {formatVnd(pkg.yearlyPrice)} / năm
                       </p>
@@ -493,3 +509,4 @@ export function HomePage() {
     </div>
   );
 }
+

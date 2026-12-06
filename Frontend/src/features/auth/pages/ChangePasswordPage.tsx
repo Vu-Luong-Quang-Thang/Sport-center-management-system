@@ -22,8 +22,8 @@ export function ChangePasswordPage() {
       return;
     }
 
-    if (newPassword.length < 8) {
-      setError('Mật khẩu mới phải có tối thiểu 8 ký tự (chữ hoa, chữ thường, số, ký tự đặc biệt).');
+    if (newPassword.length < 6 || newPassword.length > 128) {
+      setError('Mật khẩu mới phải từ 6 đến 128 ký tự.');
       return;
     }
 
@@ -91,7 +91,7 @@ export function ChangePasswordPage() {
               required
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
-              placeholder="Tối thiểu 8 ký tự, gồm hoa, thường, số, ký tự đặc biệt"
+              placeholder="Từ 6 đến 128 ký tự"
               className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 focus:outline-none"
             />
           </div>

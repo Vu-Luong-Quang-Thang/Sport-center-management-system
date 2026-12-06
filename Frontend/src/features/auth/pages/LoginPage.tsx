@@ -2,8 +2,9 @@ import { useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Eye, EyeOff, Loader2, LogIn } from 'lucide-react';
 import { AlertBanner } from '@/components/ui/AlertBanner';
+import { canRoleAccessPath } from '@/config/navigation';
 import { ApiError } from '@/lib/apiClient';
-import { getRoleHomePath } from '@/lib/roles';
+import { getRoleHomePath, normalizeRole } from '@/lib/roles';
 import { AuthShell } from '../components/AuthShell';
 import { useAuth } from '../context/AuthContext';
 
@@ -44,9 +45,10 @@ export function LoginPage() {
     setSubmitting(true);
     try {
       const user = await login({ email: trimmedEmail, password });
+      const userRole = normalizeRole(user.role);
       const redirectTo = state?.from?.pathname;
       const safeTarget =
-        redirectTo && redirectTo !== '/login' && redirectTo !== '/unauthorized'
+        redirectTo && canRoleAccessPath(userRole, redirectTo)
           ? redirectTo
           : getRoleHomePath(user.role);
       navigate(safeTarget, { replace: true });

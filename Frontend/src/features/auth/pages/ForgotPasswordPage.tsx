@@ -69,13 +69,27 @@ export function ForgotPasswordPage() {
     }
   };
 
+  const handleResendOtp = async () => {
+    setError(null);
+    setInfo(null);
+    setSubmitting(true);
+    try {
+      const response = await authApi.forgotPassword({ email: email.trim() });
+      setInfo(response.message || 'Đã gửi lại mã OTP mới.');
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Không thể gửi lại mã OTP.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   const handleResetPassword = async (event: FormEvent) => {
     event.preventDefault();
     setError(null);
     setInfo(null);
 
-    if (newPassword.length < 8) {
-      setError('Mật khẩu mới phải có ít nhất 8 ký tự (chữ hoa, chữ thường, số, ký tự đặc biệt).');
+    if (newPassword.length < 6 || newPassword.length > 128) {
+      setError('Mật khẩu mới phải từ 6 đến 128 ký tự.');
       return;
     }
 
@@ -194,17 +208,26 @@ export function ForgotPasswordPage() {
               />
             </div>
 
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <button
                 type="button"
+                disabled={submitting}
                 onClick={() => {
                   setError(null);
                   setInfo(null);
                   setStep('request');
                 }}
-                className="rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-100"
+                className="rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-60"
               >
                 Đổi email
+              </button>
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={handleResendOtp}
+                className="rounded-xl border border-teal-200 bg-teal-50 px-3.5 py-2.5 text-sm font-medium text-teal-700 hover:bg-teal-100 disabled:opacity-60"
+              >
+                Gửi lại OTP
               </button>
               <button
                 type="submit"
@@ -231,7 +254,7 @@ export function ForgotPasswordPage() {
                 required
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
-                placeholder="Tối thiểu 8 ký tự, gồm hoa, thường, số, ký tự đặc biệt"
+                placeholder="Từ 6 đến 128 ký tự"
                 className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 focus:outline-none"
               />
             </div>
