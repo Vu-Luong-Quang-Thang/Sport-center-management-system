@@ -164,6 +164,8 @@ public sealed class ClassSchedulingRepositoryPostgresTests : IAsyncLifetime
         {
             groupClass.ReserveSeat();
             db.Classes.Add(groupClass);
+            await db.SaveChangesAsync();
+
             db.ClassBookings.AddRange(
                 new ClassBooking(Guid.NewGuid(), ids.Member1UserId, classId, null, BookingStatus.Confirmed, DateTimeOffset.UtcNow.AddMinutes(-5)),
                 new ClassBooking(Guid.NewGuid(), ids.Member2UserId, classId, null, BookingStatus.Waiting, DateTimeOffset.UtcNow.AddMinutes(-1)));
