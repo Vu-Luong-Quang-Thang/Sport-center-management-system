@@ -12,9 +12,9 @@ import {
   Sparkles,
   Users,
 } from 'lucide-react';
+import { useAuth } from '@/features/auth';
 import { apiClient } from '@/lib/apiClient';
 import { getRoleHomePath } from '@/lib/roles';
-import { useAuth } from '../context/AuthContext';
 
 interface PublicSportItem {
   id: string;
@@ -168,7 +168,6 @@ export function HomePage() {
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100">
-      {/* Top Navbar */}
       <header className="sticky top-0 z-40 border-b border-white/10 bg-slate-950/80 backdrop-blur-md">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3.5 sm:px-6">
           <Link to="/" className="flex items-center gap-3">
@@ -224,7 +223,6 @@ export function HomePage() {
         </div>
       </header>
 
-      {/* Hero Section */}
       <section className="relative overflow-hidden">
         <img
           src="/images/hero-bg.jpg"
@@ -290,7 +288,6 @@ export function HomePage() {
         </div>
       </section>
 
-      {/* Sports Section */}
       <section id="sports" className="bg-slate-50 py-16 text-slate-900 sm:py-20">
         <div className="mx-auto max-w-6xl px-4 sm:px-6">
           <div className="flex flex-wrap items-end justify-between gap-4">
@@ -335,7 +332,6 @@ export function HomePage() {
         </div>
       </section>
 
-      {/* Packages Preview */}
       <section id="packages" className="bg-white py-16 text-slate-900 sm:py-20">
         <div className="mx-auto max-w-6xl px-4 sm:px-6">
           <div className="mx-auto max-w-2xl text-center">
@@ -432,7 +428,6 @@ export function HomePage() {
         </div>
       </section>
 
-      {/* Facilities & Core Flows */}
       <section id="facilities" className="border-t border-slate-200 bg-slate-50 py-16 text-slate-900">
         <div className="mx-auto max-w-6xl px-4 sm:px-6">
           <div className="grid gap-10 lg:grid-cols-12">
@@ -496,7 +491,6 @@ export function HomePage() {
         </div>
       </section>
 
-      {/* Footer */}
       <footer className="border-t border-white/10 bg-slate-950 py-8 text-slate-400">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 sm:px-6">
           <div className="flex items-center gap-2.5 text-sm font-bold text-white">
@@ -509,4 +503,3 @@ export function HomePage() {
     </div>
   );
 }
-

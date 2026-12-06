@@ -13,10 +13,9 @@ import {
   UserCheck,
   Users,
 } from 'lucide-react';
+import { authApi, useAuth } from '@/features/auth';
 import { getApiBaseUrl } from '@/lib/env';
 import { ROLE_LABELS, USER_ROLES, type UserRole } from '@/lib/roles';
-import { authApi } from '../api/authApi';
-import { useAuth } from '../context/AuthContext';
 
 interface RoleDashboardPageProps {
   expectedRole: UserRole;
@@ -106,7 +105,6 @@ export function RoleDashboardPage({ expectedRole }: RoleDashboardPageProps) {
 
   return (
     <div className="space-y-6">
-      {/* Visual Hero Banner inspired by SportCenter */}
       <div className="relative overflow-hidden rounded-2xl border border-slate-800 bg-slate-900 p-6 text-white shadow-lg sm:p-8">
         <img
           src="/images/hero-bg.jpg"
@@ -148,7 +146,6 @@ export function RoleDashboardPage({ expectedRole }: RoleDashboardPageProps) {
         </div>
       </div>
 
-      {/* Session & API Status Strip */}
       <div className="grid gap-4 sm:grid-cols-3">
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
           <p className="text-xs font-medium text-slate-500">Tài khoản đăng nhập</p>
@@ -191,7 +188,6 @@ export function RoleDashboardPage({ expectedRole }: RoleDashboardPageProps) {
         </div>
       </div>
 
-      {/* Module Shortcuts */}
       <div className="grid gap-4 sm:grid-cols-2">
         {content.shortcuts.map((item) => {
           const Icon = item.icon;

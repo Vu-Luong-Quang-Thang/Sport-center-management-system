@@ -4,7 +4,7 @@ export function CatalogModulePage() {
   return (
     <ModulePlaceholderPage
       title="Quản lý Bộ môn, Cơ sở, Chuyên môn HLV & Bảng giá"
-      trackLabel="Track 3 · TriLee2021"
+      trackLabel="Flow 2 · Track 3 · TriLee2021"
       issueNumber={20}
       folderPath="Frontend/src/features/catalog/"
       description="Khu vực dành cho giao diện quản trị bộ môn thể thao, cơ sở/phòng tập, phân công bộ môn cho huấn luyện viên và bảng giá theo bộ môn."

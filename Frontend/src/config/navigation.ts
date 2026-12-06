@@ -137,3 +137,4 @@ export function canRoleAccessPath(role: UserRole | null, pathname: string): bool
 
   return matched ? matched.roles.includes(role) : false;
 }
+

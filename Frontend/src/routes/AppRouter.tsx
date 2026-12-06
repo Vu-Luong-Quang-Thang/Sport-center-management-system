@@ -3,14 +3,12 @@ import { AppLayout } from '@/components/layout/AppLayout';
 import {
   ChangePasswordPage,
   ForgotPasswordPage,
-  HomePage,
   LoginPage,
   RegisterPage,
-  RoleDashboardPage,
-  UnauthorizedPage,
   VerifyEmailPage,
 } from '@/features/auth';
 import { CatalogModulePage } from '@/features/catalog';
+import { RoleDashboardPage } from '@/features/dashboard';
 import { EnrollmentModulePage } from '@/features/enrollment';
 import {
   FrontDeskModulePage,
@@ -19,6 +17,8 @@ import {
 } from '@/features/memberships';
 import { SchedulingModulePage } from '@/features/scheduling';
 import { FRONT_DESK_ROLES, STAFF_ROLES, USER_ROLES } from '@/lib/roles';
+import { HomePage } from '@/pages/HomePage';
+import { UnauthorizedPage } from '@/pages/UnauthorizedPage';
 import { GuestOnlyRoute } from './GuestOnlyRoute';
 import { ProtectedRoute } from './ProtectedRoute';
 

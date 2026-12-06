@@ -36,3 +36,4 @@ export function extractCoachIdFromToken(token: string | null | undefined): strin
   const raw = payload?.coach_id;
   return typeof raw === 'string' && raw.trim().length > 0 ? raw.trim() : null;
 }
+

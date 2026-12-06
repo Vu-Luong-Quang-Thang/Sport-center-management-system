@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 import { ArrowLeft, ShieldAlert } from 'lucide-react';
+import { useAuth } from '@/features/auth';
 import { ROLE_LABELS, getRoleHomePath } from '@/lib/roles';
-import { useAuth } from '../context/AuthContext';
 
 export function UnauthorizedPage() {
   const { role, isAuthenticated } = useAuth();
@@ -21,7 +21,7 @@ export function UnauthorizedPage() {
         </p>
         <Link
           to={target}
-          className="mt-6 inline-flex items-center gap-2 rounded-xl bg-teal-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-teal-700"
+          className="mt-6 inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700"
         >
           <ArrowLeft className="h-4 w-4" />
           Quay về trang chính
