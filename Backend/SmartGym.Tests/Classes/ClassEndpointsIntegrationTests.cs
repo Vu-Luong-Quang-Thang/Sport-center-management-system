@@ -54,8 +54,33 @@ public sealed class ClassEndpointsIntegrationTests
         var memberPropose = await client.PostAsJsonAsync("/api/classes/proposals", new CreateClassProposalRequest());
         Assert.Equal(HttpStatusCode.Forbidden, memberPropose.StatusCode);
 
-        // 3. Coach can preview, propose, view /proposals/my, and withdraw a pending proposal
+        // 3. Manager can preview < 24h ahead; Coach requires >= 24h lead time
+        var nowVn = DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(7));
+        var shortNoticeDate = nowVn.Hour < 19
+            ? DateOnly.FromDateTime(nowVn.Date)
+            : DateOnly.FromDateTime(nowVn.Date.AddDays(1));
+        var shortNoticeTime = nowVn.Hour < 19 ? new TimeOnly(20, 0) : new TimeOnly(10, 0);
+        var shortNoticeRequest = new SchedulePreviewRequest
+        {
+            ScheduleType = "ONE_TIME",
+            StartDate = shortNoticeDate,
+            StartTime = shortNoticeTime,
+            DurationMinutes = 60
+        };
+
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", fixture.ManagerToken);
+        var managerShortPreviewRes = await client.PostAsJsonAsync("/api/classes/schedule-preview", shortNoticeRequest);
+        Assert.Equal(HttpStatusCode.OK, managerShortPreviewRes.StatusCode);
+        var managerShortPreview = await managerShortPreviewRes.Content.ReadFromJsonAsync<SchedulePreviewResult>();
+        Assert.NotNull(managerShortPreview);
+        Assert.True(managerShortPreview.IsValid);
+
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", fixture.CoachToken);
+        var coachShortPreviewRes = await client.PostAsJsonAsync("/api/classes/schedule-preview", shortNoticeRequest);
+        Assert.Equal(HttpStatusCode.OK, coachShortPreviewRes.StatusCode);
+        var coachShortPreview = await coachShortPreviewRes.Content.ReadFromJsonAsync<SchedulePreviewResult>();
+        Assert.NotNull(coachShortPreview);
+        Assert.False(coachShortPreview.IsValid);
 
         var previewDate = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(10));
         var previewRes = await client.PostAsJsonAsync("/api/classes/schedule-preview", new SchedulePreviewRequest
@@ -89,13 +114,34 @@ public sealed class ClassEndpointsIntegrationTests
         var proposalId = proposed[0].Id;
         Assert.Equal("pending", proposed[0].ApprovalStatus);
 
-        var myProposalsRes = await client.GetAsync("/api/classes/proposals/my");
+        var myProposalsRes = await client.GetAsync("/api/classes/proposals/my?approvalStatus=pending");
         Assert.Equal(HttpStatusCode.OK, myProposalsRes.StatusCode);
         var myProposals = await myProposalsRes.Content.ReadFromJsonAsync<List<ClassResponse>>();
         Assert.NotNull(myProposals);
         Assert.Contains(myProposals, x => x.Id == proposalId);
 
+        // Other coach cannot see Coach1's pending proposal -> 404
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", fixture.Coach2Token);
+        var otherCoachPendingDetailRes = await client.GetAsync($"/api/classes/{proposalId}");
+        Assert.Equal(HttpStatusCode.NotFound, otherCoachPendingDetailRes.StatusCode);
+
+        // Manager cannot update an unapproved pending proposal via PUT /api/classes/{id} -> 409 Conflict
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", fixture.ManagerToken);
+        var editPendingRes = await client.PutAsJsonAsync($"/api/classes/{proposalId}", new UpdateClassRequest
+        {
+            SportId = fixture.SportId,
+            FacilityId = fixture.FacilityId,
+            CoachId = fixture.CoachId,
+            ClassName = "Should Fail While Pending",
+            ScheduleTime = proposed[0].ScheduleTime,
+            DurationMinutes = 60,
+            Capacity = 15,
+            Room = "Studio A"
+        });
+        Assert.Equal(HttpStatusCode.Conflict, editPendingRes.StatusCode);
+
         // Coach cannot approve their own proposal -> 403
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", fixture.CoachToken);
         var coachApprove = await client.PutAsync($"/api/classes/{proposalId}/approve", null);
         Assert.Equal(HttpStatusCode.Forbidden, coachApprove.StatusCode);
 
@@ -146,6 +192,29 @@ public sealed class ClassEndpointsIntegrationTests
         var anonDetail = await anonDetailRes.Content.ReadFromJsonAsync<ClassDetailResponse>();
         Assert.NotNull(anonDetail);
         Assert.Empty(anonDetail.EnrolledMembers);
+
+        // Unassigned coach (Coach2) does not see enrolled members -> []
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", fixture.Coach2Token);
+        var coach2DetailRes = await client.GetAsync($"/api/classes/{proposalId}");
+        Assert.Equal(HttpStatusCode.OK, coach2DetailRes.StatusCode);
+        var coach2Detail = await coach2DetailRes.Content.ReadFromJsonAsync<ClassDetailResponse>();
+        Assert.NotNull(coach2Detail);
+        Assert.Empty(coach2Detail.EnrolledMembers);
+
+        // Assigned coach (Coach1), Receptionist, and CenterManager see enrolled members
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", fixture.CoachToken);
+        var ownerCoachDetailRes = await client.GetAsync($"/api/classes/{proposalId}");
+        Assert.Equal(HttpStatusCode.OK, ownerCoachDetailRes.StatusCode);
+        var ownerCoachDetail = await ownerCoachDetailRes.Content.ReadFromJsonAsync<ClassDetailResponse>();
+        Assert.NotNull(ownerCoachDetail);
+        Assert.Single(ownerCoachDetail.EnrolledMembers);
+
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", fixture.ReceptionistToken);
+        var receptionistDetailRes = await client.GetAsync($"/api/classes/{proposalId}");
+        Assert.Equal(HttpStatusCode.OK, receptionistDetailRes.StatusCode);
+        var receptionistDetail = await receptionistDetailRes.Content.ReadFromJsonAsync<ClassDetailResponse>();
+        Assert.NotNull(receptionistDetail);
+        Assert.Single(receptionistDetail.EnrolledMembers);
 
         // Staff detail includes enrolled members
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", fixture.ManagerToken);
@@ -265,6 +334,9 @@ public sealed class ClassEndpointsIntegrationTests
         var facilityId = Guid.NewGuid();
         var coachId = Guid.NewGuid();
         var coachUserId = Guid.NewGuid();
+        var coach2Id = Guid.NewGuid();
+        var coach2UserId = Guid.NewGuid();
+        var receptionistUserId = Guid.NewGuid();
         var managerUserId = Guid.NewGuid();
         var memberUserId = Guid.NewGuid();
 
@@ -276,7 +348,9 @@ public sealed class ClassEndpointsIntegrationTests
                 sportId,
                 facilityId,
                 coachId,
-                coachUserId));
+                coachUserId,
+                coach2Id,
+                coach2UserId));
         builder.Services.AddSingleton<IClassNotificationAndAuditWriter, NoOpSideEffectsWriter>();
         builder.Services.AddSingleton<ITokenService>(new TokenService(
             Microsoft.Extensions.Options.Options.Create(new JwtOptions
@@ -317,14 +391,30 @@ public sealed class ClassEndpointsIntegrationTests
         var managerToken = tokenService.GenerateJwtToken(
             new User { Id = managerUserId, FullName = "Manager", Email = "manager@smartgym.com", Status = true },
             RoleNames.CenterManager);
+        var receptionistToken = tokenService.GenerateJwtToken(
+            new User { Id = receptionistUserId, FullName = "Receptionist", Email = "receptionist@smartgym.com", Status = true },
+            RoleNames.Receptionist);
         var coachToken = tokenService.GenerateJwtToken(
             new User { Id = coachUserId, FullName = "Coach", Email = "coach@smartgym.com", Status = true },
+            RoleNames.Coach);
+        var coach2Token = tokenService.GenerateJwtToken(
+            new User { Id = coach2UserId, FullName = "Coach Two", Email = "coach2@smartgym.com", Status = true },
             RoleNames.Coach);
         var memberToken = tokenService.GenerateJwtToken(
             new User { Id = memberUserId, FullName = "Member", Email = "member@smartgym.com", Status = true },
             RoleNames.Member);
 
-        return new HttpTestFixture(app, sportId, facilityId, coachId, memberUserId, managerToken, coachToken, memberToken);
+        return new HttpTestFixture(
+            app,
+            sportId,
+            facilityId,
+            coachId,
+            memberUserId,
+            managerToken,
+            receptionistToken,
+            coachToken,
+            coach2Token,
+            memberToken);
     }
 
     private sealed record HttpTestFixture(
@@ -334,7 +424,9 @@ public sealed class ClassEndpointsIntegrationTests
         Guid CoachId,
         Guid MemberUserId,
         string ManagerToken,
+        string ReceptionistToken,
         string CoachToken,
+        string Coach2Token,
         string MemberToken);
 
     private sealed class InMemoryReferenceReader(
@@ -342,7 +434,9 @@ public sealed class ClassEndpointsIntegrationTests
         Guid sportId,
         Guid facilityId,
         Guid coachId,
-        Guid coachUserId) : ISchedulingReferenceReader
+        Guid coachUserId,
+        Guid coach2Id,
+        Guid coach2UserId) : ISchedulingReferenceReader
     {
         private readonly SchedulingReferenceReader _inner = new(db);
 
@@ -353,13 +447,23 @@ public sealed class ClassEndpointsIntegrationTests
             Task.FromResult(id == facilityId ? new FacilityReference(facilityId, "Center A", true) : null);
 
         public Task<CoachReference?> GetCoachAsync(Guid id, CancellationToken cancellationToken = default) =>
-            Task.FromResult(id == coachId ? new CoachReference(coachId, coachUserId, "Coach An", true) : null);
+            Task.FromResult(
+                id == coachId
+                    ? new CoachReference(coachId, coachUserId, "Coach An", true)
+                    : id == coach2Id
+                        ? new CoachReference(coach2Id, coach2UserId, "Coach Binh", true)
+                        : null);
 
         public Task<CoachReference?> GetCoachByUserIdAsync(Guid userId, CancellationToken cancellationToken = default) =>
-            Task.FromResult(userId == coachUserId ? new CoachReference(coachId, coachUserId, "Coach An", true) : null);
+            Task.FromResult(
+                userId == coachUserId
+                    ? new CoachReference(coachId, coachUserId, "Coach An", true)
+                    : userId == coach2UserId
+                        ? new CoachReference(coach2Id, coach2UserId, "Coach Binh", true)
+                        : null);
 
         public Task<bool> HasCoachSportSpecializationAsync(Guid cId, Guid sId, CancellationToken cancellationToken = default) =>
-            Task.FromResult(cId == coachId && sId == sportId);
+            Task.FromResult((cId == coachId || cId == coach2Id) && sId == sportId);
 
         public Task<IReadOnlyDictionary<Guid, string>> GetSportNamesAsync(
             IReadOnlyCollection<Guid> sportIds,
@@ -375,9 +479,15 @@ public sealed class ClassEndpointsIntegrationTests
 
         public Task<IReadOnlyDictionary<Guid, string>> GetCoachNamesAsync(
             IReadOnlyCollection<Guid> coachIds,
-            CancellationToken cancellationToken = default) =>
-            Task.FromResult<IReadOnlyDictionary<Guid, string>>(
-                coachIds.Contains(coachId) ? new Dictionary<Guid, string> { [coachId] = "Coach An" } : new Dictionary<Guid, string>());
+            CancellationToken cancellationToken = default)
+        {
+            var result = new Dictionary<Guid, string>();
+            if (coachIds.Contains(coachId))
+                result[coachId] = "Coach An";
+            if (coachIds.Contains(coach2Id))
+                result[coach2Id] = "Coach Binh";
+            return Task.FromResult<IReadOnlyDictionary<Guid, string>>(result);
+        }
 
         public Task<IReadOnlyList<EnrolledMemberSummary>> GetEnrolledMembersAsync(
             Guid classId,

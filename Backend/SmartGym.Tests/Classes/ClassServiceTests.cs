@@ -358,7 +358,7 @@ public sealed class ClassServiceTests
         Assert.Equal(newStartUtc, updated.ScheduleTime);
         Assert.Equal("Studio B", updated.Room);
         Assert.Equal("Intermediate", updated.Level);
-        Assert.Contains(fixture.SideEffects.Notifications, n => n.UserId == member1 && n.Message.Contains("Đổi phòng rộng hơn"));
+        Assert.Contains(fixture.SideEffects.Notifications, n => n.UserId == member1 && n.Message.Contains("Đổi phòng rộng hơn") && n.Message.Contains("19:00 ngày 08/01/2027"));
         Assert.Contains(fixture.SideEffects.Notifications, n => n.UserId == member2);
         Assert.Contains(fixture.SideEffects.Notifications, n => n.UserId == member3);
 
@@ -375,6 +375,202 @@ public sealed class ClassServiceTests
         Assert.Equal(BookingStatus.ClassCancelled, bookings.Single(b => b.UserId == member2).Status);
         Assert.Equal(BookingStatus.ClassCancelled, bookings.Single(b => b.UserId == member3).Status);
         Assert.Equal(BookingStatus.Cancelled, bookings.Single(b => b.UserId == cancelledMember).Status);
+
+        // Pending proposals cannot be edited directly via UpdateClassAsync
+        fixture.RegisterCoachUser(fixture.Coach1UserId, fixture.Coach1Id);
+        fixture.CurrentUser.Set(fixture.Coach1UserId, RoleNames.Coach);
+        var pendingProposal = (await fixture.Service.ProposeClassesAsync(new CreateClassProposalRequest
+        {
+            SportId = fixture.YogaSportId,
+            FacilityId = fixture.FacilityId,
+            ClassName = "Pending Proposal",
+            StartDate = new DateOnly(2027, 1, 10),
+            StartTime = new TimeOnly(9, 0),
+            DurationMinutes = 60,
+            Capacity = 10,
+            Room = "Studio C"
+        })).Single();
+
+        fixture.CurrentUser.Set(Guid.NewGuid(), RoleNames.CenterManager);
+        await Assert.ThrowsAsync<ConflictException>(() => fixture.Service.UpdateClassAsync(
+            pendingProposal.Id,
+            new UpdateClassRequest
+            {
+                SportId = fixture.YogaSportId,
+                FacilityId = fixture.FacilityId,
+                CoachId = fixture.Coach1Id,
+                ClassName = "Pending Proposal Edited",
+                ScheduleTime = pendingProposal.ScheduleTime,
+                DurationMinutes = 60,
+                Capacity = 10,
+                Room = "Studio C"
+            }));
+
+        // Past / already-started approved classes cannot be updated or cancelled
+        var pastClass = GroupClass.CreateScheduled(
+            fixture.YogaSportId,
+            fixture.Coach1Id,
+            fixture.FacilityId,
+            "Past Yoga",
+            FixedNowUtc.AddHours(-1),
+            60,
+            10,
+            "approved",
+            "All Levels",
+            "Studio D",
+            FixedNowUtc.AddDays(-2));
+        fixture.Db.Classes.Add(pastClass);
+        await fixture.Db.SaveChangesAsync();
+
+        await Assert.ThrowsAsync<ConflictException>(() => fixture.Service.UpdateClassAsync(
+            pastClass.Id,
+            new UpdateClassRequest
+            {
+                SportId = fixture.YogaSportId,
+                FacilityId = fixture.FacilityId,
+                CoachId = fixture.Coach1Id,
+                ClassName = "Past Yoga Updated",
+                ScheduleTime = FixedNowUtc.AddDays(2),
+                DurationMinutes = 60,
+                Capacity = 10,
+                Room = "Studio D"
+            }));
+
+        await Assert.ThrowsAsync<ConflictException>(() => fixture.Service.CancelClassAsync(pastClass.Id));
+    }
+
+    [Fact]
+    public void PreviewSchedule_AllowsShortNoticeForManager_AndEnforces24HoursForCoach()
+    {
+        var fixture = CreateFixture(RoleNames.CenterManager);
+        var shortNoticeRequest = new SchedulePreviewRequest
+        {
+            ScheduleType = "ONE_TIME",
+            StartDate = new DateOnly(2027, 1, 1),
+            StartTime = new TimeOnly(10, 0), // 03:00 UTC -> 3h after FixedNowUtc (< 24h)
+            DurationMinutes = 60
+        };
+
+        var managerPreview = fixture.Service.PreviewSchedule(shortNoticeRequest);
+        Assert.True(managerPreview.IsValid);
+        Assert.Single(managerPreview.Sessions);
+        Assert.Empty(managerPreview.Errors);
+
+        fixture.CurrentUser.Set(fixture.Coach1UserId, RoleNames.Coach);
+        var coachShortPreview = fixture.Service.PreviewSchedule(shortNoticeRequest);
+        Assert.False(coachShortPreview.IsValid);
+        Assert.NotEmpty(coachShortPreview.Errors);
+
+        var coachValidPreview = fixture.Service.PreviewSchedule(shortNoticeRequest with
+        {
+            StartDate = new DateOnly(2027, 1, 2),
+            StartTime = new TimeOnly(8, 0) // 01:00 UTC -> 25h after FixedNowUtc (>= 24h)
+        });
+        Assert.True(coachValidPreview.IsValid);
+        Assert.Single(coachValidPreview.Sessions);
+    }
+
+    [Fact]
+    public async Task GetClassDetailAsync_EnforcesCoachRosterAndProposalVisibility()
+    {
+        var fixture = CreateFixture(RoleNames.Coach, Guid.NewGuid());
+        var coach1UserId = fixture.CurrentUser.UserId!.Value;
+        fixture.RegisterCoachUser(coach1UserId, fixture.Coach1Id);
+        var coach2UserId = Guid.NewGuid();
+        fixture.RegisterCoachUser(coach2UserId, fixture.Coach2Id);
+
+        var proposal = (await fixture.Service.ProposeClassesAsync(new CreateClassProposalRequest
+        {
+            SportId = fixture.YogaSportId,
+            FacilityId = fixture.FacilityId,
+            ClassName = "Coach1 Proposal",
+            StartDate = new DateOnly(2027, 1, 12),
+            StartTime = new TimeOnly(9, 0),
+            DurationMinutes = 60,
+            Capacity = 15,
+            Room = "Studio A"
+        })).Single();
+
+        fixture.ReferenceReader.EnrolledMembersByClass[proposal.Id] =
+        [
+            new EnrolledMemberSummary(Guid.NewGuid(), "Hoc Vien A", "MB-01", "confirmed")
+        ];
+
+        // Another coach cannot see Coach1's pending proposal
+        fixture.CurrentUser.Set(coach2UserId, RoleNames.Coach);
+        Assert.Null(await fixture.Service.GetClassDetailAsync(proposal.Id));
+
+        // Owning coach can see their pending proposal
+        fixture.CurrentUser.Set(coach1UserId, RoleNames.Coach);
+        var ownerPendingDetail = await fixture.Service.GetClassDetailAsync(proposal.Id);
+        Assert.NotNull(ownerPendingDetail);
+
+        // Manager approves proposal
+        fixture.CurrentUser.Set(Guid.NewGuid(), RoleNames.CenterManager);
+        await fixture.Service.ApproveClassAsync(proposal.Id);
+
+        // Unassigned coach can view approved class info but NOT EnrolledMembers
+        fixture.CurrentUser.Set(coach2UserId, RoleNames.Coach);
+        var coach2Detail = await fixture.Service.GetClassDetailAsync(proposal.Id);
+        Assert.NotNull(coach2Detail);
+        Assert.Empty(coach2Detail.EnrolledMembers);
+
+        // Assigned coach, Receptionist, and CenterManager can view EnrolledMembers
+        fixture.CurrentUser.Set(coach1UserId, RoleNames.Coach);
+        Assert.Single((await fixture.Service.GetClassDetailAsync(proposal.Id))!.EnrolledMembers);
+
+        fixture.CurrentUser.Set(Guid.NewGuid(), RoleNames.Receptionist);
+        Assert.Single((await fixture.Service.GetClassDetailAsync(proposal.Id))!.EnrolledMembers);
+
+        fixture.CurrentUser.Set(Guid.NewGuid(), RoleNames.CenterManager);
+        Assert.Single((await fixture.Service.GetClassDetailAsync(proposal.Id))!.EnrolledMembers);
+    }
+
+    [Fact]
+    public async Task GetMyProposalsAsync_FiltersByApprovalStatus()
+    {
+        var fixture = CreateFixture(RoleNames.Coach, Guid.NewGuid());
+        var coachUserId = fixture.CurrentUser.UserId!.Value;
+        fixture.RegisterCoachUser(coachUserId, fixture.Coach1Id);
+
+        var proposal1 = (await fixture.Service.ProposeClassesAsync(new CreateClassProposalRequest
+        {
+            SportId = fixture.YogaSportId,
+            FacilityId = fixture.FacilityId,
+            ClassName = "Proposal 1",
+            StartDate = new DateOnly(2027, 1, 14),
+            StartTime = new TimeOnly(8, 0),
+            DurationMinutes = 60,
+            Capacity = 15,
+            Room = "Studio A"
+        })).Single();
+
+        var proposal2 = (await fixture.Service.ProposeClassesAsync(new CreateClassProposalRequest
+        {
+            SportId = fixture.YogaSportId,
+            FacilityId = fixture.FacilityId,
+            ClassName = "Proposal 2",
+            StartDate = new DateOnly(2027, 1, 15),
+            StartTime = new TimeOnly(8, 0),
+            DurationMinutes = 60,
+            Capacity = 15,
+            Room = "Studio A"
+        })).Single();
+
+        fixture.CurrentUser.Set(Guid.NewGuid(), RoleNames.CenterManager);
+        await fixture.Service.ApproveClassAsync(proposal1.Id);
+
+        fixture.CurrentUser.Set(coachUserId, RoleNames.Coach);
+        var all = await fixture.Service.GetMyProposalsAsync();
+        Assert.Equal(2, all.Count);
+
+        var pending = await fixture.Service.GetMyProposalsAsync("pending");
+        Assert.Single(pending);
+        Assert.Equal(proposal2.Id, pending[0].Id);
+
+        var approved = await fixture.Service.GetMyProposalsAsync("approved");
+        Assert.Single(approved);
+        Assert.Equal(proposal1.Id, approved[0].Id);
     }
 
     private static TestFixture CreateFixture(string role, Guid? userId = null) => new(role, userId ?? Guid.NewGuid());
@@ -466,6 +662,7 @@ public sealed class ClassServiceTests
         public Dictionary<Guid, FacilityReference> Facilities { get; } = [];
         public Dictionary<Guid, CoachReference> Coaches { get; } = [];
         public HashSet<(Guid CoachId, Guid SportId)> Specializations { get; } = [];
+        public Dictionary<Guid, IReadOnlyList<EnrolledMemberSummary>> EnrolledMembersByClass { get; } = [];
 
         public Task<SportReference?> GetSportAsync(Guid sportId, CancellationToken cancellationToken = default) =>
             Task.FromResult(Sports.GetValueOrDefault(sportId));
@@ -503,7 +700,7 @@ public sealed class ClassServiceTests
         public Task<IReadOnlyList<EnrolledMemberSummary>> GetEnrolledMembersAsync(
             Guid classId,
             CancellationToken cancellationToken = default) =>
-            Task.FromResult<IReadOnlyList<EnrolledMemberSummary>>([]);
+            Task.FromResult(EnrolledMembersByClass.GetValueOrDefault(classId) ?? []);
     }
 
     private sealed class CapturingSideEffectsWriter : IClassNotificationAndAuditWriter
