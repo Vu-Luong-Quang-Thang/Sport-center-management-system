@@ -20,6 +20,10 @@ public sealed class SubscriptionModelTests
 
         Assert.Equal("subscriptions", subscription?.GetTableName());
         Assert.Equal("subscription_sports", subscriptionSport?.GetTableName());
+        Assert.Equal(nameof(SubscriptionSport.Id), subscriptionSport?.FindPrimaryKey()?.Properties.Single().Name);
+        Assert.Contains(subscriptionSport!.GetIndexes(), index => index.IsUnique
+            && index.Properties.Select(property => property.Name)
+                .SequenceEqual([nameof(SubscriptionSport.SubscriptionId), nameof(SubscriptionSport.SportId)]));
         Assert.Equal("audit_logs", auditLog?.GetTableName());
         Assert.Equal("payment_status", subscription?.FindProperty(nameof(Subscription.PaymentStatus))?.GetColumnName());
         Assert.Equal("subscription_id", subscriptionSport?.FindProperty(nameof(SubscriptionSport.SubscriptionId))?.GetColumnName());

@@ -16,12 +16,13 @@ public sealed class UserServiceTests
         var service = CreateService(repository, user.Id, RoleNames.Member);
 
         var result = await service.UpdateMyProfileAsync(new UpdateMyProfileRequest(
-            "  Nguyen Van A  ", "  a@example.com  ", " 0900000000 ", null, null,
+            "  Nguyen Van A  ", "  A@EXAMPLE.COM  ", " 0900000000 ", null, null,
             null, null, "  Ho Chi Minh  ", "  Strength  ", "  Beginner  ",
             null, null, null, null));
 
         Assert.Equal("Nguyen Van A", result.FullName);
         Assert.Equal("a@example.com", result.Email);
+        Assert.Equal("a@example.com", repository.LastEmailChecked);
         Assert.Equal("0900000000", result.PhoneNumber);
         Assert.Equal("Ho Chi Minh", result.Address);
         Assert.Equal("Strength", result.TrainingGoal);
@@ -65,6 +66,22 @@ public sealed class UserServiceTests
     }
 
     [Fact]
+    public async Task UpdateMyProfileAsync_NewCoachProfileInitializesDatabaseDefaultFields()
+    {
+        var user = CreateUser(RoleNames.Coach);
+        var repository = new FakeUserRepository(user);
+        var service = CreateService(repository, user.Id, RoleNames.Coach);
+
+        await service.UpdateMyProfileAsync(new UpdateMyProfileRequest(
+            "Coach A", null, null, null, null, null, null, null, null, null,
+            " Yoga ", null, null, null));
+
+        Assert.Equal(0, user.Coach?.ExperienceYears);
+        Assert.Equal(0m, user.Coach?.Rating);
+        Assert.Equal(0, user.CoachProfile?.ExperienceYears);
+    }
+
+    [Fact]
     public async Task UpdateStatusAsync_RequiresCenterManager()
     {
         var user = CreateUser(RoleNames.Member);
@@ -91,7 +108,39 @@ public sealed class UserServiceTests
         Assert.Equal(RoleNames.Coach, user.Role?.Name);
         Assert.Equal(user.Id, user.Coach?.UserId);
         Assert.Equal(user.Id, user.CoachProfile?.UserId);
+        Assert.Equal(0, user.Coach?.ExperienceYears);
+        Assert.Equal(0m, user.Coach?.Rating);
+        Assert.Equal(0, user.CoachProfile?.ExperienceYears);
         Assert.Equal(1, repository.SaveChangesCount);
+    }
+
+    [Fact]
+    public async Task UpdateRoleAsync_ManagerCannotDemoteSelf()
+    {
+        var manager = CreateUser(RoleNames.CenterManager);
+        var repository = new FakeUserRepository(manager);
+        repository.Roles[RoleNames.Member] = new Role { Name = RoleNames.Member };
+        var service = CreateService(repository, manager.Id, RoleNames.CenterManager);
+
+        await Assert.ThrowsAsync<ConflictException>(() => service.UpdateRoleAsync(
+            manager.Id, new UpdateUserRoleRequest(RoleNames.Member)));
+
+        Assert.Equal(RoleNames.CenterManager, manager.Role?.Name);
+        Assert.Equal(0, repository.SaveChangesCount);
+    }
+
+    [Fact]
+    public async Task UpdateStatusAsync_ManagerCannotDeactivateSelf()
+    {
+        var manager = CreateUser(RoleNames.CenterManager);
+        var repository = new FakeUserRepository(manager);
+        var service = CreateService(repository, manager.Id, RoleNames.CenterManager);
+
+        await Assert.ThrowsAsync<ConflictException>(() => service.UpdateStatusAsync(
+            manager.Id, new UpdateUserStatusRequest(false)));
+
+        Assert.True(manager.Status);
+        Assert.Equal(0, repository.SaveChangesCount);
     }
 
     private static User CreateUser(string roleName) => new()
@@ -118,6 +167,7 @@ public sealed class UserServiceTests
         public int SaveChangesCount { get; private set; }
         public bool EmailInUse { get; set; }
         public bool PhoneInUse { get; set; }
+        public string? LastEmailChecked { get; private set; }
         public Dictionary<string, Role> Roles { get; } = new(StringComparer.Ordinal);
 
         public Task<User?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
@@ -126,8 +176,11 @@ public sealed class UserServiceTests
         public Task<IReadOnlyList<User>> GetDirectoryAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<User>>([user]);
 
-        public Task<bool> EmailInUseAsync(string email, Guid exceptUserId, CancellationToken cancellationToken = default) =>
-            Task.FromResult(EmailInUse);
+        public Task<bool> EmailInUseAsync(string email, Guid exceptUserId, CancellationToken cancellationToken = default)
+        {
+            LastEmailChecked = email;
+            return Task.FromResult(EmailInUse);
+        }
 
         public Task<bool> PhoneInUseAsync(string phoneNumber, Guid exceptUserId, CancellationToken cancellationToken = default) =>
             Task.FromResult(PhoneInUse);
