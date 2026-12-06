@@ -45,7 +45,7 @@ public sealed class ClassBookingRepository(SmartGymDbContext db) : IClassBooking
         Guid? subscriptionId,
         CancellationToken cancellationToken)
     {
-        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
         await LockMemberAsync(memberId, cancellationToken);
         var groupClass = await LockClassAsync(classId, cancellationToken);
         if (groupClass is null)
@@ -92,7 +92,7 @@ public sealed class ClassBookingRepository(SmartGymDbContext db) : IClassBooking
         Guid classId,
         CancellationToken cancellationToken)
     {
-        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
         await LockMemberAsync(memberId, cancellationToken);
         var groupClass = await LockClassAsync(classId, cancellationToken);
         if (groupClass is null)
