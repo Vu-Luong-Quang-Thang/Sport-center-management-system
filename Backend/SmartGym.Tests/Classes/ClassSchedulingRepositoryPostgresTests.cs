@@ -58,27 +58,32 @@ public sealed class ClassSchedulingRepositoryPostgresTests : IAsyncLifetime
                 user_id uuid NULL UNIQUE REFERENCES users(id),
                 specialty text NULL,
                 bio text NULL,
-                experience_years integer NULL,
-                rating numeric NULL,
+                experience_years integer NULL DEFAULT 0,
+                rating numeric NULL DEFAULT 0,
                 status boolean NOT NULL DEFAULT TRUE
             );
 
             CREATE TABLE sports (
                 id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-                name varchar(150) NOT NULL,
+                name varchar(200) NOT NULL,
+                description text NULL,
+                image_url text NULL,
                 status boolean NOT NULL DEFAULT TRUE
             );
 
             CREATE TABLE facilities (
                 id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-                name varchar(150) NOT NULL,
+                name varchar(200) NOT NULL,
+                address text NOT NULL,
+                hotline varchar(50) NULL,
+                image_url text NULL,
                 status boolean NOT NULL DEFAULT TRUE
             );
 
             CREATE TABLE coach_sports (
-                id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-                coach_id uuid NOT NULL REFERENCES coaches(id),
-                sport_id uuid NOT NULL REFERENCES sports(id)
+                coach_id uuid NOT NULL REFERENCES coaches(id) ON DELETE CASCADE,
+                sport_id uuid NOT NULL REFERENCES sports(id) ON DELETE CASCADE,
+                PRIMARY KEY (coach_id, sport_id)
             );
 
             CREATE TABLE classes (
@@ -364,8 +369,8 @@ public sealed class ClassSchedulingRepositoryPostgresTests : IAsyncLifetime
                 (@yogaSportId, 'Yoga', TRUE),
                 (@boxingSportId, 'Boxing', TRUE);
 
-            INSERT INTO facilities (id, name, status) VALUES
-                (@facilityId, 'Center A', TRUE);
+            INSERT INTO facilities (id, name, address, status) VALUES
+                (@facilityId, 'Center A', '123 Nguyen Hue, Q1', TRUE);
 
             INSERT INTO coach_sports (coach_id, sport_id) VALUES
                 (@coachId, @yogaSportId);

@@ -1,6 +1,7 @@
 using System.Data;
 using System.Data.Common;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using SmartGym.Application.Classes;
 using SmartGym.Domain.Bookings;
 using SmartGym.Infrastructure.Persistence;
@@ -170,6 +171,7 @@ public sealed class SchedulingReferenceReader(SmartGymDbContext db) : ISchedulin
         await WithOpenConnectionAsync(async (connection, ct) =>
         {
             await using var command = connection.CreateCommand();
+            command.Transaction = db.Database.CurrentTransaction?.GetDbTransaction();
             command.CommandText = sql;
             AddParameter(command, "ids", ids.ToArray());
 
@@ -194,6 +196,7 @@ public sealed class SchedulingReferenceReader(SmartGymDbContext db) : ISchedulin
         await WithOpenConnectionAsync(async (connection, ct) =>
         {
             await using var command = connection.CreateCommand();
+            command.Transaction = db.Database.CurrentTransaction?.GetDbTransaction();
             command.CommandText = sql;
             foreach (var (name, value) in parameters)
                 AddParameter(command, name, value);
