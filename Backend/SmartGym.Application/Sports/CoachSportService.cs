@@ -27,7 +27,7 @@ public sealed class CoachSportService(
         bool includeInactiveCoaches = false,
         CancellationToken cancellationToken = default)
     {
-        var sport = await sports.GetByIdAsync(sportId, includeInactive: true, cancellationToken)
+        var sport = await sports.GetByIdAsync(sportId, includeInactive: includeInactiveCoaches, cancellationToken)
             ?? throw new NotFoundException("Không tìm thấy bộ môn thể thao.");
 
         var qualified = await coachSports.GetQualifiedCoachesBySportAsync(sport.Id, includeInactiveCoaches, cancellationToken);

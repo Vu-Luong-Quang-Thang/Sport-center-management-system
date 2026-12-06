@@ -21,8 +21,7 @@ public sealed class FacilityConfiguration : IEntityTypeConfiguration<Facility>
             .IsRequired();
 
         builder.Property(x => x.Address)
-            .HasColumnName("address")
-            .IsRequired();
+            .HasColumnName("address");
 
         builder.Property(x => x.Hotline)
             .HasColumnName("hotline")

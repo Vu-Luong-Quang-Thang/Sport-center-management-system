@@ -20,6 +20,7 @@ public sealed record SportDeleteResult(Guid Id, bool SoftDisabled);
 public sealed record SportPricingPackageResponse(
     string PackageId,
     string Name,
+    string PackageType,
     string? Tagline,
     decimal? MonthlyPrice,
     decimal? YearlyPrice,

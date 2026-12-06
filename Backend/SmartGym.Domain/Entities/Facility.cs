@@ -8,7 +8,7 @@ namespace SmartGym.Domain.Entities;
 public sealed class Facility : BaseEntity
 {
     public string Name { get; set; } = string.Empty;
-    public string Address { get; set; } = "Chưa cập nhật";
+    public string? Address { get; set; }
     public string? Hotline { get; set; }
     public string? ImageUrl { get; set; }
     public bool Status { get; set; } = true;

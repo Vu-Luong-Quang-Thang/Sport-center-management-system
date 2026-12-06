@@ -30,20 +30,27 @@ public sealed class CatalogModelTests
         Assert.Equal("public", facility?.GetSchema());
         Assert.Equal("facilities", facility?.GetTableName());
         Assert.Equal("address", facility?.FindProperty(nameof(Facility.Address))?.GetColumnName());
+        Assert.True(facility?.FindProperty(nameof(Facility.Address))?.IsNullable);
         Assert.Equal("hotline", facility?.FindProperty(nameof(Facility.Hotline))?.GetColumnName());
         Assert.Equal("image_url", facility?.FindProperty(nameof(Facility.ImageUrl))?.GetColumnName());
 
         Assert.Equal("public", coachSport?.GetSchema());
         Assert.Equal("coach_sports", coachSport?.GetTableName());
+        Assert.Equal("id", coachSport?.FindProperty(nameof(CoachSport.Id))?.GetColumnName());
+        Assert.Equal(nameof(CoachSport.Id), coachSport?.FindPrimaryKey()?.Properties.Single().Name);
         Assert.Equal("coach_id", coachSport?.FindProperty(nameof(CoachSport.CoachId))?.GetColumnName());
         Assert.Equal("sport_id", coachSport?.FindProperty(nameof(CoachSport.SportId))?.GetColumnName());
+        Assert.Contains(
+            coachSport!.GetIndexes(),
+            idx => idx.IsUnique
+                && idx.Properties.Select(p => p.Name).SequenceEqual([nameof(CoachSport.CoachId), nameof(CoachSport.SportId)]));
 
         // Ensure Huy's PackageSport mapping remains intact without conflicts.
         Assert.Equal("package_sports", packageSport?.GetTableName());
     }
 
     [Fact]
-    public async Task SportRepository_GetActiveSportPackagesAsync_ReadsFromSharedPackagesAndPackageSports()
+    public async Task SportRepository_GetActiveSportPackagesAsync_ReturnsAllActiveLinkedPackageTypes()
     {
         var options = new DbContextOptionsBuilder<SmartGymDbContext>()
             .UseInMemoryDatabase($"catalog-pricing-{Guid.NewGuid()}")
@@ -61,28 +68,37 @@ public sealed class CatalogModelTests
             seed.Packages.AddRange(
                 new Package
                 {
-                    Id = "yoga-basic",
-                    Name = "Yoga Basic",
-                    PackageType = "sport",
+                    Id = "yoga-single",
+                    Name = "Yoga Single Sport",
+                    PackageType = "single_sport",
                     MonthlyPrice = 300_000m,
                     YearlyPrice = 3_000_000m,
                     Status = true,
-                    Sports = [new PackageSport { PackageId = "yoga-basic", SportId = yogaId }]
+                    Sports = [new PackageSport { PackageId = "yoga-single", SportId = yogaId }]
                 },
                 new Package
                 {
                     Id = "all-access",
                     Name = "All Access",
-                    PackageType = "membership",
+                    PackageType = "all_access",
                     MonthlyPrice = 900_000m,
                     Status = true,
                     Sports = [new PackageSport { PackageId = "all-access", SportId = yogaId }]
                 },
                 new Package
                 {
+                    Id = "boxing-only",
+                    Name = "Boxing Only",
+                    PackageType = "single_sport",
+                    MonthlyPrice = 400_000m,
+                    Status = true,
+                    Sports = [new PackageSport { PackageId = "boxing-only", SportId = boxingId }]
+                },
+                new Package
+                {
                     Id = "yoga-old",
                     Name = "Yoga Archived",
-                    PackageType = "sport",
+                    PackageType = "single_sport",
                     MonthlyPrice = 200_000m,
                     Status = false,
                     Sports = [new PackageSport { PackageId = "yoga-old", SportId = yogaId }]
@@ -95,8 +111,8 @@ public sealed class CatalogModelTests
         var repository = new SportRepository(db);
         var packages = await repository.GetActiveSportPackagesAsync(yogaId);
 
-        Assert.Single(packages);
-        Assert.Equal("yoga-basic", packages[0].Id);
+        Assert.Equal(2, packages.Count);
+        Assert.Equal(["yoga-single", "all-access"], packages.Select(p => p.Id).ToArray());
         Assert.Equal(300_000m, packages[0].MonthlyPrice);
     }
 

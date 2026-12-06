@@ -195,7 +195,7 @@ public sealed class FacilityService(
     private static FacilityResponse Map(Facility facility) => new(
         facility.Id,
         facility.Name,
-        facility.Address,
+        string.IsNullOrWhiteSpace(facility.Address) ? DefaultAddress : facility.Address,
         facility.Hotline,
         facility.ImageUrl,
         facility.Status);

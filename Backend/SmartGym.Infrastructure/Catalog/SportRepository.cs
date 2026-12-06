@@ -116,7 +116,7 @@ public sealed class SportRepository(SmartGymDbContext dbContext) : ISportReposit
 
         return await dbContext.Packages
             .AsNoTracking()
-            .Where(p => p.Status && p.PackageType.ToLower() == "sport" && packageIds.Contains(p.Id))
+            .Where(p => p.Status && packageIds.Contains(p.Id))
             .OrderBy(p => p.MonthlyPrice ?? p.YearlyPrice ?? 0m)
             .ThenBy(p => p.Name)
             .ToListAsync(cancellationToken);
