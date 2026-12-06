@@ -1,4 +1,3 @@
-using System.Data;
 using Microsoft.EntityFrameworkCore;
 using SmartGym.Application.Auth;
 using SmartGym.Domain.Entities;
@@ -63,48 +62,14 @@ public sealed class AuthUserRepository(SmartGymDbContext dbContext) : IAuthUserR
             .FirstOrDefaultAsync(r => r.Name.ToLower() == normalized, cancellationToken);
     }
 
-    public async Task<Guid?> FindCoachIdByUserIdAsync(
+    public Task<Guid?> FindCoachIdByUserIdAsync(
         Guid userId,
-        CancellationToken cancellationToken = default)
-    {
-        if (!dbContext.Database.IsRelational())
-        {
-            return null;
-        }
-
-        var connection = dbContext.Database.GetDbConnection();
-        var shouldClose = connection.State != ConnectionState.Open;
-
-        try
-        {
-            if (shouldClose)
-            {
-                await connection.OpenAsync(cancellationToken);
-            }
-
-            await using var command = connection.CreateCommand();
-            command.CommandText = "SELECT id FROM public.coaches WHERE user_id = @userId LIMIT 1;";
-
-            var parameter = command.CreateParameter();
-            parameter.ParameterName = "@userId";
-            parameter.Value = userId;
-            command.Parameters.Add(parameter);
-
-            var scalar = await command.ExecuteScalarAsync(cancellationToken);
-            return scalar is Guid coachId ? coachId : null;
-        }
-        catch
-        {
-            return null;
-        }
-        finally
-        {
-            if (shouldClose && connection.State == ConnectionState.Open)
-            {
-                await connection.CloseAsync();
-            }
-        }
-    }
+        CancellationToken cancellationToken = default) =>
+        dbContext.Coaches
+            .AsNoTracking()
+            .Where(c => c.UserId == userId)
+            .Select(c => (Guid?)c.Id)
+            .FirstOrDefaultAsync(cancellationToken);
 
     public async Task AddUserAsync(User user, CancellationToken cancellationToken = default)
     {

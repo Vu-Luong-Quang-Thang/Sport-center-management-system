@@ -67,9 +67,32 @@ public sealed partial class AuthService(
             CreatedAt = DateTime.UtcNow
         };
 
+        Dictionary<string, string>? extraClaims = null;
+        if (targetRoleName == RoleNames.Coach)
+        {
+            var coachId = Guid.NewGuid();
+            user.Coach = new Coach
+            {
+                Id = coachId,
+                UserId = userId,
+                ExperienceYears = 0,
+                Rating = 0m,
+                Status = true
+            };
+            user.CoachProfile = new CoachProfile
+            {
+                UserId = userId,
+                ExperienceYears = 0
+            };
+            extraClaims = new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["coach_id"] = coachId.ToString()
+            };
+        }
+
         await authUserRepository.AddUserAsync(user, cancellationToken);
 
-        var generatedToken = tokenService.CreateToken(user, targetRoleName);
+        var generatedToken = tokenService.CreateToken(user, targetRoleName, extraClaims);
         return new AuthResponse(
             generatedToken.AccessToken,
             generatedToken.ExpiresAtUtc,
