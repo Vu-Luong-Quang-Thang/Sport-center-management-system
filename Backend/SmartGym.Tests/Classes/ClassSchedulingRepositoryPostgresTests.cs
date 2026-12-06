@@ -9,6 +9,7 @@ using SmartGym.Domain.Constants;
 using SmartGym.Infrastructure.Bookings;
 using SmartGym.Infrastructure.Classes;
 using SmartGym.Infrastructure.Persistence;
+using SmartGym.Tests.Bookings;
 using Testcontainers.PostgreSql;
 
 namespace SmartGym.Tests.Classes;
@@ -74,16 +75,17 @@ public sealed class ClassSchedulingRepositoryPostgresTests : IAsyncLifetime
             CREATE TABLE facilities (
                 id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
                 name varchar(200) NOT NULL,
-                address text NOT NULL,
+                address text NULL,
                 hotline varchar(50) NULL,
                 image_url text NULL,
                 status boolean NOT NULL DEFAULT TRUE
             );
 
             CREATE TABLE coach_sports (
+                id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
                 coach_id uuid NOT NULL REFERENCES coaches(id) ON DELETE CASCADE,
                 sport_id uuid NOT NULL REFERENCES sports(id) ON DELETE CASCADE,
-                PRIMARY KEY (coach_id, sport_id)
+                CONSTRAINT uq_coach_sports_coach_sport UNIQUE (coach_id, sport_id)
             );
 
             CREATE TABLE classes (
@@ -143,7 +145,7 @@ public sealed class ClassSchedulingRepositoryPostgresTests : IAsyncLifetime
 
     public Task DisposeAsync() => _postgres.DisposeAsync().AsTask();
 
-    [Fact]
+    [DockerFact]
     public async Task ReferenceReaderAndSideEffects_WorkAgainstPostgreSqlSchema()
     {
         var ids = await SeedReferenceDataAsync();
@@ -251,7 +253,7 @@ public sealed class ClassSchedulingRepositoryPostgresTests : IAsyncLifetime
         Assert.Equal(3, notificationCount);
     }
 
-    [Fact]
+    [DockerFact]
     public async Task ConcurrentCancelClassAndBookAsync_PreventsOrphanedConfirmedBookings()
     {
         var ids = await SeedReferenceDataAsync();
@@ -297,7 +299,7 @@ public sealed class ClassSchedulingRepositoryPostgresTests : IAsyncLifetime
         {
             await start.Task;
             await using var db = CreateDbContext();
-            return await new ClassBookingRepository(db)
+            return await new ClassBookingRepository(db, new AlwaysActiveMembershipAccessReader())
                 .BookAsync(memberId, classId, subscriptionId: null, CancellationToken.None);
         }).ToArray();
 
@@ -410,5 +412,14 @@ public sealed class ClassSchedulingRepositoryPostgresTests : IAsyncLifetime
         public string? Email => "manager.pg@smartgym.com";
         public string? Role { get; } = role;
         public bool IsAuthenticated => true;
+    }
+
+    private sealed class AlwaysActiveMembershipAccessReader : IMembershipAccessReader
+    {
+        public Task<bool> HasActiveAccessAsync(
+            Guid memberId,
+            Guid sportId,
+            Guid? subscriptionId,
+            CancellationToken cancellationToken) => Task.FromResult(true);
     }
 }
