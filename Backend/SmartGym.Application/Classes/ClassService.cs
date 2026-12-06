@@ -14,12 +14,14 @@ public sealed partial class ClassService(
     ClassSchedulePolicy schedulePolicy,
     TimeProvider? timeProvider = null) : IClassService
 {
+    private static readonly TimeSpan VietnamOffset = TimeSpan.FromHours(7);
     private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
 
     public SchedulePreviewResult PreviewSchedule(SchedulePreviewRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
-        return schedulePolicy.Preview(request, _timeProvider.GetUtcNow(), requireLeadTime24Hours: true);
+        var requireLeadTime = !IsCenterManager();
+        return schedulePolicy.Preview(request, _timeProvider.GetUtcNow(), requireLeadTime);
     }
 
     public async Task<IReadOnlyList<ClassResponse>> GetClassesAsync(
@@ -68,12 +70,28 @@ public sealed partial class ClassService(
         if (groupClass is null)
             return null;
 
-        var isStaff = IsStaff();
-        if (!isStaff && (!groupClass.Status || !string.Equals(groupClass.ApprovalStatus, "approved", StringComparison.OrdinalIgnoreCase)))
-            return null;
+        var isManager = IsCenterManager();
+        var isReceptionist = IsReceptionist();
+        var isAssignedCoach = false;
 
+        if (IsCoach() && currentUser.UserId.HasValue && groupClass.CoachId.HasValue)
+        {
+            var callerCoach = await referenceReader.GetCoachByUserIdAsync(currentUser.UserId.Value, cancellationToken);
+            isAssignedCoach = callerCoach is not null && callerCoach.Id == groupClass.CoachId.Value;
+        }
+
+        var isApproved = string.Equals(groupClass.ApprovalStatus, "approved", StringComparison.OrdinalIgnoreCase);
+        if (!isManager && !isAssignedCoach)
+        {
+            if (!isApproved)
+                return null;
+            if (!groupClass.Status && !isReceptionist)
+                return null;
+        }
+
+        var canViewRoster = isManager || isReceptionist || isAssignedCoach;
         var mapped = (await MapClassesAsync([groupClass], cancellationToken)).Single();
-        var enrolledMembers = isStaff
+        var enrolledMembers = canViewRoster
             ? await referenceReader.GetEnrolledMembersAsync(classId, cancellationToken)
             : [];
 
@@ -126,12 +144,10 @@ public sealed partial class ClassService(
             .Select(s => (StartUtc: s.StartAt.ToUniversalTime(), EndUtc: s.EndAt.ToUniversalTime()))
             .ToArray();
 
-        var (createdClasses, coachUserId) = await repository.ExecuteInSchedulingTransactionAsync(
-            coachId,
-            facilityId,
-            room,
+        var (createdClasses, coachUserId) = await repository.ExecuteInTransactionAsync(
             async ct =>
             {
+                await repository.AcquireSchedulingLocksAsync([coachId], [facilityId], ct);
                 var (_, _, coach) = await ValidateReferencesAsync(sportId, facilityId, coachId, ct);
 
                 await EnsureNoScheduleConflictsAsync(
@@ -159,26 +175,25 @@ public sealed partial class ClassService(
                     .ToList();
 
                 await repository.AddRangeAsync(entities, ct);
-
-                await sideEffects.WriteAuditAsync(
-                    actorUserId,
-                    approvalStatus == "pending" ? "class.proposed" : "class.created",
-                    entities[0].Id,
-                    null,
-                    new
-                    {
-                        count = entities.Count,
-                        classIds = entities.Select(e => e.Id).ToArray(),
-                        sportId,
-                        facilityId,
-                        coachId,
-                        approvalStatus,
-                        room = entities[0].Room,
-                        level = entities[0].Level
-                    },
-                    ct);
-
                 return ((IReadOnlyList<GroupClass>)entities, coach.UserId);
+            },
+            cancellationToken);
+
+        await sideEffects.WriteAuditAsync(
+            actorUserId,
+            approvalStatus == "pending" ? "class.proposed" : "class.created",
+            createdClasses[0].Id,
+            null,
+            new
+            {
+                count = createdClasses.Count,
+                classIds = createdClasses.Select(e => e.Id).ToArray(),
+                sportId,
+                facilityId,
+                coachId,
+                approvalStatus,
+                room = createdClasses[0].Room,
+                level = createdClasses[0].Level
             },
             cancellationToken);
 
@@ -188,7 +203,7 @@ public sealed partial class ClassService(
                 RoleNames.CenterManager,
                 actorUserId,
                 "Có đề xuất lớp học mới cần duyệt",
-                $"HLV đã đề xuất lớp {createdClasses[0].ClassName} ({createdClasses.Count} buổi).",
+                $"HLV đã đề xuất lớp {createdClasses[0].ClassName} ({createdClasses.Count} buổi), bắt đầu lúc {FormatCenterTime(createdClasses[0].ScheduleTime)}.",
                 "class_event",
                 "class",
                 createdClasses[0].Id,
@@ -200,7 +215,7 @@ public sealed partial class ClassService(
                 [coachUserId.Value],
                 actorUserId,
                 "Bạn được phân công lớp học mới",
-                $"Bạn được phân công lớp {createdClasses[0].ClassName} ({createdClasses.Count} buổi).",
+                $"Bạn được phân công lớp {createdClasses[0].ClassName} ({createdClasses.Count} buổi), bắt đầu lúc {FormatCenterTime(createdClasses[0].ScheduleTime)}.",
                 "coach_event",
                 "class",
                 createdClasses[0].Id,
@@ -274,14 +289,14 @@ public sealed partial class ClassService(
                 if (existing.CoachId == coachId)
                 {
                     throw new ConflictException(
-                        $"Huấn luyện viên đã có lớp '{existing.ClassName}' trùng khung giờ ({existing.ScheduleTime:yyyy-MM-dd HH:mm} UTC).");
+                        $"Huấn luyện viên đã có lớp '{existing.ClassName}' trùng khung giờ ({FormatCenterTime(existing.ScheduleTime)}).");
                 }
 
                 if (existing.FacilityId == facilityId && RoomsConflict(room, existing.Room))
                 {
                     var roomLabel = string.IsNullOrWhiteSpace(room) ? "cơ sở này" : $"phòng '{room.Trim()}'";
                     throw new ConflictException(
-                        $"Trùng lịch tại {roomLabel}: lớp '{existing.ClassName}' đang diễn ra trong khung giờ ({existing.ScheduleTime:yyyy-MM-dd HH:mm} UTC).");
+                        $"Trùng lịch tại {roomLabel}: lớp '{existing.ClassName}' đang diễn ra lúc {FormatCenterTime(existing.ScheduleTime)}.");
                 }
             }
         }
@@ -368,6 +383,12 @@ public sealed partial class ClassService(
         };
     }
 
+    private static string FormatCenterTime(DateTimeOffset utcOrOffset)
+    {
+        var local = utcOrOffset.ToOffset(VietnamOffset);
+        return $"{local:HH:mm} ngày {local:dd/MM/yyyy}";
+    }
+
     private static bool Overlaps(
         DateTimeOffset start1,
         DateTimeOffset end1,
@@ -393,15 +414,16 @@ public sealed partial class ClassService(
         return currentUser.UserId.Value;
     }
 
-    private bool IsCenterManager() =>
-        currentUser.IsAuthenticated
-        && RoleNames.TryParseUserRole(currentUser.Role, out var role)
-        && role == UserRole.CenterManager;
+    private bool IsCenterManager() => HasRole(UserRole.CenterManager);
 
-    private bool IsStaff() =>
+    private bool IsReceptionist() => HasRole(UserRole.Receptionist);
+
+    private bool IsCoach() => HasRole(UserRole.Coach);
+
+    private bool HasRole(UserRole expectedRole) =>
         currentUser.IsAuthenticated
         && RoleNames.TryParseUserRole(currentUser.Role, out var role)
-        && role is UserRole.CenterManager or UserRole.Receptionist or UserRole.Coach;
+        && role == expectedRole;
 
     private static object Snapshot(GroupClass c) => new
     {

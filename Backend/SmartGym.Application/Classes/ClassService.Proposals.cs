@@ -42,14 +42,16 @@ public sealed partial class ClassService
             cancellationToken);
     }
 
-    public async Task<IReadOnlyList<ClassResponse>> GetMyProposalsAsync(CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<ClassResponse>> GetMyProposalsAsync(
+        string? approvalStatus = null,
+        CancellationToken cancellationToken = default)
     {
         var coachUserId = RequireRole(UserRole.Coach);
         var coach = await referenceReader.GetCoachByUserIdAsync(coachUserId, cancellationToken);
         if (coach is null)
             return [];
 
-        var classes = await repository.GetByCoachIdAsync(coach.Id, cancellationToken);
+        var classes = await repository.GetByCoachIdAsync(coach.Id, approvalStatus, cancellationToken);
         return await MapClassesAsync(classes, cancellationToken);
     }
 
@@ -75,25 +77,33 @@ public sealed partial class ClassService
         var coach = await referenceReader.GetCoachByUserIdAsync(coachUserId, cancellationToken)
             ?? throw new NotFoundException("Tài khoản Coach chưa có hồ sơ huấn luyện viên.");
 
-        var target = await repository.GetByIdAsync(classId, cancellationToken)
-            ?? throw new NotFoundException("Không tìm thấy đề xuất lớp học.");
+        var previousSnapshot = await repository.ExecuteInTransactionAsync(
+            async ct =>
+            {
+                var target = await repository.GetByIdForUpdateAsync(classId, ct)
+                    ?? throw new NotFoundException("Không tìm thấy đề xuất lớp học.");
 
-        if (target.CoachId != coach.Id)
-            throw new ForbiddenException("Bạn không có quyền thu hồi đề xuất lớp của huấn luyện viên khác.");
+                if (target.CoachId != coach.Id)
+                    throw new ForbiddenException("Bạn không có quyền thu hồi đề xuất lớp của huấn luyện viên khác.");
 
-        if (!string.Equals(target.ApprovalStatus, "pending", StringComparison.OrdinalIgnoreCase))
-            throw new ConflictException("Chỉ có thể thu hồi đề xuất khi đang ở trạng thái chờ duyệt.");
+                if (!string.Equals(target.ApprovalStatus, "pending", StringComparison.OrdinalIgnoreCase))
+                    throw new ConflictException("Chỉ có thể thu hồi đề xuất khi đang ở trạng thái chờ duyệt.");
 
-        await repository.RemoveAsync(target, cancellationToken);
+                var snapshot = Snapshot(target);
+                await repository.RemoveAsync(target, ct);
+                return snapshot;
+            },
+            cancellationToken);
+
         await sideEffects.WriteAuditAsync(
             coachUserId,
             "class.proposal_withdrawn",
-            target.Id,
-            Snapshot(target),
+            classId,
+            previousSnapshot,
             new { withdrawn = true },
             cancellationToken);
 
-        return new ClassActionResponse(target.Id, "withdrawn", false, "Đã thu hồi đề xuất mở lớp thành công.");
+        return new ClassActionResponse(classId, "withdrawn", false, "Đã thu hồi đề xuất mở lớp thành công.");
     }
 
     public async Task<ClassActionResponse> ApproveClassAsync(
@@ -104,16 +114,10 @@ public sealed partial class ClassService
         if (classId == Guid.Empty)
             throw new ValidationException("ClassId không hợp lệ.");
 
-        var precheck = await repository.GetByIdAsync(classId, cancellationToken)
-            ?? throw new NotFoundException("Không tìm thấy đề xuất lớp học.");
-
-        var (approvedClass, coachUserId) = await repository.ExecuteInSchedulingTransactionAsync(
-            precheck.CoachId,
-            precheck.FacilityId,
-            precheck.Room,
+        var (approvedClass, previousSnapshot, coachUserId) = await repository.ExecuteInTransactionAsync(
             async ct =>
             {
-                var target = await repository.GetByIdAsync(classId, ct)
+                var target = await repository.GetByIdForUpdateAsync(classId, ct)
                     ?? throw new NotFoundException("Không tìm thấy đề xuất lớp học.");
 
                 if (!target.Status || !string.Equals(target.ApprovalStatus, "pending", StringComparison.OrdinalIgnoreCase))
@@ -125,6 +129,8 @@ public sealed partial class ClassService
 
                 if (!target.SportId.HasValue || !target.FacilityId.HasValue || !target.CoachId.HasValue)
                     throw new ValidationException("Đề xuất lớp thiếu thông tin bộ môn, cơ sở hoặc huấn luyện viên.");
+
+                await repository.AcquireSchedulingLocksAsync([target.CoachId.Value], [target.FacilityId.Value], ct);
 
                 var (_, _, coach) = await ValidateReferencesAsync(
                     target.SportId.Value,
@@ -144,16 +150,16 @@ public sealed partial class ClassService
                 target.Approve(nowUtc);
                 await repository.SaveChangesAsync(ct);
 
-                await sideEffects.WriteAuditAsync(
-                    managerId,
-                    "class.approved",
-                    target.Id,
-                    previous,
-                    Snapshot(target),
-                    ct);
-
-                return (target, coach.UserId);
+                return (target, previous, coach.UserId);
             },
+            cancellationToken);
+
+        await sideEffects.WriteAuditAsync(
+            managerId,
+            "class.approved",
+            approvedClass.Id,
+            previousSnapshot,
+            Snapshot(approvedClass),
             cancellationToken);
 
         if (coachUserId.HasValue)
@@ -162,7 +168,7 @@ public sealed partial class ClassService
                 [coachUserId.Value],
                 managerId,
                 "Đề xuất lớp học đã được duyệt",
-                $"Lớp {approvedClass.ClassName} lúc {approvedClass.ScheduleTime:yyyy-MM-dd HH:mm} UTC đã được phê duyệt.",
+                $"Lớp {approvedClass.ClassName} lúc {FormatCenterTime(approvedClass.ScheduleTime)} đã được phê duyệt.",
                 "class_event",
                 "class",
                 approvedClass.Id,
@@ -187,41 +193,47 @@ public sealed partial class ClassService
         if (string.IsNullOrWhiteSpace(reason))
             throw new ValidationException("Vui lòng nhập lý do từ chối đề xuất.");
 
-        var target = await repository.GetByIdAsync(classId, cancellationToken)
-            ?? throw new NotFoundException("Không tìm thấy đề xuất lớp học.");
+        var (rejectedClass, previousSnapshot) = await repository.ExecuteInTransactionAsync(
+            async ct =>
+            {
+                var target = await repository.GetByIdForUpdateAsync(classId, ct)
+                    ?? throw new NotFoundException("Không tìm thấy đề xuất lớp học.");
 
-        if (!string.Equals(target.ApprovalStatus, "pending", StringComparison.OrdinalIgnoreCase))
-            throw new ConflictException("Đề xuất lớp học không còn ở trạng thái chờ duyệt.");
+                if (!string.Equals(target.ApprovalStatus, "pending", StringComparison.OrdinalIgnoreCase))
+                    throw new ConflictException("Đề xuất lớp học không còn ở trạng thái chờ duyệt.");
 
-        var previous = Snapshot(target);
-        target.Reject();
-        await repository.SaveChangesAsync(cancellationToken);
+                var previous = Snapshot(target);
+                target.Reject();
+                await repository.SaveChangesAsync(ct);
+                return (target, previous);
+            },
+            cancellationToken);
 
         await sideEffects.WriteAuditAsync(
             managerId,
             "class.rejected",
-            target.Id,
-            previous,
-            new { target.ApprovalStatus, target.Status, reason },
+            rejectedClass.Id,
+            previousSnapshot,
+            new { rejectedClass.ApprovalStatus, rejectedClass.Status, reason },
             cancellationToken);
 
-        if (target.CoachId.HasValue)
+        if (rejectedClass.CoachId.HasValue)
         {
-            var coach = await referenceReader.GetCoachAsync(target.CoachId.Value, cancellationToken);
+            var coach = await referenceReader.GetCoachAsync(rejectedClass.CoachId.Value, cancellationToken);
             if (coach?.UserId is { } coachUserId)
             {
                 await sideEffects.NotifyUsersAsync(
                     [coachUserId],
                     managerId,
                     "Đề xuất lớp học bị từ chối",
-                    $"Đề xuất lớp {target.ClassName} đã bị từ chối. Lý do: {reason}",
+                    $"Đề xuất lớp {rejectedClass.ClassName} lúc {FormatCenterTime(rejectedClass.ScheduleTime)} đã bị từ chối. Lý do: {reason}",
                     "class_event",
                     "class",
-                    target.Id,
+                    rejectedClass.Id,
                     cancellationToken);
             }
         }
 
-        return new ClassActionResponse(target.Id, target.ApprovalStatus, target.Status, "Đã từ chối đề xuất lớp học.");
+        return new ClassActionResponse(rejectedClass.Id, rejectedClass.ApprovalStatus, rejectedClass.Status, "Đã từ chối đề xuất lớp học.");
     }
 }

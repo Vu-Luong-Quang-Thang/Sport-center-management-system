@@ -76,13 +76,36 @@ public sealed class ClassSchedulingRepository(SmartGymDbContext db) : IClassSche
     public Task<GroupClass?> GetByIdAsync(Guid classId, CancellationToken cancellationToken = default) =>
         db.Classes.SingleOrDefaultAsync(x => x.Id == classId, cancellationToken);
 
+    public Task<GroupClass?> GetByIdForUpdateAsync(Guid classId, CancellationToken cancellationToken = default)
+    {
+        if (db.Database.IsRelational())
+        {
+            return db.Classes
+                .FromSqlInterpolated($"SELECT * FROM classes WHERE id = {classId} FOR UPDATE")
+                .SingleOrDefaultAsync(cancellationToken);
+        }
+
+        return db.Classes.SingleOrDefaultAsync(x => x.Id == classId, cancellationToken);
+    }
+
     public async Task<IReadOnlyList<GroupClass>> GetByCoachIdAsync(
         Guid coachId,
-        CancellationToken cancellationToken = default) =>
-        await db.Classes.AsNoTracking()
-            .Where(x => x.CoachId == coachId)
+        string? approvalStatus = null,
+        CancellationToken cancellationToken = default)
+    {
+        var query = db.Classes.AsNoTracking()
+            .Where(x => x.CoachId == coachId);
+
+        if (!string.IsNullOrWhiteSpace(approvalStatus))
+        {
+            var normalized = approvalStatus.Trim().ToLowerInvariant();
+            query = query.Where(x => x.ApprovalStatus.ToLower() == normalized);
+        }
+
+        return await query
             .OrderByDescending(x => x.ScheduleTime)
             .ToListAsync(cancellationToken);
+    }
 
     public async Task<IReadOnlyList<GroupClass>> GetApprovedActiveClassesInRangeAsync(
         DateTimeOffset fromUtc,
@@ -154,10 +177,7 @@ public sealed class ClassSchedulingRepository(SmartGymDbContext db) : IClassSche
     public Task SaveChangesAsync(CancellationToken cancellationToken = default) =>
         db.SaveChangesAsync(cancellationToken);
 
-    public async Task<TResult> ExecuteInSchedulingTransactionAsync<TResult>(
-        Guid? coachId,
-        Guid? facilityId,
-        string? room,
+    public async Task<TResult> ExecuteInTransactionAsync<TResult>(
         Func<CancellationToken, Task<TResult>> action,
         CancellationToken cancellationToken = default)
     {
@@ -170,22 +190,6 @@ public sealed class ClassSchedulingRepository(SmartGymDbContext db) : IClassSche
 
         try
         {
-            if (coachId.HasValue && coachId.Value != Guid.Empty)
-            {
-                var coachLockKey = $"coach:{coachId.Value}";
-                await db.Database.ExecuteSqlInterpolatedAsync(
-                    $"SELECT pg_advisory_xact_lock(hashtextextended({coachLockKey}::text, 0))",
-                    cancellationToken);
-            }
-
-            if (facilityId.HasValue && facilityId.Value != Guid.Empty)
-            {
-                var facilityLockKey = $"facility:{facilityId.Value}";
-                await db.Database.ExecuteSqlInterpolatedAsync(
-                    $"SELECT pg_advisory_xact_lock(hashtextextended({facilityLockKey}::text, 0))",
-                    cancellationToken);
-            }
-
             var result = await action(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
             return result;
@@ -194,6 +198,33 @@ public sealed class ClassSchedulingRepository(SmartGymDbContext db) : IClassSche
         {
             await transaction.RollbackAsync(cancellationToken);
             throw;
+        }
+    }
+
+    public async Task AcquireSchedulingLocksAsync(
+        IReadOnlyCollection<Guid> coachIds,
+        IReadOnlyCollection<Guid> facilityIds,
+        CancellationToken cancellationToken = default)
+    {
+        if (!db.Database.IsRelational())
+            return;
+
+        var lockKeys = coachIds
+            .Where(id => id != Guid.Empty)
+            .Distinct()
+            .Select(id => $"coach:{id}")
+            .Concat(facilityIds
+                .Where(id => id != Guid.Empty)
+                .Distinct()
+                .Select(id => $"facility:{id}"))
+            .OrderBy(key => key, StringComparer.Ordinal)
+            .ToArray();
+
+        foreach (var lockKey in lockKeys)
+        {
+            await db.Database.ExecuteSqlInterpolatedAsync(
+                $"SELECT pg_advisory_xact_lock(hashtextextended({lockKey}::text, 0))",
+                cancellationToken);
         }
     }
 }

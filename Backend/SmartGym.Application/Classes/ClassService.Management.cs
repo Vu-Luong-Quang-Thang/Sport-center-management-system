@@ -67,21 +67,30 @@ public sealed partial class ClassService
         var scheduleTimeUtc = request.ScheduleTime.ToUniversalTime();
         var endsAtUtc = scheduleTimeUtc.AddMinutes(request.DurationMinutes);
 
-        var (updated, previousCoachId, previousScheduleTime, scheduleChanged, coachChanged) =
-            await repository.ExecuteInSchedulingTransactionAsync(
-                request.CoachId.Value,
-                request.FacilityId,
-                request.Room,
+        var (updated, previousSnapshot, newSnapshot, previousCoachId, previousScheduleTime, scheduleChanged, coachChanged) =
+            await repository.ExecuteInTransactionAsync(
                 async ct =>
                 {
-                    var target = await repository.GetByIdAsync(classId, ct)
+                    var target = await repository.GetByIdForUpdateAsync(classId, ct)
                         ?? throw new NotFoundException("Không tìm thấy lớp học.");
 
                     if (!target.Status)
                         throw new ConflictException("Không thể cập nhật lớp học đã bị hủy.");
+                    if (!string.Equals(target.ApprovalStatus, "approved", StringComparison.OrdinalIgnoreCase))
+                        throw new ConflictException("Chỉ có thể cập nhật hoặc dời lịch lớp học đã được phê duyệt.");
+                    if (target.ScheduleTime <= nowUtc)
+                        throw new ConflictException("Không thể cập nhật hoặc dời lịch lớp học đã hoặc đang diễn ra.");
                     if (request.Capacity < target.CurrentEnrolled)
                         throw new ConflictException($"Sĩ số tối đa không được nhỏ hơn số học viên đã đặt ({target.CurrentEnrolled}).");
 
+                    var coachIds = target.CoachId.HasValue
+                        ? new[] { target.CoachId.Value, request.CoachId.Value }
+                        : new[] { request.CoachId.Value };
+                    var facilityIds = target.FacilityId.HasValue
+                        ? new[] { target.FacilityId.Value, request.FacilityId }
+                        : new[] { request.FacilityId };
+
+                    await repository.AcquireSchedulingLocksAsync(coachIds, facilityIds, ct);
                     await ValidateReferencesAsync(request.SportId, request.FacilityId, request.CoachId.Value, ct);
 
                     await EnsureNoScheduleConflictsAsync(
@@ -111,29 +120,31 @@ public sealed partial class ClassService
 
                     await repository.SaveChangesAsync(ct);
 
-                    await sideEffects.WriteAuditAsync(
-                        managerId,
-                        hasScheduleChange ? "class.rescheduled" : "class.updated",
-                        target.Id,
-                        prevSnapshot,
-                        new
-                        {
-                            target.SportId,
-                            target.FacilityId,
-                            target.CoachId,
-                            target.ClassName,
-                            target.ScheduleTime,
-                            target.DurationMinutes,
-                            target.Capacity,
-                            target.Level,
-                            target.Room,
-                            reason = request.Reason?.Trim()
-                        },
-                        ct);
+                    object updatedSnapshot = new
+                    {
+                        target.SportId,
+                        target.FacilityId,
+                        target.CoachId,
+                        target.ClassName,
+                        target.ScheduleTime,
+                        target.DurationMinutes,
+                        target.Capacity,
+                        target.Level,
+                        target.Room,
+                        reason = request.Reason?.Trim()
+                    };
 
-                    return (target, prevCoach, prevSchedule, hasScheduleChange, hasCoachChange);
+                    return (target, prevSnapshot, updatedSnapshot, prevCoach, prevSchedule, hasScheduleChange, hasCoachChange);
                 },
                 cancellationToken);
+
+        await sideEffects.WriteAuditAsync(
+            managerId,
+            scheduleChanged ? "class.rescheduled" : "class.updated",
+            updated.Id,
+            previousSnapshot,
+            newSnapshot,
+            cancellationToken);
 
         await SendUpdateNotificationsAsync(
             updated,
@@ -156,55 +167,53 @@ public sealed partial class ClassService
         if (classId == Guid.Empty)
             throw new ValidationException("ClassId không hợp lệ.");
 
-        var precheck = await repository.GetByIdAsync(classId, cancellationToken)
-            ?? throw new NotFoundException("Không tìm thấy lớp học.");
-
-        if (!precheck.Status)
-            return new ClassActionResponse(precheck.Id, precheck.ApprovalStatus, false, "Lớp học đã được hủy trước đó.");
-
-        var (cancelled, affectedUserIds, coachUserId) = await repository.ExecuteInSchedulingTransactionAsync(
-            precheck.CoachId,
-            precheck.FacilityId,
-            precheck.Room,
-            async ct =>
-            {
-                var target = await repository.GetByIdAsync(classId, ct)
-                    ?? throw new NotFoundException("Không tìm thấy lớp học.");
-
-                if (!target.Status)
-                    return (target, (IReadOnlyList<Guid>)[], (Guid?)null);
-
-                var previous = Snapshot(target);
-                var bookings = await repository.GetActiveBookingsForClassAsync(classId, ct);
-                var now = _timeProvider.GetUtcNow();
-                var userIds = new List<Guid>(bookings.Count);
-
-                foreach (var booking in bookings)
+        var (cancelled, alreadyCancelled, previousSnapshot, affectedUserIds, coachUserId) =
+            await repository.ExecuteInTransactionAsync(
+                async ct =>
                 {
-                    booking.MarkClassCancelled(now);
-                    userIds.Add(booking.UserId);
-                }
+                    var target = await repository.GetByIdForUpdateAsync(classId, ct)
+                        ?? throw new NotFoundException("Không tìm thấy lớp học.");
 
-                target.CancelClass();
-                await repository.SaveChangesAsync(ct);
+                    if (!target.Status)
+                        return (target, true, (object?)null, (IReadOnlyList<Guid>)[], (Guid?)null);
 
-                await sideEffects.WriteAuditAsync(
-                    managerId,
-                    "class.cancelled",
-                    target.Id,
-                    previous,
-                    new { target.Status, target.CurrentEnrolled, cancelledBookings = userIds.Count },
-                    ct);
+                    var now = _timeProvider.GetUtcNow();
+                    if (target.ScheduleTime <= now)
+                        throw new ConflictException("Không thể hủy lớp học đã hoặc đang diễn ra.");
 
-                Guid? resolvedCoachUserId = null;
-                if (target.CoachId.HasValue)
-                {
-                    var coach = await referenceReader.GetCoachAsync(target.CoachId.Value, ct);
-                    resolvedCoachUserId = coach?.UserId;
-                }
+                    var previous = Snapshot(target);
+                    var bookings = await repository.GetActiveBookingsForClassAsync(classId, ct);
+                    var userIds = new List<Guid>(bookings.Count);
 
-                return (target, (IReadOnlyList<Guid>)userIds.Distinct().ToArray(), resolvedCoachUserId);
-            },
+                    foreach (var booking in bookings)
+                    {
+                        booking.MarkClassCancelled(now);
+                        userIds.Add(booking.UserId);
+                    }
+
+                    target.CancelClass();
+                    await repository.SaveChangesAsync(ct);
+
+                    Guid? resolvedCoachUserId = null;
+                    if (target.CoachId.HasValue)
+                    {
+                        var coach = await referenceReader.GetCoachAsync(target.CoachId.Value, ct);
+                        resolvedCoachUserId = coach?.UserId;
+                    }
+
+                    return (target, false, (object?)previous, (IReadOnlyList<Guid>)userIds.Distinct().ToArray(), resolvedCoachUserId);
+                },
+                cancellationToken);
+
+        if (alreadyCancelled)
+            return new ClassActionResponse(cancelled.Id, cancelled.ApprovalStatus, false, "Lớp học đã được hủy trước đó.");
+
+        await sideEffects.WriteAuditAsync(
+            managerId,
+            "class.cancelled",
+            cancelled.Id,
+            previousSnapshot,
+            new { cancelled.Status, cancelled.CurrentEnrolled, cancelledBookings = affectedUserIds.Count },
             cancellationToken);
 
         if (affectedUserIds.Count > 0)
@@ -213,7 +222,7 @@ public sealed partial class ClassService
                 affectedUserIds,
                 managerId,
                 "Lớp học đã bị hủy",
-                $"Lớp {cancelled.ClassName} lúc {cancelled.ScheduleTime:yyyy-MM-dd HH:mm} UTC đã bị hủy bởi trung tâm.",
+                $"Lớp {cancelled.ClassName} lúc {FormatCenterTime(cancelled.ScheduleTime)} đã bị hủy bởi trung tâm.",
                 "booking_event",
                 "class",
                 cancelled.Id,
@@ -226,7 +235,7 @@ public sealed partial class ClassService
                 [coachUserId.Value],
                 managerId,
                 "Lớp học phụ trách đã bị hủy",
-                $"Lớp {cancelled.ClassName} lúc {cancelled.ScheduleTime:yyyy-MM-dd HH:mm} UTC đã bị hủy.",
+                $"Lớp {cancelled.ClassName} lúc {FormatCenterTime(cancelled.ScheduleTime)} đã bị hủy.",
                 "coach_event",
                 "class",
                 cancelled.Id,
@@ -279,7 +288,7 @@ public sealed partial class ClassService
                     [newCoachUserId],
                     managerId,
                     "Lịch lớp học đã được cập nhật",
-                    $"Lớp {updated.ClassName} được cập nhật sang {updated.ScheduleTime:yyyy-MM-dd HH:mm} UTC.{reasonSuffix}",
+                    $"Lớp {updated.ClassName} được cập nhật sang {FormatCenterTime(updated.ScheduleTime)}.{reasonSuffix}",
                     "coach_event",
                     "class",
                     updated.Id,
@@ -291,7 +300,7 @@ public sealed partial class ClassService
         if (memberIds.Count > 0)
         {
             var message = scheduleChanged
-                ? $"Lớp {updated.ClassName} được dời từ {previousScheduleTime:yyyy-MM-dd HH:mm} UTC sang {updated.ScheduleTime:yyyy-MM-dd HH:mm} UTC.{reasonSuffix}"
+                ? $"Lớp {updated.ClassName} được dời từ {FormatCenterTime(previousScheduleTime)} sang {FormatCenterTime(updated.ScheduleTime)}.{reasonSuffix}"
                 : $"Thông tin lớp {updated.ClassName} đã được cập nhật.{reasonSuffix}";
 
             await sideEffects.NotifyUsersAsync(

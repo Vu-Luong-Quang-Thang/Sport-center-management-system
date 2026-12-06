@@ -28,12 +28,13 @@ public static partial class ClassEndpoints
             .ProducesProblem(StatusCodes.Status409Conflict);
 
         group.MapGet("/proposals/my", async (
+                [FromQuery] string? approvalStatus,
                 IClassService classService,
                 CancellationToken cancellationToken) =>
-            Results.Ok(await classService.GetMyProposalsAsync(cancellationToken)))
+            Results.Ok(await classService.GetMyProposalsAsync(approvalStatus, cancellationToken)))
             .RequireRoles(UserRole.Coach)
             .WithName("GetMyClassProposals")
-            .WithSummary("Huấn luyện viên xem danh sách đề xuất lớp học của mình")
+            .WithSummary("Huấn luyện viên xem các lớp và đề xuất mở lớp của mình (tùy chọn lọc theo approvalStatus)")
             .Produces<IReadOnlyList<ClassResponse>>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden);

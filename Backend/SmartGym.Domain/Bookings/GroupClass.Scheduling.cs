@@ -89,6 +89,8 @@ public sealed partial class GroupClass
     {
         if (!Status)
             throw new DomainException("Cannot update a cancelled class.");
+        if (!string.Equals(ApprovalStatus, "approved", StringComparison.OrdinalIgnoreCase))
+            throw new DomainException("Only approved classes can be updated.");
         if (sportId == Guid.Empty)
             throw new DomainException("SportId is required.");
         if (facilityId == Guid.Empty)

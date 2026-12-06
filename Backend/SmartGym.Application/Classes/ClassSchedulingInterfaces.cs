@@ -16,7 +16,7 @@ public interface IClassService
     Task<ClassDetailResponse?> GetClassDetailAsync(Guid classId, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<ClassResponse>> CreateClassesAsync(CreateClassRequest request, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<ClassResponse>> ProposeClassesAsync(CreateClassProposalRequest request, CancellationToken cancellationToken = default);
-    Task<IReadOnlyList<ClassResponse>> GetMyProposalsAsync(CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<ClassResponse>> GetMyProposalsAsync(string? approvalStatus = null, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<ClassResponse>> GetPendingProposalsAsync(CancellationToken cancellationToken = default);
     Task<ClassActionResponse> WithdrawProposalAsync(Guid classId, CancellationToken cancellationToken = default);
     Task<ClassActionResponse> ApproveClassAsync(Guid classId, CancellationToken cancellationToken = default);
@@ -34,8 +34,11 @@ public interface IClassSchedulingRepository
 
     Task<GroupClass?> GetByIdAsync(Guid classId, CancellationToken cancellationToken = default);
 
+    Task<GroupClass?> GetByIdForUpdateAsync(Guid classId, CancellationToken cancellationToken = default);
+
     Task<IReadOnlyList<GroupClass>> GetByCoachIdAsync(
         Guid coachId,
+        string? approvalStatus = null,
         CancellationToken cancellationToken = default);
 
     Task<IReadOnlyList<GroupClass>> GetApprovedActiveClassesInRangeAsync(
@@ -60,11 +63,13 @@ public interface IClassSchedulingRepository
 
     Task SaveChangesAsync(CancellationToken cancellationToken = default);
 
-    Task<TResult> ExecuteInSchedulingTransactionAsync<TResult>(
-        Guid? coachId,
-        Guid? facilityId,
-        string? room,
+    Task<TResult> ExecuteInTransactionAsync<TResult>(
         Func<CancellationToken, Task<TResult>> action,
+        CancellationToken cancellationToken = default);
+
+    Task AcquireSchedulingLocksAsync(
+        IReadOnlyCollection<Guid> coachIds,
+        IReadOnlyCollection<Guid> facilityIds,
         CancellationToken cancellationToken = default);
 }
 
