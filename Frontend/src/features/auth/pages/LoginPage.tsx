@@ -1,0 +1,170 @@
+import { useState, type FormEvent } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Eye, EyeOff, Loader2, LogIn } from 'lucide-react';
+import { AlertBanner } from '@/components/ui/AlertBanner';
+import { ApiError } from '@/lib/apiClient';
+import { getRoleHomePath } from '@/lib/roles';
+import { AuthShell } from '../components/AuthShell';
+import { useAuth } from '../context/AuthContext';
+
+interface LocationState {
+  from?: { pathname?: string };
+  notice?: string;
+}
+
+const DEMO_ACCOUNTS = [
+  { label: 'Quản lý', email: 'manager@smartgym.com' },
+  { label: 'Lễ tân', email: 'receptionist01@smartgym.com' },
+  { label: 'HLV', email: 'coach01@smartgym.com' },
+  { label: 'Hội viên', email: 'member01@smartgym.com' },
+];
+
+export function LoginPage() {
+  const { login } = useAuth();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const state = (location.state as LocationState | null) ?? null;
+
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const handleSubmit = async (event: FormEvent) => {
+    event.preventDefault();
+    setError(null);
+
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail || !password) {
+      setError('Vui lòng nhập đầy đủ email và mật khẩu.');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const user = await login({ email: trimmedEmail, password });
+      const redirectTo = state?.from?.pathname;
+      const safeTarget =
+        redirectTo && redirectTo !== '/login' && redirectTo !== '/unauthorized'
+          ? redirectTo
+          : getRoleHomePath(user.role);
+      navigate(safeTarget, { replace: true });
+    } catch (err) {
+      if (err instanceof ApiError) {
+        setError(err.message);
+      } else {
+        setError('Đăng nhập thất bại. Vui lòng thử lại.');
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <AuthShell
+      title="Đăng nhập"
+      subtitle="Sử dụng tài khoản SmartGym của bạn để tiếp tục."
+      footer={
+        <div className="space-y-2">
+          <p>
+            Chưa có tài khoản hội viên?{' '}
+            <Link to="/register" className="font-semibold text-teal-700 hover:text-teal-800">
+              Đăng ký ngay
+            </Link>
+          </p>
+          <p className="text-xs text-slate-500">
+            Cần xác thực email?{' '}
+            <Link to="/verify-email" className="font-medium text-slate-700 underline hover:text-teal-700">
+              Nhập mã OTP xác thực
+            </Link>
+          </p>
+        </div>
+      }
+    >
+      <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+        {state?.notice ? <AlertBanner variant="success" message={state.notice} /> : null}
+        {error ? <AlertBanner variant="error" message={error} /> : null}
+
+        <div className="space-y-1.5">
+          <label htmlFor="login-email" className="block text-sm font-medium text-slate-700">
+            Email
+          </label>
+          <input
+            id="login-email"
+            type="email"
+            autoComplete="email"
+            required
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            placeholder="ban@smartgym.com"
+            className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 focus:outline-none"
+          />
+        </div>
+
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between">
+            <label htmlFor="login-password" className="block text-sm font-medium text-slate-700">
+              Mật khẩu
+            </label>
+            <Link
+              to="/forgot-password"
+              className="text-xs font-semibold text-teal-700 hover:text-teal-800"
+            >
+              Quên mật khẩu?
+            </Link>
+          </div>
+          <div className="relative">
+            <input
+              id="login-password"
+              type={showPassword ? 'text' : 'password'}
+              autoComplete="current-password"
+              required
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="Nhập mật khẩu"
+              className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pr-10 pl-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 focus:outline-none"
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassword((prev) => !prev)}
+              className="absolute top-1/2 right-3 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+              aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+            >
+              {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+            </button>
+          </div>
+        </div>
+
+        <button
+          type="submit"
+          disabled={submitting}
+          className="flex w-full items-center justify-center gap-2 rounded-xl bg-teal-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-teal-700 disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <LogIn className="h-4 w-4" />}
+          {submitting ? 'Đang đăng nhập...' : 'Đăng nhập'}
+        </button>
+
+        {import.meta.env.DEV ? (
+          <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+            <p className="text-[11px] font-semibold tracking-wide text-slate-500 uppercase">
+              Điền nhanh email demo (Dev)
+            </p>
+            <div className="mt-2 grid grid-cols-2 gap-1.5">
+              {DEMO_ACCOUNTS.map((acc) => (
+                <button
+                  key={acc.email}
+                  type="button"
+                  onClick={() => setEmail(acc.email)}
+                  className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-left text-xs font-medium text-slate-700 hover:border-teal-500 hover:text-teal-700"
+                >
+                  {acc.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : null}
+      </form>
+    </AuthShell>
+  );
+}
