@@ -10,12 +10,13 @@ export function MembershipsModulePage() {
       description="Khu vực dành cho giao diện hồ sơ hội viên, danh sách gói tập và quản lý vòng đời gói đăng ký (mua, gia hạn, tạm ngưng, kích hoạt lại, hủy)."
       endpoints={[
         'GET /api/users/me',
-        'PUT /api/users/me',
+        'PUT /api/users/me/profile',
         'GET /api/packages',
-        'GET /api/subscriptions/my',
+        'GET /api/subscriptions/me',
         'POST /api/subscriptions',
-        'POST /api/subscriptions/{id}/renew',
+        'POST /api/subscriptions/{subscriptionId}/renew',
       ]}
     />
   );
 }
+

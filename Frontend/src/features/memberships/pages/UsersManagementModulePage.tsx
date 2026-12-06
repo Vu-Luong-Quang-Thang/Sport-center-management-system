@@ -10,11 +10,12 @@ export function UsersManagementModulePage() {
       description="Khu vực dành cho Quản lý trung tâm quản trị danh sách người dùng, vai trò, hồ sơ huấn luyện viên và trạng thái kích hoạt."
       endpoints={[
         'GET /api/users',
-        'POST /api/users',
-        'PUT /api/users/{id}/role',
-        'PUT /api/users/{id}/status',
-        'GET /api/coaches',
+        'GET /api/users/{userId}',
+        'PUT /api/users/{userId}/role',
+        'PUT /api/users/{userId}/status',
+        'POST /api/auth/register',
       ]}
     />
   );
 }
+

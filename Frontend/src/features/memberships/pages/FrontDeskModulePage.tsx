@@ -9,10 +9,11 @@ export function FrontDeskModulePage() {
       folderPath="Frontend/src/features/memberships/"
       description="Khu vực dành cho Lễ tân và Quản lý tra cứu hội viên và tạo nhanh hồ sơ + gói tập tại quầy."
       endpoints={[
-        'POST /api/reception/registrations',
+        'POST /api/reception/members',
         'GET /api/users',
         'GET /api/packages',
       ]}
     />
   );
 }
+

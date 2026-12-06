@@ -9,9 +9,9 @@ export function EnrollmentModulePage() {
       folderPath="Frontend/src/features/enrollment/"
       description="Khu vực dành cho hội viên đặt/hủy lớp nhóm, quản lý danh sách chờ (waitlist) tự động đẩy chỗ, lễ tân đặt hộ và xem lịch tập/lịch giảng dạy theo vai trò."
       endpoints={[
-        'POST /api/classes/{id}/bookings',
-        'POST /api/bookings/{id}/cancel',
-        'GET /api/bookings/my',
+        'POST /api/classes/{classId}/book',
+        'POST /api/classes/{classId}/cancel-booking',
+        'POST /api/classes/{classId}/book-for-member',
         'GET /api/schedule/member',
         'GET /api/schedule/coach',
         'GET /api/schedule/manager',
@@ -19,3 +19,4 @@ export function EnrollmentModulePage() {
     />
   );
 }
+
