@@ -56,6 +56,18 @@ public sealed class FacilityServiceTests
     }
 
     [Fact]
+    public async Task GetFacilityAsync_WhenDatabaseAddressIsNull_ReturnsDefaultAddressFallback()
+    {
+        var facility = new Facility { Id = Guid.NewGuid(), Name = "Branch Null Address", Address = null, Status = true };
+        var repo = new FakeFacilityRepository(facility);
+        var service = new FacilityService(repo);
+
+        var result = await service.GetFacilityAsync(facility.Id);
+
+        Assert.Equal("Chưa cập nhật", result.Address);
+    }
+
+    [Fact]
     public void FacilityConflictValidator_EnforcesSingleAndConcurrentCapacityRules()
     {
         var start = new DateTimeOffset(2026, 12, 10, 2, 0, 0, TimeSpan.Zero);

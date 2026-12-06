@@ -81,6 +81,26 @@ public sealed class CoachSportServiceTests
             service.RemoveSportFromCoachAsync(coach.Id, yoga.Id));
     }
 
+    [Fact]
+    public async Task GetSportCoachesAsync_HidesInactiveSportUnlessIncludeInactiveIsRequested()
+    {
+        var coach = CreateCoach();
+        var inactiveSport = new Sport { Id = Guid.NewGuid(), Name = "Archived Sport", Status = false };
+
+        var sportRepo = new InMemorySportStub(inactiveSport);
+        var coachSportRepo = new FakeCoachSportRepository(coach, sportRepo);
+        coachSportRepo.Assigned[coach.Id].Add(inactiveSport.Id);
+
+        var service = new CoachSportService(coachSportRepo, sportRepo);
+
+        await Assert.ThrowsAsync<NotFoundException>(() =>
+            service.GetSportCoachesAsync(inactiveSport.Id, includeInactiveCoaches: false));
+
+        var managerView = await service.GetSportCoachesAsync(inactiveSport.Id, includeInactiveCoaches: true);
+        Assert.Single(managerView);
+        Assert.Equal(coach.Id, managerView[0].CoachId);
+    }
+
     private static Coach CreateCoach(bool active = true)
     {
         var userId = Guid.NewGuid();

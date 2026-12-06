@@ -38,6 +38,7 @@ public sealed class SportService(
         var items = packages.Select(p => new SportPricingPackageResponse(
             p.Id,
             p.Name,
+            p.PackageType,
             p.Tagline,
             p.MonthlyPrice,
             p.YearlyPrice,

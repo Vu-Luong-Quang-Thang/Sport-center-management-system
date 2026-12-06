@@ -92,7 +92,7 @@ public sealed class SportServiceTests
                 {
                     Id = "yoga-monthly",
                     Name = "Yoga Monthly",
-                    PackageType = "sport",
+                    PackageType = "single_sport",
                     MonthlyPrice = 350_000m,
                     YearlyPrice = 3_500_000m,
                     Status = true
@@ -107,6 +107,7 @@ public sealed class SportServiceTests
         Assert.Equal("Yoga", pricing.SportName);
         Assert.Single(pricing.Packages);
         Assert.Equal("yoga-monthly", pricing.Packages[0].PackageId);
+        Assert.Equal("single_sport", pricing.Packages[0].PackageType);
         Assert.Equal(350_000m, pricing.Packages[0].MonthlyPrice);
     }
 

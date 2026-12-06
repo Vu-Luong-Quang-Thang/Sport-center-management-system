@@ -6,6 +6,7 @@ namespace SmartGym.Domain.Entities;
 /// </summary>
 public sealed class CoachSport
 {
+    public Guid Id { get; set; } = Guid.NewGuid();
     public Guid CoachId { get; set; }
     public Guid SportId { get; set; }
 
