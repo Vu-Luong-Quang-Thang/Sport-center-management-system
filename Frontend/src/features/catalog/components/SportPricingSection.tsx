@@ -70,7 +70,7 @@ export function SportPricingSection({ isManager }: SportPricingSectionProps) {
           <div>
             <h2 className="text-base font-bold text-slate-900">Bảng giá gói tập theo bộ môn</h2>
             <p className="mt-0.5 text-xs text-slate-500">
-              Dữ liệu đồng bộ trực tiếp từ danh mục gói tập (`packages` & `package_sports`).
+              Dữ liệu đồng bộ trực tiếp từ danh mục gói tập hiện hành.
               {isManager ? ' Để thêm hoặc điều chỉnh mức giá gói, vào mục Hồ sơ & Gói tập.' : ''}
             </p>
           </div>
@@ -181,19 +181,34 @@ export function SportPricingSection({ isManager }: SportPricingSectionProps) {
                   ) : null}
 
                   <div className="mt-5 space-y-1">
-                    <div className="flex items-baseline gap-1.5">
-                      <span className="text-2xl font-extrabold">{formatVnd(pkg.monthlyPrice)}</span>
-                      {pkg.monthlyPrice && pkg.monthlyPrice > 0 ? (
+                    {pkg.monthlyPrice !== null && pkg.monthlyPrice > 0 ? (
+                      <>
+                        <div className="flex items-baseline gap-1.5">
+                          <span className="text-2xl font-extrabold">{formatVnd(pkg.monthlyPrice)}</span>
+                          <span className={`text-xs ${highlighted ? 'text-slate-400' : 'text-slate-500'}`}>
+                            / tháng
+                          </span>
+                        </div>
+                        {pkg.yearlyPrice !== null && pkg.yearlyPrice > 0 ? (
+                          <p className={`text-xs ${highlighted ? 'text-slate-300' : 'text-slate-500'}`}>
+                            Gói năm:{' '}
+                            <strong className={highlighted ? 'text-white' : 'text-slate-800'}>
+                              {formatVnd(pkg.yearlyPrice)}
+                            </strong>{' '}
+                            / năm
+                          </p>
+                        ) : null}
+                      </>
+                    ) : pkg.yearlyPrice !== null && pkg.yearlyPrice > 0 ? (
+                      <div className="flex items-baseline gap-1.5">
+                        <span className="text-2xl font-extrabold">{formatVnd(pkg.yearlyPrice)}</span>
                         <span className={`text-xs ${highlighted ? 'text-slate-400' : 'text-slate-500'}`}>
-                          / tháng
+                          / năm
                         </span>
-                      ) : null}
-                    </div>
-                    {pkg.yearlyPrice && pkg.yearlyPrice > 0 ? (
-                      <p className={`text-xs ${highlighted ? 'text-slate-300' : 'text-slate-500'}`}>
-                        Gói năm: <strong className={highlighted ? 'text-white' : 'text-slate-800'}>{formatVnd(pkg.yearlyPrice)}</strong> / năm
-                      </p>
-                    ) : null}
+                      </div>
+                    ) : (
+                      <span className="text-2xl font-extrabold">Liên hệ</span>
+                    )}
                   </div>
 
                   <p

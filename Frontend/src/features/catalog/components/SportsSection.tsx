@@ -548,14 +548,24 @@ export function SportsSection({ isManager, onDataChanged }: SportsSectionProps) 
                               </span>
                             </div>
                             <div className="mt-2 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs">
-                              <span className="font-bold text-emerald-700">
-                                {formatVnd(pkg.monthlyPrice)} / tháng
-                              </span>
-                              {pkg.yearlyPrice && pkg.yearlyPrice > 0 ? (
-                                <span className="text-slate-500">
-                                  ({formatVnd(pkg.yearlyPrice)} / năm)
+                              {pkg.monthlyPrice !== null && pkg.monthlyPrice > 0 ? (
+                                <>
+                                  <span className="font-bold text-emerald-700">
+                                    {formatVnd(pkg.monthlyPrice)} / tháng
+                                  </span>
+                                  {pkg.yearlyPrice !== null && pkg.yearlyPrice > 0 ? (
+                                    <span className="text-slate-500">
+                                      ({formatVnd(pkg.yearlyPrice)} / năm)
+                                    </span>
+                                  ) : null}
+                                </>
+                              ) : pkg.yearlyPrice !== null && pkg.yearlyPrice > 0 ? (
+                                <span className="font-bold text-emerald-700">
+                                  {formatVnd(pkg.yearlyPrice)} / năm
                                 </span>
-                              ) : null}
+                              ) : (
+                                <span className="font-bold text-emerald-700">Liên hệ</span>
+                              )}
                             </div>
                             {pkg.tagline ? (
                               <p className="mt-1.5 text-[11px] text-slate-600">{pkg.tagline}</p>
