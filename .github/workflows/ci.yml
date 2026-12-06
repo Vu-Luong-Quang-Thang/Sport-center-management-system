@@ -28,6 +28,8 @@ jobs:
 
       - name: Run unit tests
         run: dotnet test Backend/SmartGym.Tests/SmartGym.Tests.csproj --no-build --verbosity normal
+        env:
+          RUN_DOCKER_TESTS: '1'
 
   frontend:
     name: Frontend Build

@@ -55,7 +55,7 @@ public sealed class ClassBookingRepositoryPostgresTests : IAsyncLifetime
 
     public Task DisposeAsync() => _postgres.DisposeAsync().AsTask();
 
-    [Fact]
+    [DockerFact]
     public async Task ConcurrentBooking_RespectsCapacity_AndCancellationPromotesFirstWaitingMember()
     {
         var classId = Guid.NewGuid();
@@ -67,7 +67,7 @@ public sealed class ClassBookingRepositoryPostgresTests : IAsyncLifetime
         {
             await start.Task;
             await using var db = CreateDbContext();
-            return await new ClassBookingRepository(db)
+            return await new ClassBookingRepository(db, new AlwaysActiveMembershipAccessReader())
                 .BookAsync(memberId, classId, subscriptionId: null, CancellationToken.None);
         }).ToArray();
 
@@ -105,7 +105,9 @@ public sealed class ClassBookingRepositoryPostgresTests : IAsyncLifetime
             .SingleAsync();
 
         await using var cancellationDb = CreateDbContext();
-        var cancellation = await new ClassBookingRepository(cancellationDb)
+        var cancellation = await new ClassBookingRepository(
+                cancellationDb,
+                new AlwaysActiveMembershipAccessReader())
             .CancelAsync(memberToCancel, classId, CancellationToken.None);
 
         Assert.Equal(BookingOutcome.Cancelled, cancellation.Outcome);
@@ -117,6 +119,101 @@ public sealed class ClassBookingRepositoryPostgresTests : IAsyncLifetime
         var finalClass = await finalDb.Classes.SingleAsync(x => x.Id == classId);
         Assert.Equal(BookingStatus.Confirmed, promoted.Status);
         Assert.Equal(2, finalClass.CurrentEnrolled);
+    }
+
+    [DockerFact]
+    public async Task CancelAsync_RejectsClassThatAlreadyStarted()
+    {
+        var classId = Guid.NewGuid();
+        var memberId = Guid.NewGuid();
+
+        await using (var seedDb = CreateDbContext())
+        {
+            seedDb.Classes.Add(new GroupClass(
+                classId,
+                Guid.NewGuid(),
+                Guid.NewGuid(),
+                Guid.NewGuid(),
+                "Past class",
+                DateTimeOffset.UtcNow.AddHours(-2),
+                60,
+                10));
+            await seedDb.SaveChangesAsync();
+
+            seedDb.ClassBookings.Add(new ClassBooking(
+                Guid.NewGuid(),
+                memberId,
+                classId,
+                null,
+                BookingStatus.Confirmed,
+                DateTimeOffset.UtcNow.AddDays(-1)));
+            await seedDb.SaveChangesAsync();
+        }
+
+        await using var cancellationDb = CreateDbContext();
+        var result = await new ClassBookingRepository(
+                cancellationDb,
+                new AlwaysActiveMembershipAccessReader())
+            .CancelAsync(memberId, classId, CancellationToken.None);
+
+        Assert.Equal(BookingOutcome.ClassUnavailable, result.Outcome);
+        Assert.Equal(
+            BookingStatus.Confirmed,
+            await cancellationDb.ClassBookings
+                .Where(x => x.UserId == memberId && x.ClassId == classId)
+                .Select(x => x.Status)
+                .SingleAsync());
+    }
+
+    [DockerFact]
+    public async Task CancelAsync_SkipsWaitlistedMemberWithoutActiveAccess()
+    {
+        var classId = Guid.NewGuid();
+        var members = Enumerable.Range(0, 3).Select(_ => Guid.NewGuid()).ToArray();
+        await SeedClassAsync(classId, capacity: 1);
+
+        foreach (var memberId in members)
+        {
+            await using var bookingDb = CreateDbContext();
+            await new ClassBookingRepository(bookingDb, new AlwaysActiveMembershipAccessReader())
+                .BookAsync(memberId, classId, subscriptionId: null, CancellationToken.None);
+        }
+
+        Guid confirmedMember;
+        Guid[] waitingMembers;
+        await using (var lookupDb = CreateDbContext())
+        {
+            confirmedMember = await lookupDb.ClassBookings
+                .Where(x => x.ClassId == classId && x.Status == BookingStatus.Confirmed)
+                .Select(x => x.UserId)
+                .SingleAsync();
+            waitingMembers = await lookupDb.ClassBookings
+                .Where(x => x.ClassId == classId && x.Status == BookingStatus.Waiting)
+                .OrderBy(x => x.CreatedAt)
+                .ThenBy(x => x.Id)
+                .Select(x => x.UserId)
+                .ToArrayAsync();
+        }
+
+        await using var cancellationDb = CreateDbContext();
+        var result = await new ClassBookingRepository(
+                cancellationDb,
+                new SelectiveMembershipAccessReader(waitingMembers[0]))
+            .CancelAsync(confirmedMember, classId, CancellationToken.None);
+
+        Assert.Equal(waitingMembers[1], result.PromotedMemberId);
+        Assert.Equal(
+            BookingStatus.Waiting,
+            await cancellationDb.ClassBookings
+                .Where(x => x.ClassId == classId && x.UserId == waitingMembers[0])
+                .Select(x => x.Status)
+                .SingleAsync());
+        Assert.Equal(
+            BookingStatus.Confirmed,
+            await cancellationDb.ClassBookings
+                .Where(x => x.ClassId == classId && x.UserId == waitingMembers[1])
+                .Select(x => x.Status)
+                .SingleAsync());
     }
 
     private SmartGymDbContext CreateDbContext()
@@ -132,7 +229,7 @@ public sealed class ClassBookingRepositoryPostgresTests : IAsyncLifetime
         await using var db = CreateDbContext();
         db.Classes.Add(new GroupClass(
             classId,
-            sportId: null,
+            sportId: Guid.NewGuid(),
             coachId: null,
             facilityId: null,
             className: "Concurrent booking test",
@@ -140,5 +237,37 @@ public sealed class ClassBookingRepositoryPostgresTests : IAsyncLifetime
             durationMinutes: 60,
             capacity));
         await db.SaveChangesAsync();
+    }
+
+    private sealed class AlwaysActiveMembershipAccessReader : IMembershipAccessReader
+    {
+        public Task<bool> HasActiveAccessAsync(
+            Guid memberId,
+            Guid sportId,
+            Guid? subscriptionId,
+            CancellationToken cancellationToken) => Task.FromResult(true);
+    }
+
+    private sealed class SelectiveMembershipAccessReader(Guid deniedMemberId) : IMembershipAccessReader
+    {
+        public Task<bool> HasActiveAccessAsync(
+            Guid memberId,
+            Guid sportId,
+            Guid? subscriptionId,
+            CancellationToken cancellationToken) => Task.FromResult(memberId != deniedMemberId);
+    }
+}
+
+public sealed class DockerFactAttribute : FactAttribute
+{
+    public DockerFactAttribute()
+    {
+        if (!string.Equals(
+                Environment.GetEnvironmentVariable("RUN_DOCKER_TESTS"),
+                "1",
+                StringComparison.OrdinalIgnoreCase))
+        {
+            Skip = "Set RUN_DOCKER_TESTS=1 to run PostgreSQL Testcontainers tests.";
+        }
     }
 }

@@ -1,6 +1,6 @@
 using System.Security.Claims;
 using SmartGym.Application.Bookings;
-using SmartGym.Domain.Constants;
+using SmartGym.Api.Security;
 
 namespace SmartGym.Api.Endpoints.Bookings;
 
@@ -22,7 +22,7 @@ public static class BookingEndpoints
 
             return await ExecuteAsync(
                 () => service.BookAsync(memberId, classId, request.SubscriptionId, cancellationToken));
-        }).RequireAuthorization(policy => policy.RequireRole(RoleNames.Member));
+        }).RequireAuthorization(AuthorizationPolicies.MemberOnly);
 
         classes.MapPost("/{classId:guid}/cancel-booking", async (
             Guid classId,
@@ -34,7 +34,7 @@ public static class BookingEndpoints
                 return Results.Unauthorized();
 
             return await ExecuteAsync(() => service.CancelAsync(memberId, classId, cancellationToken));
-        }).RequireAuthorization(policy => policy.RequireRole(RoleNames.Member));
+        }).RequireAuthorization(AuthorizationPolicies.MemberOnly);
 
         classes.MapPost("/{classId:guid}/book-for-member", async (
             Guid classId,
@@ -43,7 +43,7 @@ public static class BookingEndpoints
             CancellationToken cancellationToken) =>
             await ExecuteAsync(
                 () => service.BookAsync(request.MemberId, classId, request.SubscriptionId, cancellationToken)))
-        .RequireAuthorization(policy => policy.RequireRole(RoleNames.Receptionist, RoleNames.CenterManager));
+        .RequireAuthorization(AuthorizationPolicies.FrontDeskOrManager);
 
         classes.MapPost("/{classId:guid}/cancel-for-member", async (
             Guid classId,
@@ -51,7 +51,7 @@ public static class BookingEndpoints
             BookingService service,
             CancellationToken cancellationToken) =>
             await ExecuteAsync(() => service.CancelAsync(request.MemberId, classId, cancellationToken)))
-        .RequireAuthorization(policy => policy.RequireRole(RoleNames.Receptionist, RoleNames.CenterManager));
+        .RequireAuthorization(AuthorizationPolicies.FrontDeskOrManager);
 
         var schedules = app.MapGroup("/api/schedule").WithTags("Personal Schedule");
 
@@ -63,7 +63,7 @@ public static class BookingEndpoints
             if (!TryGetUserId(user, out var memberId))
                 return Results.Unauthorized();
             return Results.Ok(await service.GetMemberAsync(memberId, cancellationToken));
-        }).RequireAuthorization(policy => policy.RequireRole(RoleNames.Member));
+        }).RequireAuthorization(AuthorizationPolicies.MemberOnly);
 
         schedules.MapGet("/coach", async (
             ClaimsPrincipal user,
@@ -73,13 +73,13 @@ public static class BookingEndpoints
             if (!TryGetCoachId(user, out var coachId))
                 return Results.Unauthorized();
             return Results.Ok(await service.GetCoachAsync(coachId, cancellationToken));
-        }).RequireAuthorization(policy => policy.RequireRole(RoleNames.Coach));
+        }).RequireAuthorization(AuthorizationPolicies.CoachOnly);
 
         schedules.MapGet("/manager", async (
             PersonalScheduleService service,
             CancellationToken cancellationToken) =>
             Results.Ok(await service.GetManagerAsync(cancellationToken)))
-        .RequireAuthorization(policy => policy.RequireRole(RoleNames.CenterManager));
+        .RequireAuthorization(AuthorizationPolicies.CenterManagerOnly);
 
         return app;
     }
