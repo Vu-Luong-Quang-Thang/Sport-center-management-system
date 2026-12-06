@@ -1,0 +1,34 @@
+namespace SmartGym.Application.Memberships;
+
+public sealed record SubscriptionWriteRequest(string PackageId, string BillingPeriod, string PaymentMethod = "cash");
+public sealed record SubscriptionRenewalRequest(string BillingPeriod, string PaymentMethod = "cash");
+
+public sealed record SubscriptionResponse(
+    Guid Id,
+    Guid UserId,
+    string? PackageId,
+    string? PackageName,
+    string? BillingPeriod,
+    decimal TotalAmount,
+    string? PaymentMethod,
+    string PaymentStatus,
+    DateTime StartDate,
+    DateTime EndDate,
+    bool AutoRenew,
+    bool IsActive);
+
+public sealed class FrontDeskRegistrationRequest
+{
+    public string? FullName { get; init; }
+    public string? Email { get; init; }
+    public string? PhoneNumber { get; init; }
+    public DateTime? DateOfBirth { get; init; }
+    public string? Gender { get; init; }
+    public string? EmergencyContact { get; init; }
+    public string? Address { get; init; }
+    public string? PackageId { get; init; }
+    public string? BillingPeriod { get; init; }
+    public string PaymentMethod { get; init; } = "cash";
+}
+
+public sealed record FrontDeskRegistrationResponse(Guid UserId, string MemberCode, string FullName, SubscriptionResponse Subscription);

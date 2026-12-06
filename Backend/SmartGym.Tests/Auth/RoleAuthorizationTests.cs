@@ -9,10 +9,12 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using SmartGym.Api.Common;
+using SmartGym.Api.Endpoints.Memberships;
 using SmartGym.Api.Extensions;
 using SmartGym.Api.Filters;
 using SmartGym.Api.Security;
 using SmartGym.Application.Abstractions.Authentication;
+using SmartGym.Application.Memberships;
 using SmartGym.Domain.Constants;
 using SmartGym.Domain.Entities;
 using SmartGym.Domain.Enums;
@@ -92,6 +94,50 @@ public sealed class RoleAuthorizationTests
         }
     }
 
+    [Theory]
+    [InlineData(RoleNames.CenterManager, "/suspend", HttpStatusCode.OK)]
+    [InlineData(RoleNames.Receptionist, "/suspend", HttpStatusCode.Forbidden)]
+    [InlineData(RoleNames.Coach, "/suspend", HttpStatusCode.Forbidden)]
+    [InlineData(RoleNames.Member, "/suspend", HttpStatusCode.Forbidden)]
+    [InlineData(RoleNames.CenterManager, "/reactivate", HttpStatusCode.OK)]
+    [InlineData(RoleNames.Receptionist, "/reactivate", HttpStatusCode.Forbidden)]
+    [InlineData(RoleNames.Coach, "/reactivate", HttpStatusCode.Forbidden)]
+    [InlineData(RoleNames.Member, "/reactivate", HttpStatusCode.Forbidden)]
+    public async Task SubscriptionLifecycleEndpoints_RequireCenterManager(
+        string roleName,
+        string action,
+        HttpStatusCode expectedStatus)
+    {
+        await using var app = await CreateRbacTestApplicationAsync();
+        var tokenService = app.Services.GetRequiredService<ITokenService>();
+        var token = tokenService.GenerateJwtToken(
+            new User
+            {
+                Id = Guid.NewGuid(),
+                FullName = $"Test {roleName}",
+                Email = $"{roleName}@smartgym.com",
+                Status = true
+            },
+            roleName);
+
+        using var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        var response = await client.PostAsync($"/api/subscriptions/{Guid.NewGuid()}{action}", content: null);
+
+        Assert.Equal(expectedStatus, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task SubscriptionLifecycleEndpoints_RejectAnonymousRequests()
+    {
+        await using var app = await CreateRbacTestApplicationAsync();
+        using var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
+
+        var response = await client.PostAsync($"/api/subscriptions/{Guid.NewGuid()}/suspend", content: null);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
     private static async Task<WebApplication> CreateRbacTestApplicationAsync()
     {
         var builder = WebApplication.CreateBuilder();
@@ -110,6 +156,7 @@ public sealed class RoleAuthorizationTests
         builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
         builder.Services.AddSmartGymAuthentication(builder.Configuration);
         builder.Services.AddSmartGymAuthorization();
+        builder.Services.AddSingleton<ISubscriptionService, RbacSubscriptionService>();
         builder.Services.AddSingleton<ITokenService>(
             new TokenService(Options.Create(new JwtOptions
             {
@@ -135,8 +182,34 @@ public sealed class RoleAuthorizationTests
 
         app.MapGet("/test/rbac/member", () => Results.Ok(new { ok = true }))
             .RequireAuthorization(AuthorizationPolicies.MemberOnly);
+        app.MapSubscriptionEndpoints();
 
         await app.StartAsync();
         return app;
+    }
+
+    private sealed class RbacSubscriptionService : ISubscriptionService
+    {
+        public Task<IReadOnlyList<SubscriptionResponse>> GetMySubscriptionsAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<SubscriptionResponse>>([]);
+
+        public Task<SubscriptionResponse> SubscribeAsync(SubscriptionWriteRequest request, CancellationToken cancellationToken = default) =>
+            Task.FromResult(CreateResponse(Guid.NewGuid()));
+
+        public Task<SubscriptionResponse> RenewAsync(Guid subscriptionId, SubscriptionRenewalRequest request, CancellationToken cancellationToken = default) =>
+            Task.FromResult(CreateResponse(subscriptionId));
+
+        public Task<SubscriptionResponse> CancelAsync(Guid subscriptionId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(CreateResponse(subscriptionId));
+
+        public Task<SubscriptionResponse> SuspendAsync(Guid subscriptionId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(CreateResponse(subscriptionId));
+
+        public Task<SubscriptionResponse> ReactivateAsync(Guid subscriptionId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(CreateResponse(subscriptionId));
+
+        private static SubscriptionResponse CreateResponse(Guid id) => new(
+            id, Guid.NewGuid(), "test", "Test", "monthly", 0m, "cash",
+            SubscriptionPaymentStatuses.Completed, DateTime.UtcNow.Date, DateTime.UtcNow.Date.AddDays(1), false, true);
     }
 }
