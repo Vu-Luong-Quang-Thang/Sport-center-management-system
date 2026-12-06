@@ -13,6 +13,7 @@ public static partial class DependencyInjection
         services.AddAuthApplication();
         services.AddUserServices();
         services.AddPackageServices();
+        services.AddCatalogServices();
         services.AddClassApplication();
         services.AddBookingApplication();
         return services;

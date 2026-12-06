@@ -1,6 +1,7 @@
 using SmartGym.Application.Abstractions.Authentication;
 using SmartGym.Application.Common.Exceptions;
 using SmartGym.Application.Memberships;
+using SmartGym.Application.Users;
 using SmartGym.Domain.Constants;
 using SmartGym.Domain.Entities;
 
@@ -43,6 +44,34 @@ public sealed class SubscriptionServiceTests
 
         await Assert.ThrowsAsync<SmartGym.Application.Common.Exceptions.NotFoundException>(() =>
             service.SubscribeAsync(new SubscriptionWriteRequest(unavailable.Id, "monthly", "cash")));
+    }
+
+    [Fact]
+    public async Task SubscribeAsync_RejectsInactiveAccount()
+    {
+        var package = CreatePackage();
+        var currentUser = new User { Id = Guid.NewGuid(), Status = false };
+        var repository = new FakeSubscriptionRepository();
+        var service = CreateService(repository, new FakePackageRepository(package), new FakeAuditWriter(), currentUser.Id, RoleNames.Member, currentUser);
+
+        await Assert.ThrowsAsync<ForbiddenException>(() =>
+            service.SubscribeAsync(new SubscriptionWriteRequest(package.Id, "monthly", "cash")));
+
+        Assert.Empty(repository.Items);
+    }
+
+    [Fact]
+    public async Task SubscribeAsync_RejectsZeroPriceForSelectedPeriod()
+    {
+        var package = CreatePackage();
+        package.YearlyPrice = 0m;
+        var repository = new FakeSubscriptionRepository();
+        var service = CreateService(repository, new FakePackageRepository(package), new FakeAuditWriter(), Guid.NewGuid(), RoleNames.Member);
+
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            service.SubscribeAsync(new SubscriptionWriteRequest(package.Id, "yearly", "cash")));
+
+        Assert.Empty(repository.Items);
     }
 
     [Fact]
@@ -104,8 +133,7 @@ public sealed class SubscriptionServiceTests
     [Theory]
     [InlineData(SubscriptionPaymentStatuses.Suspended)]
     [InlineData(SubscriptionPaymentStatuses.Cancelled)]
-    [InlineData(SubscriptionPaymentStatuses.Expired)]
-    public async Task RenewAsync_RejectsSuspendedCancelledAndExpiredSubscriptions(string status)
+    public async Task RenewAsync_RejectsSuspendedAndCancelledSubscriptions(string status)
     {
         var subscription = CreateSubscription(status, Guid.NewGuid());
         var repository = new FakeSubscriptionRepository(subscription);
@@ -115,6 +143,24 @@ public sealed class SubscriptionServiceTests
             service.RenewAsync(subscription.Id, new SubscriptionRenewalRequest("monthly")));
 
         Assert.Single(repository.Items);
+    }
+
+    [Fact]
+    public async Task RenewAsync_ExpiredSubscriptionCreatesNewPeriodStartingToday()
+    {
+        var package = CreatePackage();
+        var current = CreateSubscription(SubscriptionPaymentStatuses.Expired, Guid.NewGuid());
+        current.EndDate = DateTime.UtcNow.Date.AddDays(-1);
+        var repository = new FakeSubscriptionRepository(current);
+        var service = CreateService(repository, new FakePackageRepository(package), new FakeAuditWriter(), current.UserId, RoleNames.Member);
+
+        var renewal = await service.RenewAsync(current.Id, new SubscriptionRenewalRequest("monthly", "cash"));
+
+        Assert.Equal(DateTime.UtcNow.Date, renewal.StartDate.Date);
+        Assert.Equal(DateTime.UtcNow.Date.AddMonths(1), renewal.EndDate.Date);
+        Assert.Equal(SubscriptionPaymentStatuses.Pending, renewal.PaymentStatus);
+        Assert.Equal(2, repository.Items.Count);
+        Assert.Equal(SubscriptionPaymentStatuses.Expired, current.PaymentStatus);
     }
 
     [Fact]
@@ -354,7 +400,13 @@ public sealed class SubscriptionServiceTests
         FakePackageRepository packages,
         FakeAuditWriter audit,
         Guid userId,
-        string role) => new(subscriptions, packages, audit, new FakeCurrentUserService(userId, role));
+        string role,
+        User? currentUserEntity = null) => new(
+            subscriptions,
+            packages,
+            new FakeUserRepository(currentUserEntity ?? new User { Id = userId, Status = true }),
+            audit,
+            new FakeCurrentUserService(userId, role));
 
     private sealed class FakeCurrentUserService(Guid? userId, string role) : ICurrentUserService
     {
@@ -390,5 +442,20 @@ public sealed class SubscriptionServiceTests
     {
         public List<AuditLog> Items { get; } = [];
         public void Add(AuditLog auditLog) => Items.Add(auditLog);
+    }
+
+    private sealed class FakeUserRepository(User user) : IUserRepository
+    {
+        public Task<User?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
+            Task.FromResult<User?>(id == user.Id ? user : null);
+        public Task<IReadOnlyList<User>> GetDirectoryAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<User>>([user]);
+        public Task<bool> EmailInUseAsync(string email, Guid exceptUserId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(false);
+        public Task<bool> PhoneInUseAsync(string phoneNumber, Guid exceptUserId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(false);
+        public Task<Role?> GetRoleByNameAsync(string roleName, CancellationToken cancellationToken = default) =>
+            Task.FromResult<Role?>(null);
+        public Task SaveChangesAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
     }
 }

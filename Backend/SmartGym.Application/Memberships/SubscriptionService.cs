@@ -4,12 +4,14 @@ using SmartGym.Application.Common.Exceptions;
 using SmartGym.Domain.Constants;
 using SmartGym.Domain.Entities;
 using SmartGym.Domain.Enums;
+using SmartGym.Application.Users;
 
 namespace SmartGym.Application.Memberships;
 
 public sealed class SubscriptionService(
     ISubscriptionRepository subscriptions,
     IPackageRepository packages,
+    IUserRepository users,
     IAuditLogWriter auditLogs,
     ICurrentUserService currentUser) : ISubscriptionService
 {
@@ -24,6 +26,11 @@ public sealed class SubscriptionService(
     {
         ArgumentNullException.ThrowIfNull(request);
         var userId = RequireUserId();
+        var user = await users.GetByIdAsync(userId, cancellationToken)
+            ?? throw new NotFoundException("Không tìm thấy tài khoản hiện tại.");
+        if (!user.Status)
+            throw new ForbiddenException("Tài khoản đã bị vô hiệu hóa nên không thể đăng ký gói tập.");
+
         var package = await packages.GetByIdAsync(request.PackageId, cancellationToken: cancellationToken)
             ?? throw new NotFoundException("Không tìm thấy gói hoặc gói đã ngừng mở bán.");
         var subscription = SubscriptionFactory.Create(package, userId, request.BillingPeriod, request.PaymentMethod, DateTime.UtcNow.Date);
@@ -44,8 +51,10 @@ public sealed class SubscriptionService(
         var current = await subscriptions.GetByIdAsync(subscriptionId, cancellationToken)
             ?? throw new NotFoundException("Không tìm thấy đăng ký.");
         EnsureCanManage(current.UserId);
-        if (!SubscriptionLifecycleRules.IsStatus(current, SubscriptionPaymentStatuses.Completed))
-            throw new ConflictException("Chỉ đăng ký đã thanh toán và chưa bị hủy/tạm ngưng mới được gia hạn.");
+        var isRenewable = SubscriptionLifecycleRules.IsStatus(current, SubscriptionPaymentStatuses.Completed)
+            || SubscriptionLifecycleRules.IsStatus(current, SubscriptionPaymentStatuses.Expired);
+        if (!isRenewable)
+            throw new ConflictException("Chỉ đăng ký đã thanh toán hoặc đã hết hạn mới được gia hạn; đăng ký tạm ngưng/hủy không thể gia hạn.");
         if (string.IsNullOrWhiteSpace(current.PackageId))
             throw new ConflictException("Đăng ký không còn package để gia hạn.");
 

@@ -21,6 +21,7 @@ public sealed class FrontDeskRegistrationServiceTests
         {
             FullName = " New Member ",
             PhoneNumber = " 0900000000 ",
+            Email = " New.Member@Example.COM ",
             PackageId = "gym",
             BillingPeriod = "monthly",
             PaymentMethod = "cash"
@@ -32,6 +33,8 @@ public sealed class FrontDeskRegistrationServiceTests
         Assert.Single(registrations.Subscriptions);
         Assert.Single(registrations.Audits);
         Assert.Equal(role.Id, registrations.Users[0].RoleId);
+        Assert.Equal("new.member@example.com", registrations.Users[0].Email);
+        Assert.Equal("new.member@example.com", users.LastEmailChecked);
         Assert.Null(registrations.Users[0].PasswordHash);
     }
 
@@ -84,9 +87,14 @@ public sealed class FrontDeskRegistrationServiceTests
 
     private sealed class FakeUserRepository(Role memberRole) : IUserRepository
     {
+        public string? LastEmailChecked { get; private set; }
         public Task<User?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) => Task.FromResult<User?>(null);
         public Task<IReadOnlyList<User>> GetDirectoryAsync(CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<User>>([]);
-        public Task<bool> EmailInUseAsync(string email, Guid exceptUserId, CancellationToken cancellationToken = default) => Task.FromResult(false);
+        public Task<bool> EmailInUseAsync(string email, Guid exceptUserId, CancellationToken cancellationToken = default)
+        {
+            LastEmailChecked = email;
+            return Task.FromResult(false);
+        }
         public Task<bool> PhoneInUseAsync(string phoneNumber, Guid exceptUserId, CancellationToken cancellationToken = default) => Task.FromResult(false);
         public Task<Role?> GetRoleByNameAsync(string roleName, CancellationToken cancellationToken = default) => Task.FromResult(roleName == RoleNames.Member ? memberRole : null);
         public Task SaveChangesAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;

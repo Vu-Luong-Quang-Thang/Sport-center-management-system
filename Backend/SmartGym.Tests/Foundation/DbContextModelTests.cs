@@ -17,6 +17,8 @@ public sealed class DbContextModelTests
 
         var roleEntity = dbContext.Model.FindEntityType(typeof(Role));
         var userEntity = dbContext.Model.FindEntityType(typeof(User));
+        var coachEntity = dbContext.Model.FindEntityType(typeof(Coach));
+        var coachProfileEntity = dbContext.Model.FindEntityType(typeof(CoachProfile));
 
         Assert.NotNull(roleEntity);
         Assert.NotNull(userEntity);
@@ -30,5 +32,8 @@ public sealed class DbContextModelTests
         Assert.True(userEntity.FindProperty(nameof(User.PasswordHash))?.IsNullable);
         Assert.Equal("member_code", userEntity.FindProperty(nameof(User.MemberCode))?.GetColumnName());
         Assert.Equal("role_id", userEntity.FindProperty(nameof(User.RoleId))?.GetColumnName());
+        Assert.True(coachEntity?.FindProperty(nameof(Coach.ExperienceYears))?.IsNullable);
+        Assert.True(coachEntity?.FindProperty(nameof(Coach.Rating))?.IsNullable);
+        Assert.True(coachProfileEntity?.FindProperty(nameof(CoachProfile.ExperienceYears))?.IsNullable);
     }
 }

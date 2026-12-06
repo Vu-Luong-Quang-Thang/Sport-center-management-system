@@ -22,7 +22,7 @@ public sealed class FrontDeskRegistrationService(
 
         var fullName = request.FullName?.Trim();
         var phone = request.PhoneNumber?.Trim();
-        var email = string.IsNullOrWhiteSpace(request.Email) ? null : request.Email.Trim();
+        var email = string.IsNullOrWhiteSpace(request.Email) ? null : request.Email.Trim().ToLowerInvariant();
         if (string.IsNullOrWhiteSpace(fullName)) throw new ArgumentException("Họ tên không được để trống.");
         if (string.IsNullOrWhiteSpace(phone)) throw new ArgumentException("Số điện thoại không được để trống.");
         if (email is not null)
