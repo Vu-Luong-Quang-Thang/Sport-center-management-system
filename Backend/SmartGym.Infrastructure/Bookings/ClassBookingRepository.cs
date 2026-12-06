@@ -7,7 +7,9 @@ using SmartGym.Infrastructure.Persistence;
 
 namespace SmartGym.Infrastructure.Bookings;
 
-public sealed class ClassBookingRepository(SmartGymDbContext db) : IClassBookingRepository
+public sealed class ClassBookingRepository(
+    SmartGymDbContext db,
+    IMembershipAccessReader membershipAccess) : IClassBookingRepository
 {
     public Task<ClassSportLookup?> GetClassSportAsync(Guid classId, CancellationToken cancellationToken) =>
         db.Classes.AsNoTracking()
@@ -50,6 +52,9 @@ public sealed class ClassBookingRepository(SmartGymDbContext db) : IClassBooking
         var groupClass = await LockClassAsync(classId, cancellationToken);
         if (groupClass is null)
             return new BookingResult(BookingOutcome.ClassNotFound, classId);
+
+        if (!groupClass.Status || groupClass.ScheduleTime <= DateTimeOffset.UtcNow)
+            return new BookingResult(BookingOutcome.ClassUnavailable, classId);
 
         if (await HasScheduleConflictAsync(memberId, classId, cancellationToken))
             throw new ConflictException("The class conflicts with the member's current schedule.");
@@ -97,6 +102,9 @@ public sealed class ClassBookingRepository(SmartGymDbContext db) : IClassBooking
         var groupClass = await LockClassAsync(classId, cancellationToken);
         if (groupClass is null)
             return new BookingResult(BookingOutcome.ClassNotFound, classId);
+
+        if (!groupClass.Status || groupClass.ScheduleTime <= DateTimeOffset.UtcNow)
+            return new BookingResult(BookingOutcome.ClassUnavailable, classId);
 
         var booking = await db.ClassBookings.SingleOrDefaultAsync(
             x => x.UserId == memberId && x.ClassId == classId &&
@@ -158,7 +166,19 @@ public sealed class ClassBookingRepository(SmartGymDbContext db) : IClassBooking
 
         foreach (var next in waiting)
         {
-            await LockMemberAsync(next.UserId, cancellationToken);
+            if (!await TryLockMemberAsync(next.UserId, cancellationToken))
+                continue;
+
+            if (groupClass.SportId is not Guid sportId ||
+                !await membershipAccess.HasActiveAccessAsync(
+                    next.UserId,
+                    sportId,
+                    next.SubscriptionId,
+                    cancellationToken))
+            {
+                continue;
+            }
+
             if (await HasScheduleConflictAsync(next.UserId, groupClass.Id, cancellationToken))
                 continue;
 
@@ -179,4 +199,9 @@ public sealed class ClassBookingRepository(SmartGymDbContext db) : IClassBooking
         db.Database.ExecuteSqlInterpolatedAsync(
             $"SELECT pg_advisory_xact_lock(hashtextextended({memberId.ToString()}::text, 0))",
             cancellationToken);
+
+    private Task<bool> TryLockMemberAsync(Guid memberId, CancellationToken cancellationToken) =>
+        db.Database.SqlQuery<bool>(
+                $"SELECT pg_try_advisory_xact_lock(hashtextextended({memberId.ToString()}::text, 0)) AS \"Value\"")
+            .SingleAsync(cancellationToken);
 }

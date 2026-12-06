@@ -15,7 +15,9 @@ public sealed class PersonalScheduleReader(SmartGymDbContext db) : IPersonalSche
             from booking in db.ClassBookings.AsNoTracking()
             join groupClass in db.Classes.AsNoTracking() on booking.ClassId equals groupClass.Id
             where booking.UserId == memberId &&
-                  (booking.Status == BookingStatus.Pending || booking.Status == BookingStatus.Confirmed) &&
+                  (booking.Status == BookingStatus.Pending ||
+                   booking.Status == BookingStatus.Confirmed ||
+                   booking.Status == BookingStatus.Waiting) &&
                   groupClass.Status
             orderby groupClass.ScheduleTime
             select new
@@ -47,7 +49,9 @@ public sealed class PersonalScheduleReader(SmartGymDbContext db) : IPersonalSche
         CancellationToken cancellationToken)
     {
         var rows = await db.Classes.AsNoTracking()
-            .Where(x => x.CoachId == coachId && x.Status)
+            .Where(x => x.CoachId == coachId &&
+                        x.Status &&
+                        x.ApprovalStatus.ToLower() == "approved")
             .OrderBy(x => x.ScheduleTime)
             .Select(x => new
             {
