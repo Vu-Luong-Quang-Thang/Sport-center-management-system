@@ -32,6 +32,7 @@ public sealed class CatalogAuthorizationTests
 
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/sports")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/facilities")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/coaches")).StatusCode);
     }
 
     [Theory]
@@ -173,6 +174,8 @@ public sealed class CatalogAuthorizationTests
 
     private sealed class StubCoachSportService : ICoachSportService
     {
+        public Task<IReadOnlyList<SportCoachSummaryResponse>> GetCoachesAsync(bool includeInactive = false, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<SportCoachSummaryResponse>>([]);
         public Task<CoachSportAssignmentResponse> GetCoachSportsAsync(Guid coachId, bool includeInactiveSports = false, CancellationToken cancellationToken = default) =>
             Task.FromResult(new CoachSportAssignmentResponse(coachId, Guid.NewGuid(), "Coach", true, []));
         public Task<IReadOnlyList<SportCoachSummaryResponse>> GetSportCoachesAsync(Guid sportId, bool includeInactiveCoaches = false, CancellationToken cancellationToken = default) =>

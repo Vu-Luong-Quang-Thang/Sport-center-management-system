@@ -5,6 +5,7 @@ namespace SmartGym.Application.Sports;
 public interface ICoachSportRepository
 {
     Task<Coach?> GetCoachByIdAsync(Guid coachId, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<Coach>> GetAllCoachesAsync(bool includeInactive = false, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<Sport>> GetAssignedSportsAsync(Guid coachId, bool includeInactiveSports = false, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<Coach>> GetQualifiedCoachesBySportAsync(Guid sportId, bool includeInactiveCoaches = false, CancellationToken cancellationToken = default);
     Task<bool> IsCoachQualifiedAsync(Guid coachId, Guid sportId, CancellationToken cancellationToken = default);

@@ -158,6 +158,10 @@ public sealed class CoachSportServiceTests
         public Task<Coach?> GetCoachByIdAsync(Guid coachId, CancellationToken cancellationToken = default) =>
             Task.FromResult(_coaches.TryGetValue(coachId, out var coach) ? coach : null);
 
+        public Task<IReadOnlyList<Coach>> GetAllCoachesAsync(bool includeInactive = false, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<Coach>>(
+                _coaches.Values.Where(c => includeInactive || (c.Status && c.User.Status)).ToArray());
+
         public Task<IReadOnlyList<Sport>> GetAssignedSportsAsync(Guid coachId, bool includeInactiveSports = false, CancellationToken cancellationToken = default)
         {
             var ids = Assigned.TryGetValue(coachId, out var set) ? set : [];

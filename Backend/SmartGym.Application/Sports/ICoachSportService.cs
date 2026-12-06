@@ -2,6 +2,7 @@ namespace SmartGym.Application.Sports;
 
 public interface ICoachSportService
 {
+    Task<IReadOnlyList<SportCoachSummaryResponse>> GetCoachesAsync(bool includeInactive = false, CancellationToken cancellationToken = default);
     Task<CoachSportAssignmentResponse> GetCoachSportsAsync(Guid coachId, bool includeInactiveSports = false, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<SportCoachSummaryResponse>> GetSportCoachesAsync(Guid sportId, bool includeInactiveCoaches = false, CancellationToken cancellationToken = default);
     Task<CoachQualificationResponse> IsCoachQualifiedAsync(Guid coachId, Guid sportId, CancellationToken cancellationToken = default);
