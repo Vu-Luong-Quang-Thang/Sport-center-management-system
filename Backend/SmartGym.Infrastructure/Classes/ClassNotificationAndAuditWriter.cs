@@ -2,6 +2,7 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using SmartGym.Application.Classes;
+using SmartGym.Domain.Entities;
 using SmartGym.Infrastructure.Persistence;
 
 namespace SmartGym.Infrastructure.Classes;
@@ -86,21 +87,27 @@ public sealed class ClassNotificationAndAuditWriter(
         if (!db.Database.IsRelational())
             return;
 
+        AuditLog? audit = null;
         try
         {
-            var oldJson = oldValue is null ? null : JsonSerializer.Serialize(oldValue);
-            var newJson = newValue is null ? null : JsonSerializer.Serialize(newValue);
+            audit = new AuditLog
+            {
+                ActorId = actorUserId,
+                Action = action,
+                EntityType = "class",
+                EntityId = entityId,
+                OldValue = oldValue is null ? null : JsonSerializer.Serialize(oldValue),
+                NewValue = newValue is null ? null : JsonSerializer.Serialize(newValue)
+            };
 
-            await db.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO public.audit_logs
-                    (actor_id, action, entity_type, entity_id, old_value, new_value)
-                VALUES
-                    ({actorUserId}, {action}, {"class"}, {entityId}, CAST(CAST({oldJson} AS text) AS jsonb), CAST(CAST({newJson} AS text) AS jsonb))
-                """,
-                cancellationToken);
+            db.AuditLogs.Add(audit);
+            await db.SaveChangesAsync(cancellationToken);
         }
         catch (Exception ex)
         {
+            if (audit is not null)
+                db.Entry(audit).State = EntityState.Detached;
+
             logger.LogWarning(ex, "Skipped writing audit log {Action} for class {ClassId}.", action, entityId);
         }
     }
