@@ -3,6 +3,7 @@ using SmartGym.Application.Common.Exceptions;
 using SmartGym.Application.Users;
 using SmartGym.Domain.Constants;
 using SmartGym.Domain.Entities;
+using System.Text.Json;
 
 namespace SmartGym.Tests.Users;
 
@@ -28,6 +29,46 @@ public sealed class UserServiceTests
         Assert.Equal("Strength", result.TrainingGoal);
         Assert.Equal("Beginner", result.TrainingLevel);
         Assert.Equal(1, repository.SaveChangesCount);
+    }
+
+    [Fact]
+    public async Task UpdateMyProfileAsync_ExplicitNullClearsOptionalValues()
+    {
+        var user = CreateUser(RoleNames.Member);
+        user.PhoneNumber = "0900000000";
+        user.Address = "Old address";
+        user.TrainingGoal = "Old goal";
+        user.TrainingLevel = "Intermediate";
+        var repository = new FakeUserRepository(user);
+        var service = CreateService(repository, user.Id, RoleNames.Member);
+        var request = JsonSerializer.Deserialize<UpdateMyProfileRequest>("""
+            {"fullName":"Test User","phoneNumber":null,"address":"  ","trainingGoal":null}
+            """, JsonSerializerOptions.Web)!;
+
+        var result = await service.UpdateMyProfileAsync(request);
+
+        Assert.Null(result.PhoneNumber);
+        Assert.Null(result.Address);
+        Assert.Null(result.TrainingGoal);
+        Assert.Equal("Intermediate", result.TrainingLevel);
+    }
+
+    [Fact]
+    public async Task UpdateMyProfileAsync_OmittedOptionalValuesRemainUnchanged()
+    {
+        var user = CreateUser(RoleNames.Member);
+        user.Email = "member@example.com";
+        user.PhoneNumber = "0900000000";
+        user.Address = "Keep this address";
+        user.TrainingGoal = "Keep this goal";
+        var service = CreateService(new FakeUserRepository(user), user.Id, RoleNames.Member);
+
+        await service.UpdateMyProfileAsync(new UpdateMyProfileRequest { FullName = "Updated Name" });
+
+        Assert.Equal("member@example.com", user.Email);
+        Assert.Equal("0900000000", user.PhoneNumber);
+        Assert.Equal("Keep this address", user.Address);
+        Assert.Equal("Keep this goal", user.TrainingGoal);
     }
 
     [Fact]
@@ -170,6 +211,31 @@ public sealed class UserServiceTests
         Assert.Equal(7, coach.Coach?.ExperienceYears);
         Assert.Equal("Bio", coach.Coach?.Bio);
         Assert.Equal(1, repository.SaveChangesCount);
+    }
+
+    [Fact]
+    public async Task UpdateManagedUserProfileAsync_ExplicitNullClearsFieldsAndOmittedFieldsStayUnchanged()
+    {
+        var member = CreateUser(RoleNames.Member);
+        member.Email = "member@example.com";
+        member.PhoneNumber = "0900000000";
+        member.Address = "Old address";
+        member.AvatarUrl = "https://example.com/avatar.png";
+        member.TrainingGoal = "Old goal";
+        member.TrainingLevel = "Intermediate";
+        var repository = new FakeUserRepository(member);
+        var manager = CreateUser(RoleNames.CenterManager);
+        var service = CreateService(repository, manager.Id, RoleNames.CenterManager);
+
+        await service.UpdateManagedUserProfileAsync(member.Id, JsonSerializer.Deserialize<UpdateMyProfileRequest>("""
+            {"fullName":"Test User","email":"member@example.com","phoneNumber":null,"address":null,"trainingGoal":null}
+            """, JsonSerializerOptions.Web)!);
+
+        Assert.Null(member.PhoneNumber);
+        Assert.Null(member.Address);
+        Assert.Null(member.TrainingGoal);
+        Assert.Equal("https://example.com/avatar.png", member.AvatarUrl);
+        Assert.Equal("Intermediate", member.TrainingLevel);
     }
 
     [Fact]

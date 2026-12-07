@@ -26,6 +26,21 @@ public sealed class SubscriptionServiceTests
         Assert.Single(repository.Items[0].Sports);
     }
 
+    [Theory]
+    [InlineData(RoleNames.CenterManager)]
+    [InlineData(RoleNames.Receptionist)]
+    [InlineData(RoleNames.Coach)]
+    public async Task SubscribeAsync_RejectsNonMemberRoles(string role)
+    {
+        var repository = new FakeSubscriptionRepository();
+        var service = CreateService(repository, new FakePackageRepository(CreatePackage()), new FakeAuditWriter(), Guid.NewGuid(), role);
+
+        await Assert.ThrowsAsync<ForbiddenException>(() =>
+            service.SubscribeAsync(new SubscriptionWriteRequest("yoga", "monthly", "cash")));
+
+        Assert.Empty(repository.Items);
+    }
+
     [Fact]
     public async Task SubscribeAsync_RejectsInvalidPaymentMethod()
     {

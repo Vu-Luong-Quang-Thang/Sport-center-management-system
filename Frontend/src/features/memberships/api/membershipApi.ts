@@ -23,19 +23,19 @@ export interface UserProfile {
 
 export interface UserProfileUpdate {
   fullName: string;
-  email: string | null;
-  phoneNumber: string | null;
-  avatarUrl: string | null;
-  dateOfBirth: string | null;
-  gender: string | null;
-  emergencyContact: string | null;
-  address: string | null;
-  trainingGoal: string | null;
-  trainingLevel: string | null;
-  coachSpecialties: string | null;
-  coachCertifications: string | null;
-  coachExperienceYears: number | null;
-  coachBio: string | null;
+  email?: string | null;
+  phoneNumber?: string | null;
+  avatarUrl?: string | null;
+  dateOfBirth?: string | null;
+  gender?: string | null;
+  emergencyContact?: string | null;
+  address?: string | null;
+  trainingGoal?: string | null;
+  trainingLevel?: string | null;
+  coachSpecialties?: string | null;
+  coachCertifications?: string | null;
+  coachExperienceYears?: number | null;
+  coachBio?: string | null;
 }
 
 export interface PackageFeature {

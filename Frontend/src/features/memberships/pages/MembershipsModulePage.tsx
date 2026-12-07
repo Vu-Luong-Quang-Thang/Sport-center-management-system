@@ -4,7 +4,7 @@ import { ApiProblemAlert } from '@/components/ui/ApiProblemAlert';
 import { LoadingScreen } from '@/components/ui/LoadingScreen';
 import { useAuth } from '@/features/auth';
 import { USER_ROLES } from '@/lib/roles';
-import { membershipApi, type PackageItem, type PackageWrite, type SubscriptionItem, type UserProfile } from '../api/membershipApi';
+import { membershipApi, type PackageItem, type PackageWrite, type SubscriptionItem, type UserProfile, type UserProfileUpdate } from '../api/membershipApi';
 
 const inputClass = 'w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900';
 const today = new Date().toISOString().slice(0, 10);
@@ -12,6 +12,7 @@ const today = new Date().toISOString().slice(0, 10);
 export function MembershipsModulePage() {
   const { role } = useAuth();
   const isManager = role === USER_ROLES.CENTER_MANAGER;
+  const isMember = role === USER_ROLES.MEMBER;
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [packages, setPackages] = useState<PackageItem[]>([]);
   const [subscriptions, setSubscriptions] = useState<SubscriptionItem[]>([]);
@@ -52,17 +53,21 @@ export function MembershipsModulePage() {
     event.preventDefault(); if (!profile) return;
     const form = new FormData(event.currentTarget);
     const nullable = (name: string) => String(form.get(name) ?? '').trim() || null;
-    void runAction(() => membershipApi.updateMyProfile({
+    const request: UserProfileUpdate = {
       fullName: String(form.get('fullName') ?? '').trim(), email: nullable('email'), phoneNumber: nullable('phoneNumber'),
-        avatarUrl: nullable('avatarUrl'), dateOfBirth: nullable('dateOfBirth'), gender: nullable('gender'),
-      emergencyContact: nullable('emergencyContact'), address: nullable('address'), trainingGoal: nullable('trainingGoal'),
-        trainingLevel: nullable('trainingLevel'),
-        coachSpecialties: profile.role === USER_ROLES.COACH ? nullable('coachSpecialties') : null,
-        coachCertifications: profile.role === USER_ROLES.COACH ? nullable('coachCertifications') : null,
-        coachExperienceYears: profile.role === USER_ROLES.COACH && String(form.get('coachExperienceYears') ?? '').trim()
+      avatarUrl: nullable('avatarUrl'), dateOfBirth: nullable('dateOfBirth'), gender: nullable('gender'),
+      emergencyContact: nullable('emergencyContact'), address: nullable('address'),
+      ...(profile.role === USER_ROLES.MEMBER ? {
+        trainingGoal: nullable('trainingGoal'), trainingLevel: nullable('trainingLevel'),
+      } : {}),
+      ...(profile.role === USER_ROLES.COACH ? {
+        coachSpecialties: nullable('coachSpecialties'), coachCertifications: nullable('coachCertifications'),
+        coachExperienceYears: String(form.get('coachExperienceYears') ?? '').trim()
           ? Number(form.get('coachExperienceYears')) : null,
-        coachBio: profile.role === USER_ROLES.COACH ? nullable('coachBio') : null,
-    }), 'Đã cập nhật hồ sơ cá nhân.');
+        coachBio: nullable('coachBio'),
+      } : {}),
+    };
+    void runAction(() => membershipApi.updateMyProfile(request), 'Đã cập nhật hồ sơ cá nhân.');
   };
 
   const savePackage = async (event: FormEvent<HTMLFormElement>) => {
@@ -126,7 +131,7 @@ export function MembershipsModulePage() {
       <h2 className="text-lg font-bold text-slate-900">Hồ sơ cá nhân</h2><p className="mb-4 text-xs text-slate-500">GET/PUT /api/users/me · Mã hội viên: {profile.memberCode ?? '—'}</p>
       <form onSubmit={saveProfile} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         <label className="text-xs font-medium text-slate-600">Họ tên<input name="fullName" required defaultValue={profile.fullName} className={`${inputClass} mt-1`} /></label>
-        <label className="text-xs font-medium text-slate-600">Email<input name="email" type="email" defaultValue={profile.email ?? ''} className={`${inputClass} mt-1`} /></label>
+        <label className="text-xs font-medium text-slate-600">Email *<input name="email" type="email" required defaultValue={profile.email ?? ''} className={`${inputClass} mt-1`} /></label>
         <label className="text-xs font-medium text-slate-600">Số điện thoại<input name="phoneNumber" defaultValue={profile.phoneNumber ?? ''} className={`${inputClass} mt-1`} /></label>
         <label className="text-xs font-medium text-slate-600">Ngày sinh<input name="dateOfBirth" type="date" max={today} defaultValue={profile.dateOfBirth?.slice(0, 10) ?? ''} className={`${inputClass} mt-1`} /></label>
         <label className="text-xs font-medium text-slate-600">Giới tính<input name="gender" defaultValue={profile.gender ?? ''} className={`${inputClass} mt-1`} /></label>
@@ -157,7 +162,7 @@ export function MembershipsModulePage() {
           <p className="mt-3 text-sm font-semibold text-slate-800">{pkg.monthlyPrice !== null ? `${pkg.monthlyPrice.toLocaleString('vi-VN')}₫/tháng` : ''}{pkg.monthlyPrice !== null && pkg.yearlyPrice !== null ? ' · ' : ''}{pkg.yearlyPrice !== null ? `${pkg.yearlyPrice.toLocaleString('vi-VN')}₫/năm` : ''}</p>
           <button type="button" disabled={loadingPackageId === pkg.id} onClick={() => void showPackageDetails(pkg)} className="mt-3 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50">{loadingPackageId === pkg.id ? 'Đang tải chi tiết...' : 'Xem chi tiết'}</button>
           {isManager && <div className="mt-3 flex flex-wrap gap-2"><button onClick={() => beginEdit(pkg)} className="rounded-lg border px-3 py-1.5 text-xs font-semibold">Sửa</button>{pkg.isActive ? <button disabled={saving} onClick={() => void runAction(() => membershipApi.suspendPackage(pkg.id), `Đã tạm ngưng package ${pkg.id}.`)} className="rounded-lg border border-amber-300 px-3 py-1.5 text-xs font-semibold text-amber-800">Tạm ngưng</button> : <button disabled={saving} onClick={() => void runAction(() => membershipApi.reactivatePackage(pkg.id), `Đã kích hoạt lại package ${pkg.id}.`)} className="rounded-lg border border-emerald-300 px-3 py-1.5 text-xs font-semibold text-emerald-800">Kích hoạt lại</button>}<button disabled={saving} onClick={() => { if (window.confirm(`Xóa package ${pkg.id}? Nếu package đã được đăng ký, Backend sẽ tự soft-disable; nếu chưa dùng, có thể xóa cứng.`)) void runAction(() => membershipApi.deletePackage(pkg.id), `Đã xử lý xóa package ${pkg.id}.`); }} className="rounded-lg border border-rose-200 px-3 py-1.5 text-xs font-semibold text-rose-700">Xóa / ngưng bán</button></div>}
-          {!isManager && <div className="mt-3 flex flex-wrap items-center gap-2"><select aria-label="Chu kỳ thanh toán" value={pkg.monthlyPrice === null && pkg.yearlyPrice !== null ? 'yearly' : billingPeriod} onChange={(e) => setBillingPeriod(e.target.value)} className="rounded-lg border border-slate-300 px-2 py-1.5 text-xs"><option value="monthly" disabled={pkg.monthlyPrice === null}>Theo tháng</option><option value="yearly" disabled={pkg.yearlyPrice === null}>Theo năm</option></select><select aria-label="Phương thức thanh toán" value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value)} className="rounded-lg border border-slate-300 px-2 py-1.5 text-xs"><option value="cash">Tiền mặt</option><option value="bank_transfer">Chuyển khoản</option></select><button disabled={saving || (pkg.monthlyPrice === null && pkg.yearlyPrice === null)} onClick={() => { const period = pkg.monthlyPrice === null && pkg.yearlyPrice !== null ? 'yearly' : billingPeriod; void runAction(() => membershipApi.subscribe(pkg.id, period, paymentMethod), `Đã gửi yêu cầu đăng ký gói ${pkg.name}.`); }} className="rounded-lg bg-teal-700 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50">Đăng ký</button></div>}
+          {isMember && <div className="mt-3 flex flex-wrap items-center gap-2"><select aria-label="Chu kỳ thanh toán" value={pkg.monthlyPrice === null && pkg.yearlyPrice !== null ? 'yearly' : billingPeriod} onChange={(e) => setBillingPeriod(e.target.value)} className="rounded-lg border border-slate-300 px-2 py-1.5 text-xs"><option value="monthly" disabled={pkg.monthlyPrice === null}>Theo tháng</option><option value="yearly" disabled={pkg.yearlyPrice === null}>Theo năm</option></select><select aria-label="Phương thức thanh toán" value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value)} className="rounded-lg border border-slate-300 px-2 py-1.5 text-xs"><option value="cash">Tiền mặt</option><option value="bank_transfer">Chuyển khoản</option></select><button disabled={saving || (pkg.monthlyPrice === null && pkg.yearlyPrice === null)} onClick={() => { const period = pkg.monthlyPrice === null && pkg.yearlyPrice !== null ? 'yearly' : billingPeriod; void runAction(() => membershipApi.subscribe(pkg.id, period, paymentMethod), `Đã gửi yêu cầu đăng ký gói ${pkg.name}.`); }} className="rounded-lg bg-teal-700 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50">Đăng ký</button></div>}
         </article>)}
       </div>}
     </section>

@@ -83,16 +83,18 @@ export function UsersManagementModulePage() {
     const form = new FormData(event.currentTarget);
     const value = (name: string) => String(form.get(name) ?? '').trim();
     const request: UserProfileUpdate = {
-      fullName: value('fullName'), email: value('email') || null, phoneNumber: value('phoneNumber') || null,
-      avatarUrl: value('avatarUrl') || null, dateOfBirth: value('dateOfBirth') || null,
-      gender: value('gender') || null, emergencyContact: value('emergencyContact') || null,
-      address: value('address') || null, trainingGoal: value('trainingGoal') || null,
-      trainingLevel: value('trainingLevel') || null,
-      coachSpecialties: selectedUser.role === USER_ROLES.COACH ? value('coachSpecialties') || null : null,
-      coachCertifications: selectedUser.role === USER_ROLES.COACH ? value('coachCertifications') || null : null,
-      coachExperienceYears: selectedUser.role === USER_ROLES.COACH && value('coachExperienceYears')
-        ? Number(value('coachExperienceYears')) : null,
-      coachBio: selectedUser.role === USER_ROLES.COACH ? value('coachBio') || null : null,
+      fullName: value('fullName'), email: value('email'), phoneNumber: value('phoneNumber') || null,
+      dateOfBirth: value('dateOfBirth') || null, gender: value('gender') || null,
+      emergencyContact: value('emergencyContact') || null, address: value('address') || null,
+      ...(selectedUser.role === USER_ROLES.MEMBER ? {
+        trainingGoal: value('trainingGoal') || null, trainingLevel: value('trainingLevel') || null,
+      } : {}),
+      ...(selectedUser.role === USER_ROLES.COACH ? {
+        coachSpecialties: value('coachSpecialties') || null,
+        coachCertifications: value('coachCertifications') || null,
+        coachExperienceYears: value('coachExperienceYears') ? Number(value('coachExperienceYears')) : null,
+        coachBio: value('coachBio') || null,
+      } : {}),
     };
     try {
       const updated = await membershipApi.updateUserProfile(selectedUser.id, request);
