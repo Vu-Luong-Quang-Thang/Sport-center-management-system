@@ -14,6 +14,12 @@ public sealed class PackageService(IPackageRepository packages) : IPackageServic
         return items.Select(Map).ToArray();
     }
 
+    public async Task<IReadOnlyList<PackageResponse>> GetAllPackagesForManagementAsync(CancellationToken cancellationToken = default)
+    {
+        var items = await packages.GetAllAsync(cancellationToken);
+        return items.Select(Map).ToArray();
+    }
+
     public async Task<PackageResponse> GetPackageAsync(string id, CancellationToken cancellationToken = default)
     {
         var normalizedId = NormalizeId(id);

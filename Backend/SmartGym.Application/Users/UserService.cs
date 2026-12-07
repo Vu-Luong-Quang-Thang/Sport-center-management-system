@@ -1,3 +1,5 @@
+using System.Net.Mail;
+using System.Text.RegularExpressions;
 using SmartGym.Application.Abstractions.Authentication;
 using SmartGym.Application.Common.Exceptions;
 using SmartGym.Domain.Constants;
@@ -7,6 +9,79 @@ namespace SmartGym.Application.Users;
 
 public sealed class UserService(IUserRepository users, ICurrentUserService currentUser) : IUserService
 {
+    public async Task<UserProfileResponse> CreateStaffAccountAsync(
+        CreateStaffAccountRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        EnsureManagerAccess();
+        ArgumentNullException.ThrowIfNull(request);
+
+        var fullName = request.FullName?.Trim();
+        if (string.IsNullOrWhiteSpace(fullName) || fullName.Length is < 2 or > 100)
+            throw new ArgumentException("Họ tên phải từ 2 đến 100 ký tự.");
+
+        var email = request.Email?.Trim().ToLowerInvariant();
+        if (string.IsNullOrWhiteSpace(email) || email.Length > 100
+            || !MailAddress.TryCreate(email, out var parsedEmail)
+            || !string.Equals(parsedEmail.Address, email, StringComparison.OrdinalIgnoreCase)
+            || !parsedEmail.Host.Contains('.', StringComparison.Ordinal))
+            throw new ArgumentException("Email không hợp lệ.");
+        if (await users.EmailInUseAsync(email, Guid.Empty, cancellationToken))
+            throw new ConflictException("Email đã được sử dụng.");
+
+        var roleName = request.Role?.Trim().ToLowerInvariant();
+        if (roleName is not (RoleNames.Coach or RoleNames.Receptionist))
+            throw new ArgumentException("Chỉ có thể tạo tài khoản Huấn luyện viên hoặc Lễ tân tại đây.");
+        var role = await users.GetRoleByNameAsync(roleName, cancellationToken)
+            ?? throw new NotFoundException("Vai trò chưa được khởi tạo trong database.");
+
+        var phone = NormalizeOptional(request.PhoneNumber);
+        if (phone is not null)
+        {
+            if (!Regex.IsMatch(phone, @"^\+?[0-9]{9,15}$"))
+                throw new ArgumentException("Số điện thoại phải gồm 9 đến 15 chữ số.");
+            if (await users.PhoneInUseAsync(phone, Guid.Empty, cancellationToken))
+                throw new ConflictException("Số điện thoại đã được sử dụng.");
+        }
+
+        if (request.DateOfBirth is { } dateOfBirth && dateOfBirth.Date > DateTime.UtcNow.Date)
+            throw new ArgumentException("Ngày sinh không thể nằm trong tương lai.");
+        var gender = NormalizeOptional(request.Gender);
+        if (gender is { Length: > 20 })
+            throw new ArgumentException("Giới tính không được vượt quá 20 ký tự.");
+
+        var user = new User
+        {
+            Id = Guid.NewGuid(),
+            RoleId = role.Id,
+            Role = role,
+            FullName = fullName,
+            Email = email,
+            PhoneNumber = phone,
+            PasswordHash = null,
+            DateOfBirth = request.DateOfBirth?.Date,
+            Gender = gender,
+            Status = true,
+            CreatedAt = DateTime.UtcNow
+        };
+
+        if (roleName == RoleNames.Coach)
+        {
+            user.Coach = new Coach
+            {
+                Id = Guid.NewGuid(),
+                UserId = user.Id,
+                ExperienceYears = 0,
+                Rating = 0m,
+                Status = true
+            };
+            user.CoachProfile = new CoachProfile { UserId = user.Id, ExperienceYears = 0 };
+        }
+
+        await users.AddAsync(user, cancellationToken);
+        return Map(user);
+    }
+
     public async Task<UserProfileResponse> GetMyProfileAsync(CancellationToken cancellationToken = default)
     {
         var user = await GetCurrentUserAsync(cancellationToken);
@@ -146,6 +221,79 @@ public sealed class UserService(IUserRepository users, ICurrentUserService curre
         if (user.Coach is not null) user.Coach.Status = request.IsActive;
         await users.SaveChangesAsync(cancellationToken);
     }
+
+    public async Task<UserProfileResponse> UpdateManagedUserProfileAsync(
+        Guid userId,
+        UpdateMyProfileRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        EnsureManagerAccess();
+        ArgumentNullException.ThrowIfNull(request);
+
+        var user = await users.GetByIdAsync(userId, cancellationToken)
+            ?? throw new NotFoundException("Không tìm thấy người dùng.");
+        var fullName = request.FullName?.Trim();
+        if (string.IsNullOrWhiteSpace(fullName) || fullName.Length is < 2 or > 100)
+            throw new ArgumentException("Họ tên phải từ 2 đến 100 ký tự.");
+
+        var email = request.Email?.Trim().ToLowerInvariant();
+        if (string.IsNullOrWhiteSpace(email) || email.Length > 255
+            || !MailAddress.TryCreate(email, out var parsedEmail)
+            || !string.Equals(parsedEmail.Address, email, StringComparison.OrdinalIgnoreCase)
+            || !parsedEmail.Host.Contains('.', StringComparison.Ordinal))
+            throw new ArgumentException("Email hợp lệ là bắt buộc.");
+        if (await users.EmailInUseAsync(email, user.Id, cancellationToken))
+            throw new ConflictException("Email đã được sử dụng bởi tài khoản khác.");
+
+        var phone = NormalizeOptional(request.PhoneNumber);
+        if (phone is { Length: > 50 } || phone is not null && !Regex.IsMatch(phone, @"^\+?[0-9]{9,15}$"))
+            throw new ArgumentException("Số điện thoại phải gồm 9 đến 15 chữ số.");
+        if (phone is not null && await users.PhoneInUseAsync(phone, user.Id, cancellationToken))
+            throw new ConflictException("Số điện thoại đã được sử dụng bởi tài khoản khác.");
+        if (request.DateOfBirth is { } dob && dob.Date > DateTime.UtcNow.Date)
+            throw new ArgumentException("Ngày sinh không thể nằm trong tương lai.");
+
+        var gender = NormalizeOptional(request.Gender);
+        if (gender is { Length: > 30 }) throw new ArgumentException("Giới tính không được vượt quá 30 ký tự.");
+        if (request.CoachExperienceYears is < 0)
+            throw new ArgumentException("Số năm kinh nghiệm không thể âm.");
+
+        var hasCoachFields = request.CoachSpecialties is not null || request.CoachCertifications is not null
+            || request.CoachExperienceYears.HasValue || request.CoachBio is not null;
+        var isCoach = string.Equals(user.Role?.Name, RoleNames.Coach, StringComparison.OrdinalIgnoreCase);
+        if (hasCoachFields && !isCoach)
+            throw new ArgumentException("Chỉ hồ sơ Coach mới nhận thông tin chuyên môn.");
+
+        user.FullName = fullName;
+        user.Email = email;
+        user.PhoneNumber = phone;
+        user.AvatarUrl = NormalizeOptional(request.AvatarUrl);
+        user.DateOfBirth = request.DateOfBirth?.Date;
+        user.Gender = gender;
+        user.EmergencyContact = NormalizeOptional(request.EmergencyContact);
+        user.Address = NormalizeOptional(request.Address);
+        user.TrainingGoal = NormalizeOptional(request.TrainingGoal);
+        user.TrainingLevel = NormalizeOptional(request.TrainingLevel);
+
+        if (isCoach)
+        {
+            user.CoachProfile ??= new CoachProfile { UserId = user.Id, ExperienceYears = 0 };
+            user.Coach ??= new Coach { UserId = user.Id, ExperienceYears = 0, Rating = 0m, Status = user.Status };
+            user.CoachProfile.Specialties = NormalizeOptional(request.CoachSpecialties);
+            user.CoachProfile.Certifications = NormalizeOptional(request.CoachCertifications);
+            user.CoachProfile.ExperienceYears = request.CoachExperienceYears ?? 0;
+            user.CoachProfile.Bio = NormalizeOptional(request.CoachBio);
+            user.Coach.Specialty = user.CoachProfile.Specialties;
+            user.Coach.ExperienceYears = user.CoachProfile.ExperienceYears;
+            user.Coach.Bio = user.CoachProfile.Bio;
+        }
+
+        await users.SaveChangesAsync(cancellationToken);
+        return Map(user);
+    }
+
+    public Task DeactivateUserAsync(Guid userId, CancellationToken cancellationToken = default) =>
+        UpdateStatusAsync(userId, new UpdateUserStatusRequest(IsActive: false), cancellationToken);
 
     private async Task<User> GetCurrentUserAsync(CancellationToken cancellationToken)
     {

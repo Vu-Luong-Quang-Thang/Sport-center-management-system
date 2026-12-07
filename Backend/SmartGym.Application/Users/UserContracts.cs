@@ -39,3 +39,11 @@ public sealed record UpdateMyProfileRequest(
 public sealed record UpdateUserRoleRequest(string Role);
 
 public sealed record UpdateUserStatusRequest(bool IsActive);
+
+public sealed record CreateStaffAccountRequest(
+    string FullName,
+    string Email,
+    string Role,
+    string? PhoneNumber = null,
+    DateTime? DateOfBirth = null,
+    string? Gender = null);

@@ -50,6 +50,7 @@ public sealed class FrontDeskRegistrationServiceTests
         {
             FullName = "New Member",
             PhoneNumber = "0900000000",
+            Email = "new.member@example.com",
             PackageId = "gym",
             BillingPeriod = "monthly"
         }));
@@ -57,6 +58,27 @@ public sealed class FrontDeskRegistrationServiceTests
         Assert.Empty(registrations.Users);
         Assert.Empty(registrations.Subscriptions);
         Assert.Empty(registrations.Audits);
+    }
+
+    [Fact]
+    public async Task RegisterAsync_RequiresEmailForFirstPasswordSetup()
+    {
+        var users = new FakeUserRepository(new Role { Name = RoleNames.Member });
+        var package = new Package { Id = "gym", Name = "Gym", PackageType = "sport", MonthlyPrice = 100_000m, Status = true };
+        var registrations = new FakeRegistrationRepository();
+        var service = CreateService(users, new FakePackageRepository(package), registrations, RoleNames.Receptionist);
+
+        var error = await Assert.ThrowsAsync<ArgumentException>(() => service.RegisterAsync(new FrontDeskRegistrationRequest
+        {
+            FullName = "New Member",
+            PhoneNumber = "0900000000",
+            PackageId = "gym",
+            BillingPeriod = "monthly"
+        }));
+
+        Assert.Contains("Email bắt buộc", error.Message);
+        Assert.Empty(registrations.Users);
+        Assert.Empty(registrations.Subscriptions);
     }
 
     [Fact]
@@ -97,12 +119,14 @@ public sealed class FrontDeskRegistrationServiceTests
         }
         public Task<bool> PhoneInUseAsync(string phoneNumber, Guid exceptUserId, CancellationToken cancellationToken = default) => Task.FromResult(false);
         public Task<Role?> GetRoleByNameAsync(string roleName, CancellationToken cancellationToken = default) => Task.FromResult(roleName == RoleNames.Member ? memberRole : null);
+        public Task AddAsync(User user, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task SaveChangesAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
     }
 
     private sealed class FakePackageRepository(Package package) : IPackageRepository
     {
         public Task<IReadOnlyList<Package>> GetActiveAsync(CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<Package>>([package]);
+        public Task<IReadOnlyList<Package>> GetAllAsync(CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<Package>>([package]);
         public Task<Package?> GetByIdAsync(string id, bool includeInactive = false, CancellationToken cancellationToken = default) => Task.FromResult(id == package.Id && (includeInactive || package.Status) ? package : null);
         public Task<bool> HasSubscriptionsAsync(string packageId, CancellationToken cancellationToken = default) => Task.FromResult(false);
         public Task AddAsync(Package item, CancellationToken cancellationToken = default) => Task.CompletedTask;

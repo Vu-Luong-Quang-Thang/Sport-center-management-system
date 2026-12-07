@@ -420,6 +420,7 @@ public sealed class SubscriptionServiceTests
     {
         private readonly Dictionary<string, Package> _items = items.ToDictionary(x => x.Id, StringComparer.Ordinal);
         public Task<IReadOnlyList<Package>> GetActiveAsync(CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<Package>>(_items.Values.Where(x => x.Status).ToArray());
+        public Task<IReadOnlyList<Package>> GetAllAsync(CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<Package>>(_items.Values.ToArray());
         public Task<Package?> GetByIdAsync(string id, bool includeInactive = false, CancellationToken cancellationToken = default) => Task.FromResult(_items.TryGetValue(id, out var p) && (includeInactive || p.Status) ? p : null);
         public Task<bool> HasSubscriptionsAsync(string packageId, CancellationToken cancellationToken = default) => Task.FromResult(false);
         public Task AddAsync(Package package, CancellationToken cancellationToken = default) => Task.CompletedTask;
@@ -456,6 +457,7 @@ public sealed class SubscriptionServiceTests
             Task.FromResult(false);
         public Task<Role?> GetRoleByNameAsync(string roleName, CancellationToken cancellationToken = default) =>
             Task.FromResult<Role?>(null);
+        public Task AddAsync(User user, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task SaveChangesAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
     }
 }

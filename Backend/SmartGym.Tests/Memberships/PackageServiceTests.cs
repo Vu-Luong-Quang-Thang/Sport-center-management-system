@@ -98,6 +98,21 @@ public sealed class PackageServiceTests
     }
 
     [Fact]
+    public async Task GetAllPackagesForManagementAsync_IncludesActiveAndSuspendedPackages()
+    {
+        var active = CreatePackage("active");
+        var suspended = CreatePackage("suspended");
+        suspended.Status = false;
+        var service = new PackageService(new FakePackageRepository(active, suspended));
+
+        var result = await service.GetAllPackagesForManagementAsync();
+
+        Assert.Equal(2, result.Count);
+        Assert.Contains(result, package => package.Id == "active" && package.IsActive);
+        Assert.Contains(result, package => package.Id == "suspended" && !package.IsActive);
+    }
+
+    [Fact]
     public async Task SuspendPackageAsync_UnknownPackageThrowsNotFound()
     {
         var service = new PackageService(new FakePackageRepository());
@@ -171,6 +186,9 @@ public sealed class PackageServiceTests
 
         public Task<IReadOnlyList<Package>> GetActiveAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<Package>>(Items.Values.Where(x => x.Status).ToArray());
+
+        public Task<IReadOnlyList<Package>> GetAllAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<Package>>(Items.Values.ToArray());
 
         public Task<Package?> GetByIdAsync(
             string id,

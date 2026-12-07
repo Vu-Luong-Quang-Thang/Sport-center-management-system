@@ -10,6 +10,9 @@ public sealed class PackageRepository(SmartGymDbContext dbContext) : IPackageRep
     public async Task<IReadOnlyList<Package>> GetActiveAsync(CancellationToken cancellationToken = default) =>
         await QueryPackages().Where(x => x.Status).OrderBy(x => x.Name).ToListAsync(cancellationToken);
 
+    public async Task<IReadOnlyList<Package>> GetAllAsync(CancellationToken cancellationToken = default) =>
+        await QueryPackages().OrderBy(x => x.Name).ToListAsync(cancellationToken);
+
     public Task<Package?> GetByIdAsync(
         string id,
         bool includeInactive = false,

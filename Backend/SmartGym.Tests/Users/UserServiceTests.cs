@@ -115,6 +115,108 @@ public sealed class UserServiceTests
     }
 
     [Fact]
+    public async Task CreateStaffAccountAsync_ManagerCreatesPasswordlessCoachAndCoachProfile()
+    {
+        var manager = CreateUser(RoleNames.CenterManager);
+        var repository = new FakeUserRepository(manager);
+        repository.Roles[RoleNames.Coach] = new Role { Name = RoleNames.Coach };
+        var service = CreateService(repository, manager.Id, RoleNames.CenterManager);
+
+        var result = await service.CreateStaffAccountAsync(new CreateStaffAccountRequest(
+            "Coach New", "coach.new@example.com", RoleNames.Coach, "0900000000"));
+
+        var created = Assert.Single(repository.CreatedUsers);
+        Assert.Equal(created.Id, result.Id);
+        Assert.Equal(RoleNames.Coach, result.Role);
+        Assert.Null(created.PasswordHash);
+        Assert.NotNull(created.Coach);
+        Assert.NotNull(created.CoachProfile);
+    }
+
+    [Fact]
+    public async Task CreateStaffAccountAsync_NonManagerCannotCreateStaff()
+    {
+        var receptionist = CreateUser(RoleNames.Receptionist);
+        var repository = new FakeUserRepository(receptionist);
+        repository.Roles[RoleNames.Coach] = new Role { Name = RoleNames.Coach };
+        var service = CreateService(repository, receptionist.Id, RoleNames.Receptionist);
+
+        await Assert.ThrowsAsync<ForbiddenException>(() => service.CreateStaffAccountAsync(
+            new CreateStaffAccountRequest("Coach New", "coach.new@example.com", RoleNames.Coach)));
+
+        Assert.Empty(repository.CreatedUsers);
+    }
+
+    [Fact]
+    public async Task UpdateManagedUserProfileAsync_ManagerUpdatesUserAndCoachProfile()
+    {
+        var coach = CreateUser(RoleNames.Coach);
+        coach.Email = "coach@example.com";
+        coach.CoachProfile = new CoachProfile { UserId = coach.Id, ExperienceYears = 0 };
+        coach.Coach = new Coach { UserId = coach.Id, ExperienceYears = 0, Rating = 0m, Status = true };
+        var repository = new FakeUserRepository(coach);
+        var manager = CreateUser(RoleNames.CenterManager);
+        var service = CreateService(repository, manager.Id, RoleNames.CenterManager);
+
+        var updated = await service.UpdateManagedUserProfileAsync(coach.Id, new UpdateMyProfileRequest(
+            "  Coach Edited  ", "COACH@EXAMPLE.COM", "0900000000", null, null, "female",
+            null, "  Center 1  ", null, null, " Yoga ", " Level 2 ", 7, "  Bio  "));
+
+        Assert.Equal("Coach Edited", updated.FullName);
+        Assert.Equal("coach@example.com", updated.Email);
+        Assert.Equal("Center 1", updated.Address);
+        Assert.Equal("Yoga", updated.CoachSpecialties);
+        Assert.Equal("Level 2", updated.CoachCertifications);
+        Assert.Equal(7, coach.Coach?.ExperienceYears);
+        Assert.Equal("Bio", coach.Coach?.Bio);
+        Assert.Equal(1, repository.SaveChangesCount);
+    }
+
+    [Fact]
+    public async Task UpdateManagedUserProfileAsync_RejectsNonManager()
+    {
+        var user = CreateUser(RoleNames.Member);
+        var repository = new FakeUserRepository(user);
+        var service = CreateService(repository, Guid.NewGuid(), RoleNames.Receptionist);
+
+        await Assert.ThrowsAsync<ForbiddenException>(() => service.UpdateManagedUserProfileAsync(
+            user.Id, new UpdateMyProfileRequest("Name", "user@example.com", null, null, null, null,
+                null, null, null, null, null, null, null, null)));
+
+        Assert.Equal("Test User", user.FullName);
+        Assert.Equal(0, repository.SaveChangesCount);
+    }
+
+    [Fact]
+    public async Task DeactivateUserAsync_ManagerSoftDeletesWithoutRemovingUser()
+    {
+        var user = CreateUser(RoleNames.Coach);
+        user.Coach = new Coach { UserId = user.Id, Status = true };
+        var repository = new FakeUserRepository(user);
+        var service = CreateService(repository, Guid.NewGuid(), RoleNames.CenterManager);
+
+        await service.DeactivateUserAsync(user.Id);
+
+        Assert.False(user.Status);
+        Assert.False(user.Coach.Status);
+        Assert.Same(user, await repository.GetByIdAsync(user.Id));
+        Assert.Equal(1, repository.SaveChangesCount);
+    }
+
+    [Fact]
+    public async Task DeactivateUserAsync_ManagerCannotDeactivateSelf()
+    {
+        var manager = CreateUser(RoleNames.CenterManager);
+        var repository = new FakeUserRepository(manager);
+        var service = CreateService(repository, manager.Id, RoleNames.CenterManager);
+
+        await Assert.ThrowsAsync<ConflictException>(() => service.DeactivateUserAsync(manager.Id));
+
+        Assert.True(manager.Status);
+        Assert.Equal(0, repository.SaveChangesCount);
+    }
+
+    [Fact]
     public async Task UpdateRoleAsync_ManagerCannotDemoteSelf()
     {
         var manager = CreateUser(RoleNames.CenterManager);
@@ -165,6 +267,7 @@ public sealed class UserServiceTests
     private sealed class FakeUserRepository(User user) : IUserRepository
     {
         public int SaveChangesCount { get; private set; }
+        public List<User> CreatedUsers { get; } = [];
         public bool EmailInUse { get; set; }
         public bool PhoneInUse { get; set; }
         public string? LastEmailChecked { get; private set; }
@@ -187,6 +290,12 @@ public sealed class UserServiceTests
 
         public Task<Role?> GetRoleByNameAsync(string roleName, CancellationToken cancellationToken = default) =>
             Task.FromResult(Roles.GetValueOrDefault(roleName));
+
+        public Task AddAsync(User createdUser, CancellationToken cancellationToken = default)
+        {
+            CreatedUsers.Add(createdUser);
+            return Task.CompletedTask;
+        }
 
         public Task SaveChangesAsync(CancellationToken cancellationToken = default)
         {
