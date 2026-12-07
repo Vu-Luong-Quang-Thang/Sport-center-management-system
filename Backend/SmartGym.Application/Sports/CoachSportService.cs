@@ -10,6 +10,14 @@ public sealed class CoachSportService(
 {
     private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
 
+    public async Task<IReadOnlyList<SportCoachSummaryResponse>> GetCoachesAsync(
+        bool includeInactive = false,
+        CancellationToken cancellationToken = default)
+    {
+        var allCoaches = await coachSports.GetAllCoachesAsync(includeInactive, cancellationToken);
+        return allCoaches.Select(MapCoachSummary).ToArray();
+    }
+
     public async Task<CoachSportAssignmentResponse> GetCoachSportsAsync(
         Guid coachId,
         bool includeInactiveSports = false,
@@ -31,15 +39,7 @@ public sealed class CoachSportService(
             ?? throw new NotFoundException("Không tìm thấy bộ môn thể thao.");
 
         var qualified = await coachSports.GetQualifiedCoachesBySportAsync(sport.Id, includeInactiveCoaches, cancellationToken);
-        return qualified.Select(c => new SportCoachSummaryResponse(
-            c.Id,
-            c.UserId,
-            c.User?.FullName ?? string.Empty,
-            c.User?.Email,
-            c.Specialty,
-            c.ExperienceYears,
-            c.Rating,
-            c.Status && (c.User?.Status ?? true))).ToArray();
+        return qualified.Select(MapCoachSummary).ToArray();
     }
 
     public async Task<CoachQualificationResponse> IsCoachQualifiedAsync(
@@ -151,6 +151,16 @@ public sealed class CoachSportService(
 
         return coach;
     }
+
+    private static SportCoachSummaryResponse MapCoachSummary(Coach c) => new(
+        c.Id,
+        c.UserId,
+        c.User?.FullName ?? string.Empty,
+        c.User?.Email,
+        c.Specialty,
+        c.ExperienceYears,
+        c.Rating,
+        c.Status && (c.User?.Status ?? true));
 
     private static CoachSportAssignmentResponse MapAssignment(Coach coach, IReadOnlyList<Sport> assignedSports) => new(
         coach.Id,

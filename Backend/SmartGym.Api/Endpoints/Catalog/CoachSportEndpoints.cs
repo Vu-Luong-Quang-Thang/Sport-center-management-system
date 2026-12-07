@@ -10,6 +10,18 @@ public static class CoachSportEndpoints
 {
     public static IEndpointRouteBuilder MapCoachSportEndpoints(this IEndpointRouteBuilder app)
     {
+        app.MapGet("/api/coaches", async (
+            bool? includeInactive,
+            ICurrentUserService currentUser,
+            ICoachSportService service,
+            CancellationToken cancellationToken) =>
+        {
+            var allowInactive = includeInactive == true && IsCenterManager(currentUser);
+            return Results.Ok(await service.GetCoachesAsync(allowInactive, cancellationToken));
+        })
+        .WithTags("Coach Specializations")
+        .WithSummary("Lấy danh sách huấn luyện viên trong hệ thống (chỉ Center Manager mới xem được HLV ngừng hoạt động)");
+
         var group = app.MapGroup("/api/coaches/{coachId:guid}/sports").WithTags("Coach Specializations");
 
         group.MapGet("", async (

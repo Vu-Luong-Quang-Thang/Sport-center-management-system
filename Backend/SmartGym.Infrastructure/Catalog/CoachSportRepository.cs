@@ -15,6 +15,25 @@ public sealed class CoachSportRepository(SmartGymDbContext dbContext) : ICoachSp
             .FirstOrDefaultAsync(x => x.Id == coachId, cancellationToken);
     }
 
+    public async Task<IReadOnlyList<Coach>> GetAllCoachesAsync(
+        bool includeInactive = false,
+        CancellationToken cancellationToken = default)
+    {
+        var query = dbContext.Coaches
+            .AsNoTracking()
+            .Include(c => c.User)
+            .AsQueryable();
+
+        if (!includeInactive)
+        {
+            query = query.Where(c => c.Status && c.User.Status);
+        }
+
+        return await query
+            .OrderBy(c => c.User.FullName)
+            .ToListAsync(cancellationToken);
+    }
+
     public async Task<IReadOnlyList<Sport>> GetAssignedSportsAsync(
         Guid coachId,
         bool includeInactiveSports = false,
