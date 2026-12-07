@@ -20,7 +20,14 @@ public static class SubscriptionEndpoints
         {
             var created = await service.SubscribeAsync(request, cancellationToken);
             return Results.Created($"/api/subscriptions/{created.Id}", created);
-        });
+        }).RequireAuthorization(AuthorizationPolicies.MemberOnly)
+            .WithName("SubscribeToPackage")
+            .WithSummary("Đăng ký gói cho tài khoản hội viên")
+            .Produces<SubscriptionResponse>(StatusCodes.Status201Created)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict);
 
         group.MapPost("/{subscriptionId:guid}/renew", async (
             Guid subscriptionId,

@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Headers;
+using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -134,6 +135,43 @@ public sealed class RoleAuthorizationTests
         using var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
 
         var response = await client.PostAsync($"/api/subscriptions/{Guid.NewGuid()}/suspend", content: null);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Theory]
+    [InlineData(RoleNames.Member, HttpStatusCode.Created)]
+    [InlineData(RoleNames.CenterManager, HttpStatusCode.Forbidden)]
+    [InlineData(RoleNames.Receptionist, HttpStatusCode.Forbidden)]
+    [InlineData(RoleNames.Coach, HttpStatusCode.Forbidden)]
+    public async Task SubscribeEndpoint_AllowsOnlyMembers(string roleName, HttpStatusCode expectedStatus)
+    {
+        await using var app = await CreateRbacTestApplicationAsync();
+        var tokenService = app.Services.GetRequiredService<ITokenService>();
+        var token = tokenService.GenerateJwtToken(
+            new User
+            {
+                Id = Guid.NewGuid(),
+                FullName = $"Test {roleName}",
+                Email = $"{roleName}@smartgym.com",
+                Status = true
+            },
+            roleName);
+
+        using var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        var response = await client.PostAsJsonAsync("/api/subscriptions", new SubscriptionWriteRequest("test", "monthly"));
+
+        Assert.Equal(expectedStatus, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task SubscribeEndpoint_RejectsAnonymousRequests()
+    {
+        await using var app = await CreateRbacTestApplicationAsync();
+        using var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
+
+        var response = await client.PostAsJsonAsync("/api/subscriptions", new SubscriptionWriteRequest("test", "monthly"));
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }

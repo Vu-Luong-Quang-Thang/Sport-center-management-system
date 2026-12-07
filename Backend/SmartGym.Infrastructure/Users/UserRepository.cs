@@ -29,6 +29,20 @@ public sealed class UserRepository(SmartGymDbContext dbContext, ICurrentUserServ
     public Task<Role?> GetRoleByNameAsync(string roleName, CancellationToken cancellationToken = default) =>
         dbContext.Roles.FirstOrDefaultAsync(role => role.Name == roleName, cancellationToken);
 
+    public async Task AddAsync(User user, CancellationToken cancellationToken = default)
+    {
+        await dbContext.Users.AddAsync(user, cancellationToken);
+        dbContext.AuditLogs.Add(new AuditLog
+        {
+            ActorId = currentUser.UserId,
+            Action = "user.created",
+            EntityType = "user",
+            EntityId = user.Id,
+            NewValue = JsonSerializer.Serialize(new { role = user.Role?.Name })
+        });
+        await dbContext.SaveChangesAsync(cancellationToken);
+    }
+
     public async Task SaveChangesAsync(CancellationToken cancellationToken = default)
     {
         foreach (var entry in dbContext.ChangeTracker.Entries<User>().Where(x => x.State == EntityState.Modified))
@@ -40,6 +54,26 @@ public sealed class UserRepository(SmartGymDbContext dbContext, ICurrentUserServ
             var status = entry.Property(x => x.Status);
             if (status.IsModified && !Equals(status.OriginalValue, status.CurrentValue))
                 dbContext.AuditLogs.Add(CreateAudit(entry.Entity.Id, "user.status_changed", status.OriginalValue, status.CurrentValue));
+
+            var profileFields = entry.Properties
+                .Where(property => property.IsModified && property.Metadata.Name is nameof(User.FullName)
+                    or nameof(User.Email) or nameof(User.PhoneNumber) or nameof(User.AvatarUrl)
+                    or nameof(User.DateOfBirth) or nameof(User.Gender) or nameof(User.EmergencyContact)
+                    or nameof(User.Address) or nameof(User.TrainingGoal) or nameof(User.TrainingLevel))
+                .Select(property => property.Metadata.Name)
+                .ToArray();
+            if (profileFields.Length > 0)
+                dbContext.AuditLogs.Add(CreateAudit(entry.Entity.Id, "user.profile_updated", null,
+                    JsonSerializer.Serialize(new { fields = profileFields })));
+        }
+
+        foreach (var entry in dbContext.ChangeTracker.Entries<CoachProfile>().Where(x => x.State == EntityState.Modified))
+        {
+            var changedFields = entry.Properties.Where(property => property.IsModified)
+                .Select(property => property.Metadata.Name).ToArray();
+            if (changedFields.Length > 0)
+                dbContext.AuditLogs.Add(CreateAudit(entry.Entity.UserId, "coach.profile_updated", null,
+                    JsonSerializer.Serialize(new { fields = changedFields })));
         }
 
         await dbContext.SaveChangesAsync(cancellationToken);
