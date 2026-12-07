@@ -1,0 +1,66 @@
+// ASP.NET currently serializes these enums as numbers (no JsonStringEnumConverter).
+export enum BookingOutcome {
+  Confirmed,
+  Waitlisted,
+  AlreadyBooked,
+  AlreadyWaitlisted,
+  ClassNotFound,
+  ClassUnavailable,
+  BookingNotFound,
+  Cancelled,
+}
+
+export enum BookingStatus {
+  Pending,
+  Confirmed,
+  Waiting,
+  Cancelled,
+  Rejected,
+  ClassCancelled,
+}
+
+export interface AvailableClass {
+  id: string;
+  sportId: string | null;
+  sportName: string | null;
+  facilityId: string | null;
+  facilityName: string | null;
+  coachId: string | null;
+  coachName: string | null;
+  className: string;
+  scheduleTime: string;
+  endsAt: string;
+  durationMinutes: number;
+  capacity: number;
+  currentEnrolled: number;
+  availableSpots: number;
+  status: boolean;
+  approvalStatus: string;
+  level: string | null;
+  room: string | null;
+  createdAt: string;
+}
+
+export interface BookingResult {
+  outcome: BookingOutcome;
+  classId: string;
+  bookingId: string | null;
+  promotedMemberId: string | null;
+}
+
+export interface ScheduleEntry {
+  classId: string;
+  sportId: string | null;
+  coachId: string | null;
+  facilityId: string | null;
+  className: string;
+  startsAt: string;
+  endsAt: string;
+  bookingStatus: BookingStatus | null;
+}
+
+export interface ClassFilters {
+  from?: string;
+  to?: string;
+  level?: string;
+}
