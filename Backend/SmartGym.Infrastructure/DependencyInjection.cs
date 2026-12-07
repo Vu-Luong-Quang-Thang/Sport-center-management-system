@@ -28,7 +28,8 @@ public static partial class DependencyInjection
             options.UseNpgsql(connectionString));
 
         services.AddAuthInfrastructure(configuration);
-        services.AddScoped<IEmailService, LoggingEmailService>();
+        services.Configure<SmtpOptions>(configuration.GetSection(SmtpOptions.SectionName));
+        services.AddScoped<IEmailService, SmtpEmailService>();
         services.AddUserRepositories();
         services.AddPackageRepositories();
         services.AddCatalogRepositories();

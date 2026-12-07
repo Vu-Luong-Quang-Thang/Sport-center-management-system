@@ -10,6 +10,15 @@ public static class PackageEndpoints
     {
         var group = app.MapGroup("/api/packages").WithTags("Packages");
 
+        group.MapGet("/manage", async (IPackageService service, CancellationToken cancellationToken) =>
+            Results.Ok(await service.GetAllPackagesForManagementAsync(cancellationToken)))
+            .RequireAuthorization(AuthorizationPolicies.CenterManagerOnly)
+            .WithName("GetPackagesForManagement")
+            .WithSummary("Lấy tất cả package, gồm cả package đã tạm ngưng; chỉ Center Manager")
+            .Produces<IReadOnlyList<PackageResponse>>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden);
+
         group.MapGet("", async (IPackageService service, CancellationToken cancellationToken) =>
             Results.Ok(await service.GetPackagesAsync(cancellationToken)));
 

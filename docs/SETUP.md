@@ -46,6 +46,22 @@ Khuyến nghị chuyển connection string khỏi file local sang .NET User Secr
 
 Các dịch vụ ngoài có thể để trống nếu luồng kiểm thử không dùng đến.
 
+### Bật gửi email OTP qua SMTP
+
+Backend dùng adapter ghi log khi chưa khai báo SMTP. Để gửi OTP thật cho xác minh email/đặt mật khẩu, cấu hình SMTP của nhà cung cấp bằng .NET User Secrets; không điền mật khẩu SMTP vào file JSON được commit:
+
+```powershell
+dotnet user-secrets set "Smtp:Host" "<SMTP_HOST>" --project Backend\SmartGym.Api
+dotnet user-secrets set "Smtp:Port" "587" --project Backend\SmartGym.Api
+dotnet user-secrets set "Smtp:User" "<SMTP_USERNAME>" --project Backend\SmartGym.Api
+dotnet user-secrets set "Smtp:Password" "<SMTP_PASSWORD_OR_APP_PASSWORD>" --project Backend\SmartGym.Api
+dotnet user-secrets set "Smtp:From" "<VERIFIED_SENDER_EMAIL>" --project Backend\SmartGym.Api
+dotnet user-secrets set "Smtp:FromName" "Sport Center Support" --project Backend\SmartGym.Api
+dotnet user-secrets set "Smtp:EnableSsl" "true" --project Backend\SmartGym.Api
+```
+
+Nếu `Smtp:Host` chưa được cấu hình và không có cấu hình SMTP nào khác, ứng dụng tiếp tục dùng adapter ghi log để không chặn các luồng local/test. Nếu cấu hình SMTP dở dang hoặc máy chủ từ chối gửi, API trả lỗi thay vì báo gửi thành công giả.
+
 ## 3. Chuẩn bị database
 
 Khi dùng Supabase theo Phương án A, database/schema đã được quản lý trong project Supabase. Chỉ kiểm tra khả năng kết nối trước; không chạy lệnh migration hoặc thay đổi schema trên database dùng chung nếu chưa review migration và được nhóm thống nhất.

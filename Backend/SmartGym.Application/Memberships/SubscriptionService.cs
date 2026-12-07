@@ -26,6 +26,9 @@ public sealed class SubscriptionService(
     {
         ArgumentNullException.ThrowIfNull(request);
         var userId = RequireUserId();
+        if (!RoleNames.TryParseUserRole(currentUser.Role, out var role) || role != UserRole.Member)
+            throw new ForbiddenException("Chỉ hội viên được phép tự đăng ký gói tập.");
+
         var user = await users.GetByIdAsync(userId, cancellationToken)
             ?? throw new NotFoundException("Không tìm thấy tài khoản hiện tại.");
         if (!user.Status)

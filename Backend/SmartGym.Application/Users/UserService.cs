@@ -1,3 +1,5 @@
+using System.Net.Mail;
+using System.Text.RegularExpressions;
 using SmartGym.Application.Abstractions.Authentication;
 using SmartGym.Application.Common.Exceptions;
 using SmartGym.Domain.Constants;
@@ -7,6 +9,79 @@ namespace SmartGym.Application.Users;
 
 public sealed class UserService(IUserRepository users, ICurrentUserService currentUser) : IUserService
 {
+    public async Task<UserProfileResponse> CreateStaffAccountAsync(
+        CreateStaffAccountRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        EnsureManagerAccess();
+        ArgumentNullException.ThrowIfNull(request);
+
+        var fullName = request.FullName?.Trim();
+        if (string.IsNullOrWhiteSpace(fullName) || fullName.Length is < 2 or > 100)
+            throw new ArgumentException("Họ tên phải từ 2 đến 100 ký tự.");
+
+        var email = request.Email?.Trim().ToLowerInvariant();
+        if (string.IsNullOrWhiteSpace(email) || email.Length > 100
+            || !MailAddress.TryCreate(email, out var parsedEmail)
+            || !string.Equals(parsedEmail.Address, email, StringComparison.OrdinalIgnoreCase)
+            || !parsedEmail.Host.Contains('.', StringComparison.Ordinal))
+            throw new ArgumentException("Email không hợp lệ.");
+        if (await users.EmailInUseAsync(email, Guid.Empty, cancellationToken))
+            throw new ConflictException("Email đã được sử dụng.");
+
+        var roleName = request.Role?.Trim().ToLowerInvariant();
+        if (roleName is not (RoleNames.Coach or RoleNames.Receptionist))
+            throw new ArgumentException("Chỉ có thể tạo tài khoản Huấn luyện viên hoặc Lễ tân tại đây.");
+        var role = await users.GetRoleByNameAsync(roleName, cancellationToken)
+            ?? throw new NotFoundException("Vai trò chưa được khởi tạo trong database.");
+
+        var phone = NormalizeOptional(request.PhoneNumber);
+        if (phone is not null)
+        {
+            if (!Regex.IsMatch(phone, @"^\+?[0-9]{9,15}$"))
+                throw new ArgumentException("Số điện thoại phải gồm 9 đến 15 chữ số.");
+            if (await users.PhoneInUseAsync(phone, Guid.Empty, cancellationToken))
+                throw new ConflictException("Số điện thoại đã được sử dụng.");
+        }
+
+        if (request.DateOfBirth is { } dateOfBirth && dateOfBirth.Date > DateTime.UtcNow.Date)
+            throw new ArgumentException("Ngày sinh không thể nằm trong tương lai.");
+        var gender = NormalizeOptional(request.Gender);
+        if (gender is { Length: > 20 })
+            throw new ArgumentException("Giới tính không được vượt quá 20 ký tự.");
+
+        var user = new User
+        {
+            Id = Guid.NewGuid(),
+            RoleId = role.Id,
+            Role = role,
+            FullName = fullName,
+            Email = email,
+            PhoneNumber = phone,
+            PasswordHash = null,
+            DateOfBirth = request.DateOfBirth?.Date,
+            Gender = gender,
+            Status = true,
+            CreatedAt = DateTime.UtcNow
+        };
+
+        if (roleName == RoleNames.Coach)
+        {
+            user.Coach = new Coach
+            {
+                Id = Guid.NewGuid(),
+                UserId = user.Id,
+                ExperienceYears = 0,
+                Rating = 0m,
+                Status = true
+            };
+            user.CoachProfile = new CoachProfile { UserId = user.Id, ExperienceYears = 0 };
+        }
+
+        await users.AddAsync(user, cancellationToken);
+        return Map(user);
+    }
+
     public async Task<UserProfileResponse> GetMyProfileAsync(CancellationToken cancellationToken = default)
     {
         var user = await GetCurrentUserAsync(cancellationToken);
@@ -23,28 +98,32 @@ public sealed class UserService(IUserRepository users, ICurrentUserService curre
         if (string.IsNullOrWhiteSpace(fullName))
             throw new ArgumentException("Họ tên không được để trống.");
 
-        var email = NormalizeEmail(request.Email);
-        if (request.Email is not null && email is null)
-            throw new ArgumentException("Email không được để trống.");
-        if (email is not null)
+        if (request.EmailWasProvided)
         {
+            var email = NormalizeEmail(request.Email);
+            if (email is null)
+                throw new ArgumentException("Email không được để trống.");
             try { _ = new System.Net.Mail.MailAddress(email); }
             catch (FormatException) { throw new ArgumentException("Email không hợp lệ."); }
             if (await users.EmailInUseAsync(email, user.Id, cancellationToken))
                 throw new ConflictException("Email đã được sử dụng bởi tài khoản khác.");
+            user.Email = email;
         }
 
         var phone = NormalizeOptional(request.PhoneNumber);
-        if (phone is not null && await users.PhoneInUseAsync(phone, user.Id, cancellationToken))
-            throw new ConflictException("Số điện thoại đã được sử dụng bởi tài khoản khác.");
+        if (request.PhoneNumberWasProvided)
+        {
+            if (phone is not null && await users.PhoneInUseAsync(phone, user.Id, cancellationToken))
+                throw new ConflictException("Số điện thoại đã được sử dụng bởi tài khoản khác.");
+        }
 
         if (request.DateOfBirth is { } dateOfBirth && dateOfBirth.Date > DateTime.UtcNow.Date)
             throw new ArgumentException("Ngày sinh không thể nằm trong tương lai.");
 
-        var hasCoachFields = request.CoachSpecialties is not null
-            || request.CoachCertifications is not null
-            || request.CoachExperienceYears.HasValue
-            || request.CoachBio is not null;
+        var hasCoachFields = request.CoachSpecialtiesWasProvided
+            || request.CoachCertificationsWasProvided
+            || request.CoachExperienceYearsWasProvided
+            || request.CoachBioWasProvided;
         var isCoach = string.Equals(user.Role?.Name, RoleNames.Coach, StringComparison.OrdinalIgnoreCase);
         if (hasCoachFields && !isCoach)
             throw new ForbiddenException("Chỉ huấn luyện viên mới được cập nhật hồ sơ chuyên môn.");
@@ -52,33 +131,33 @@ public sealed class UserService(IUserRepository users, ICurrentUserService curre
             throw new ArgumentException("Số năm kinh nghiệm không thể âm.");
 
         user.FullName = fullName;
-        if (request.Email is not null) user.Email = email;
-        if (request.PhoneNumber is not null) user.PhoneNumber = phone;
-        if (request.AvatarUrl is not null) user.AvatarUrl = request.AvatarUrl.Trim();
-        if (request.DateOfBirth.HasValue) user.DateOfBirth = request.DateOfBirth.Value;
-        if (request.Gender is not null) user.Gender = NormalizeOptional(request.Gender);
-        if (request.EmergencyContact is not null) user.EmergencyContact = NormalizeOptional(request.EmergencyContact);
-        if (request.Address is not null) user.Address = NormalizeOptional(request.Address);
-        if (request.TrainingGoal is not null) user.TrainingGoal = NormalizeOptional(request.TrainingGoal);
-        if (request.TrainingLevel is not null) user.TrainingLevel = NormalizeOptional(request.TrainingLevel);
+        if (request.PhoneNumberWasProvided) user.PhoneNumber = phone;
+        if (request.AvatarUrlWasProvided) user.AvatarUrl = NormalizeOptional(request.AvatarUrl);
+        if (request.DateOfBirthWasProvided) user.DateOfBirth = request.DateOfBirth?.Date;
+        if (request.GenderWasProvided) user.Gender = NormalizeOptional(request.Gender);
+        if (request.EmergencyContactWasProvided) user.EmergencyContact = NormalizeOptional(request.EmergencyContact);
+        if (request.AddressWasProvided) user.Address = NormalizeOptional(request.Address);
+        if (request.TrainingGoalWasProvided) user.TrainingGoal = NormalizeOptional(request.TrainingGoal);
+        if (request.TrainingLevelWasProvided) user.TrainingLevel = NormalizeOptional(request.TrainingLevel);
 
         if (isCoach && hasCoachFields)
         {
             user.CoachProfile ??= new CoachProfile { UserId = user.Id, ExperienceYears = 0 };
-            user.Coach ??= new Coach { Id = Guid.Empty, UserId = user.Id, ExperienceYears = 0, Rating = 0m, Status = user.Status };
-            if (request.CoachSpecialties is not null)
+            user.Coach ??= new Coach { UserId = user.Id, ExperienceYears = 0, Rating = 0m, Status = user.Status };
+            if (request.CoachSpecialtiesWasProvided)
             {
                 user.CoachProfile.Specialties = NormalizeOptional(request.CoachSpecialties);
                 user.Coach.Specialty = user.CoachProfile.Specialties;
             }
-            if (request.CoachCertifications is not null)
+            if (request.CoachCertificationsWasProvided)
                 user.CoachProfile.Certifications = NormalizeOptional(request.CoachCertifications);
-            if (request.CoachExperienceYears.HasValue)
+            if (request.CoachExperienceYearsWasProvided)
             {
-                user.CoachProfile.ExperienceYears = request.CoachExperienceYears.Value;
-                user.Coach.ExperienceYears = request.CoachExperienceYears.Value;
+                var experienceYears = request.CoachExperienceYears ?? 0;
+                user.CoachProfile.ExperienceYears = experienceYears;
+                user.Coach.ExperienceYears = experienceYears;
             }
-            if (request.CoachBio is not null)
+            if (request.CoachBioWasProvided)
             {
                 user.CoachProfile.Bio = NormalizeOptional(request.CoachBio);
                 user.Coach.Bio = user.CoachProfile.Bio;
@@ -126,7 +205,7 @@ public sealed class UserService(IUserRepository users, ICurrentUserService curre
         user.Role = role;
         if (normalizedRole == RoleNames.Coach)
         {
-            user.Coach ??= new Coach { Id = Guid.Empty, UserId = user.Id, ExperienceYears = 0, Rating = 0m, Status = user.Status };
+            user.Coach ??= new Coach { UserId = user.Id, ExperienceYears = 0, Rating = 0m, Status = user.Status };
             user.CoachProfile ??= new CoachProfile { UserId = user.Id, ExperienceYears = 0 };
         }
 
@@ -146,6 +225,97 @@ public sealed class UserService(IUserRepository users, ICurrentUserService curre
         if (user.Coach is not null) user.Coach.Status = request.IsActive;
         await users.SaveChangesAsync(cancellationToken);
     }
+
+    public async Task<UserProfileResponse> UpdateManagedUserProfileAsync(
+        Guid userId,
+        UpdateMyProfileRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        EnsureManagerAccess();
+        ArgumentNullException.ThrowIfNull(request);
+
+        var user = await users.GetByIdAsync(userId, cancellationToken)
+            ?? throw new NotFoundException("Không tìm thấy người dùng.");
+        var fullName = request.FullName?.Trim();
+        if (string.IsNullOrWhiteSpace(fullName) || fullName.Length is < 2 or > 100)
+            throw new ArgumentException("Họ tên phải từ 2 đến 100 ký tự.");
+
+        if (request.EmailWasProvided)
+        {
+            var email = request.Email?.Trim().ToLowerInvariant();
+            if (string.IsNullOrWhiteSpace(email) || email.Length > 255
+                || !MailAddress.TryCreate(email, out var parsedEmail)
+                || !string.Equals(parsedEmail.Address, email, StringComparison.OrdinalIgnoreCase)
+                || !parsedEmail.Host.Contains('.', StringComparison.Ordinal))
+                throw new ArgumentException("Email hợp lệ là bắt buộc.");
+            if (await users.EmailInUseAsync(email, user.Id, cancellationToken))
+                throw new ConflictException("Email đã được sử dụng bởi tài khoản khác.");
+            user.Email = email;
+        }
+
+        var phone = NormalizeOptional(request.PhoneNumber);
+        if (request.PhoneNumberWasProvided)
+        {
+            if (phone is { Length: > 50 } || phone is not null && !Regex.IsMatch(phone, @"^\+?[0-9]{9,15}$"))
+                throw new ArgumentException("Số điện thoại phải gồm 9 đến 15 chữ số.");
+            if (phone is not null && await users.PhoneInUseAsync(phone, user.Id, cancellationToken))
+                throw new ConflictException("Số điện thoại đã được sử dụng bởi tài khoản khác.");
+            user.PhoneNumber = phone;
+        }
+        if (request.DateOfBirth is { } dob && dob.Date > DateTime.UtcNow.Date)
+            throw new ArgumentException("Ngày sinh không thể nằm trong tương lai.");
+
+        var gender = NormalizeOptional(request.Gender);
+        if (request.GenderWasProvided && gender is { Length: > 30 })
+            throw new ArgumentException("Giới tính không được vượt quá 30 ký tự.");
+        if (request.CoachExperienceYears is < 0)
+            throw new ArgumentException("Số năm kinh nghiệm không thể âm.");
+
+        var hasCoachFields = request.CoachSpecialtiesWasProvided || request.CoachCertificationsWasProvided
+            || request.CoachExperienceYearsWasProvided || request.CoachBioWasProvided;
+        var isCoach = string.Equals(user.Role?.Name, RoleNames.Coach, StringComparison.OrdinalIgnoreCase);
+        if (hasCoachFields && !isCoach)
+            throw new ArgumentException("Chỉ hồ sơ Coach mới nhận thông tin chuyên môn.");
+
+        user.FullName = fullName;
+        if (request.AvatarUrlWasProvided) user.AvatarUrl = NormalizeOptional(request.AvatarUrl);
+        if (request.DateOfBirthWasProvided) user.DateOfBirth = request.DateOfBirth?.Date;
+        if (request.GenderWasProvided) user.Gender = gender;
+        if (request.EmergencyContactWasProvided) user.EmergencyContact = NormalizeOptional(request.EmergencyContact);
+        if (request.AddressWasProvided) user.Address = NormalizeOptional(request.Address);
+        if (request.TrainingGoalWasProvided) user.TrainingGoal = NormalizeOptional(request.TrainingGoal);
+        if (request.TrainingLevelWasProvided) user.TrainingLevel = NormalizeOptional(request.TrainingLevel);
+
+        if (isCoach && hasCoachFields)
+        {
+            user.CoachProfile ??= new CoachProfile { UserId = user.Id, ExperienceYears = 0 };
+            user.Coach ??= new Coach { UserId = user.Id, ExperienceYears = 0, Rating = 0m, Status = user.Status };
+            if (request.CoachSpecialtiesWasProvided)
+            {
+                user.CoachProfile.Specialties = NormalizeOptional(request.CoachSpecialties);
+                user.Coach.Specialty = user.CoachProfile.Specialties;
+            }
+            if (request.CoachCertificationsWasProvided)
+                user.CoachProfile.Certifications = NormalizeOptional(request.CoachCertifications);
+            if (request.CoachExperienceYearsWasProvided)
+            {
+                var experienceYears = request.CoachExperienceYears ?? 0;
+                user.CoachProfile.ExperienceYears = experienceYears;
+                user.Coach.ExperienceYears = experienceYears;
+            }
+            if (request.CoachBioWasProvided)
+            {
+                user.CoachProfile.Bio = NormalizeOptional(request.CoachBio);
+                user.Coach.Bio = user.CoachProfile.Bio;
+            }
+        }
+
+        await users.SaveChangesAsync(cancellationToken);
+        return Map(user);
+    }
+
+    public Task DeactivateUserAsync(Guid userId, CancellationToken cancellationToken = default) =>
+        UpdateStatusAsync(userId, new UpdateUserStatusRequest(IsActive: false), cancellationToken);
 
     private async Task<User> GetCurrentUserAsync(CancellationToken cancellationToken)
     {

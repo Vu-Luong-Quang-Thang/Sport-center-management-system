@@ -25,13 +25,11 @@ public sealed class FrontDeskRegistrationService(
         var email = string.IsNullOrWhiteSpace(request.Email) ? null : request.Email.Trim().ToLowerInvariant();
         if (string.IsNullOrWhiteSpace(fullName)) throw new ArgumentException("Họ tên không được để trống.");
         if (string.IsNullOrWhiteSpace(phone)) throw new ArgumentException("Số điện thoại không được để trống.");
-        if (email is not null)
-        {
-            try { _ = new MailAddress(email); }
-            catch (FormatException) { throw new ArgumentException("Email không hợp lệ."); }
-            if (await users.EmailInUseAsync(email, Guid.Empty, cancellationToken))
-                throw new ConflictException("Email đã được sử dụng.");
-        }
+        if (email is null) throw new ArgumentException("Email bắt buộc để hội viên đặt mật khẩu lần đầu.");
+        try { _ = new MailAddress(email); }
+        catch (FormatException) { throw new ArgumentException("Email không hợp lệ."); }
+        if (await users.EmailInUseAsync(email, Guid.Empty, cancellationToken))
+            throw new ConflictException("Email đã được sử dụng.");
         if (await users.PhoneInUseAsync(phone, Guid.Empty, cancellationToken))
             throw new ConflictException("Số điện thoại đã được sử dụng.");
         if (request.DateOfBirth is { } dob && dob.Date > DateTime.UtcNow.Date)
