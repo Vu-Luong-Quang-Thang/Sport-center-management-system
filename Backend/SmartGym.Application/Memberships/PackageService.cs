@@ -6,11 +6,18 @@ namespace SmartGym.Application.Memberships;
 
 public sealed class PackageService(IPackageRepository packages) : IPackageService
 {
-    private static readonly HashSet<string> PackageTypes = ["sport", "membership"];
+    private static readonly HashSet<string> PackageTypes =
+        ["single_sport", "multi_sport", "all_access", "membership", "sport"];
 
     public async Task<IReadOnlyList<PackageResponse>> GetPackagesAsync(CancellationToken cancellationToken = default)
     {
         var items = await packages.GetActiveAsync(cancellationToken);
+        return items.Select(Map).ToArray();
+    }
+
+    public async Task<IReadOnlyList<PackageResponse>> GetAllPackagesForManagementAsync(CancellationToken cancellationToken = default)
+    {
+        var items = await packages.GetAllAsync(cancellationToken);
         return items.Select(Map).ToArray();
     }
 
@@ -106,7 +113,7 @@ public sealed class PackageService(IPackageRepository packages) : IPackageServic
 
         var packageType = request.PackageType?.Trim().ToLowerInvariant();
         if (packageType is null || !PackageTypes.Contains(packageType))
-            throw new ArgumentException("Loại gói chỉ được là 'sport' hoặc 'membership'.");
+            throw new ArgumentException("Loại gói không hợp lệ. Các loại được hỗ trợ: single_sport, multi_sport, all_access, membership, sport.");
         if (request.MonthlyPrice < 0 || request.YearlyPrice < 0)
             throw new ArgumentException("Giá gói không thể âm.");
         if (request.MonthlyPrice is null && request.YearlyPrice is null)

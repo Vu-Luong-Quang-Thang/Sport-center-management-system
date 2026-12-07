@@ -26,6 +26,21 @@ public sealed class SubscriptionServiceTests
         Assert.Single(repository.Items[0].Sports);
     }
 
+    [Theory]
+    [InlineData(RoleNames.CenterManager)]
+    [InlineData(RoleNames.Receptionist)]
+    [InlineData(RoleNames.Coach)]
+    public async Task SubscribeAsync_RejectsNonMemberRoles(string role)
+    {
+        var repository = new FakeSubscriptionRepository();
+        var service = CreateService(repository, new FakePackageRepository(CreatePackage()), new FakeAuditWriter(), Guid.NewGuid(), role);
+
+        await Assert.ThrowsAsync<ForbiddenException>(() =>
+            service.SubscribeAsync(new SubscriptionWriteRequest("yoga", "monthly", "cash")));
+
+        Assert.Empty(repository.Items);
+    }
+
     [Fact]
     public async Task SubscribeAsync_RejectsInvalidPaymentMethod()
     {
@@ -420,6 +435,7 @@ public sealed class SubscriptionServiceTests
     {
         private readonly Dictionary<string, Package> _items = items.ToDictionary(x => x.Id, StringComparer.Ordinal);
         public Task<IReadOnlyList<Package>> GetActiveAsync(CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<Package>>(_items.Values.Where(x => x.Status).ToArray());
+        public Task<IReadOnlyList<Package>> GetAllAsync(CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<Package>>(_items.Values.ToArray());
         public Task<Package?> GetByIdAsync(string id, bool includeInactive = false, CancellationToken cancellationToken = default) => Task.FromResult(_items.TryGetValue(id, out var p) && (includeInactive || p.Status) ? p : null);
         public Task<bool> HasSubscriptionsAsync(string packageId, CancellationToken cancellationToken = default) => Task.FromResult(false);
         public Task AddAsync(Package package, CancellationToken cancellationToken = default) => Task.CompletedTask;
@@ -456,6 +472,7 @@ public sealed class SubscriptionServiceTests
             Task.FromResult(false);
         public Task<Role?> GetRoleByNameAsync(string roleName, CancellationToken cancellationToken = default) =>
             Task.FromResult<Role?>(null);
+        public Task AddAsync(User user, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task SaveChangesAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
     }
 }

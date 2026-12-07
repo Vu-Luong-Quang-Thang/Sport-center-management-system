@@ -38,6 +38,21 @@ public sealed class PackageServiceTests
         Assert.Contains("yoga", repository.Items.Keys);
     }
 
+    [Theory]
+    [InlineData("single_sport")]
+    [InlineData("multi_sport")]
+    [InlineData("all_access")]
+    [InlineData("membership")]
+    [InlineData("sport")]
+    public async Task CreatePackageAsync_AcceptsSupportedPackageTypes(string packageType)
+    {
+        var service = new PackageService(new FakePackageRepository());
+
+        var result = await service.CreatePackageAsync(ValidRequest() with { PackageType = packageType });
+
+        Assert.Equal(packageType, result.PackageType);
+    }
+
     [Fact]
     public async Task DeletePackageAsync_WithExistingSubscriptionsSoftDisablesPackage()
     {
@@ -95,6 +110,21 @@ public sealed class PackageServiceTests
         Assert.True(result.IsActive);
         Assert.True(package.Status);
         Assert.Equal(1, repository.SaveChangesCount);
+    }
+
+    [Fact]
+    public async Task GetAllPackagesForManagementAsync_IncludesActiveAndSuspendedPackages()
+    {
+        var active = CreatePackage("active");
+        var suspended = CreatePackage("suspended");
+        suspended.Status = false;
+        var service = new PackageService(new FakePackageRepository(active, suspended));
+
+        var result = await service.GetAllPackagesForManagementAsync();
+
+        Assert.Equal(2, result.Count);
+        Assert.Contains(result, package => package.Id == "active" && package.IsActive);
+        Assert.Contains(result, package => package.Id == "suspended" && !package.IsActive);
     }
 
     [Fact]
@@ -171,6 +201,9 @@ public sealed class PackageServiceTests
 
         public Task<IReadOnlyList<Package>> GetActiveAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<Package>>(Items.Values.Where(x => x.Status).ToArray());
+
+        public Task<IReadOnlyList<Package>> GetAllAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<Package>>(Items.Values.ToArray());
 
         public Task<Package?> GetByIdAsync(
             string id,
