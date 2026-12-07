@@ -1,5 +1,5 @@
 import { apiClient } from '@/lib/apiClient';
-import type { AvailableClass, BookingResult, ClassFilters, ScheduleEntry } from '../types/booking';
+import type { AvailableClass, BookingResult, ClassFilters, ScheduleEntry, UserDirectoryEntry } from '../types/booking';
 
 export const bookingApi = {
   getAvailableClasses: (filters: ClassFilters = {}) =>
@@ -17,4 +17,5 @@ export const bookingApi = {
   getMemberSchedule: () => apiClient.get<ScheduleEntry[]>('/api/schedule/member'),
   getCoachSchedule: () => apiClient.get<ScheduleEntry[]>('/api/schedule/coach'),
   getManagerSchedule: () => apiClient.get<ScheduleEntry[]>('/api/schedule/manager'),
+  getUsers: () => apiClient.get<UserDirectoryEntry[]>('/api/users'),
 };

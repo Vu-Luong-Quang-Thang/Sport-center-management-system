@@ -2,11 +2,11 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react
 import { CalendarCheck2, CalendarRange, LoaderCircle, RefreshCw, Search, UserRoundCog } from 'lucide-react';
 import { useAuth } from '@/features/auth';
 import { ApiError } from '@/lib/apiClient';
-import { FRONT_DESK_ROLES, USER_ROLES } from '@/lib/roles';
+import { FRONT_DESK_ROLES, USER_ROLES, normalizeRole } from '@/lib/roles';
 import { bookingApi } from '../api/bookingApi';
 import { BookingStatusBadge } from '../components/BookingStatusBadge';
 import { ClassCard } from '../components/ClassCard';
-import { BookingOutcome, type AvailableClass, type ScheduleEntry } from '../types/booking';
+import { BookingOutcome, type AvailableClass, type ScheduleEntry, type UserDirectoryEntry } from '../types/booking';
 
 type Tab = 'classes' | 'schedule' | 'assisted';
 type Notice = { kind: 'success' | 'error'; message: string } | null;
@@ -18,15 +18,23 @@ const outcomeMessages: Record<BookingOutcome, string> = {
   [BookingOutcome.BookingNotFound]: 'Không tìm thấy lượt đặt lớp cần hủy.', [BookingOutcome.Cancelled]: 'Đã hủy đặt lớp thành công.',
 };
 
-const errorMessage = (error: unknown) => error instanceof ApiError ? error.message : 'Đã xảy ra lỗi không xác định.';
+const errorMessage = (error: unknown) => {
+  if (error instanceof ApiError) {
+    const outcome = (error.problem as (typeof error.problem & { outcome?: BookingOutcome }) | undefined)?.outcome;
+    if (outcome !== undefined) return outcomeMessages[outcome];
+    return error.message;
+  }
+  return 'Đã xảy ra lỗi không xác định.';
+};
 const formatDateTime = (value: string) => new Intl.DateTimeFormat('vi-VN', {
   weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit',
 }).format(new Date(value));
 
 export function EnrollmentModulePage() {
   const { role } = useAuth();
-  const [tab, setTab] = useState<Tab>(role === USER_ROLES.MEMBER ? 'classes' : 'schedule');
+  const [tab, setTab] = useState<Tab>(role === USER_ROLES.MEMBER || role === USER_ROLES.RECEPTIONIST ? 'classes' : 'schedule');
   const [classes, setClasses] = useState<AvailableClass[]>([]);
+  const [members, setMembers] = useState<UserDirectoryEntry[]>([]);
   const [schedule, setSchedule] = useState<ScheduleEntry[]>([]);
   const [loading, setLoading] = useState(false);
   const [busyClassId, setBusyClassId] = useState<string | null>(null);
@@ -69,10 +77,30 @@ export function EnrollmentModulePage() {
     } finally { setLoading(false); }
   }, [hasSchedule, role]);
 
+  const loadAssistedOptions = useCallback(async () => {
+    setLoading(true);
+    setNotice(null);
+    try {
+      const [availableClasses, users] = await Promise.all([
+        bookingApi.getAvailableClasses(),
+        bookingApi.getUsers(),
+      ]);
+      setClasses(availableClasses);
+      setMembers(users.filter((user) => user.isActive && normalizeRole(user.role) === USER_ROLES.MEMBER));
+    } catch (error) {
+      setNotice({ kind: 'error', message: errorMessage(error) });
+    } finally { setLoading(false); }
+  }, []);
+
   useEffect(() => {
     if (tab === 'classes') void loadClasses();
     if (tab === 'schedule') void loadSchedule();
-  }, [loadClasses, loadSchedule, tab]);
+    if (tab === 'assisted') void loadAssistedOptions();
+  }, [loadAssistedOptions, loadClasses, loadSchedule, tab]);
+
+  useEffect(() => {
+    if (role === USER_ROLES.RECEPTIONIST && tab === 'schedule') setTab('classes');
+  }, [role, tab]);
 
   const filteredClasses = useMemo(() => {
     const keyword = search.trim().toLocaleLowerCase('vi');
@@ -86,8 +114,8 @@ export function EnrollmentModulePage() {
     setNotice(null);
     try {
       const result = action === 'book' ? await bookingApi.bookClass(item.id) : await bookingApi.cancelBooking(item.id);
-      setNotice({ kind: 'success', message: outcomeMessages[result.outcome] });
       await loadClasses();
+      setNotice({ kind: 'success', message: outcomeMessages[result.outcome] });
     } catch (error) {
       setNotice({ kind: 'error', message: errorMessage(error) });
     } finally { setBusyClassId(null); }
@@ -146,8 +174,11 @@ export function EnrollmentModulePage() {
     </section>}
 
     {tab === 'assisted' && canAssist && <form className="space-y-5 rounded-2xl border border-slate-200 bg-white p-6 shadow-xs" onSubmit={submitAssisted}>
-      <div><h2 className="text-lg font-bold text-slate-900">Đặt hoặc hủy lớp cho hội viên</h2><p className="mt-1 text-sm text-slate-600">Nhập UUID của hội viên và lớp. Subscription ID có thể để trống để Backend tự chọn gói hợp lệ.</p></div>
-      <div className="grid gap-4 md:grid-cols-2"><Field label="Member ID" value={memberId} onChange={setMemberId} /><Field label="Class ID" value={classId} onChange={setClassId} /></div>
+      <div><h2 className="text-lg font-bold text-slate-900">Đặt hoặc hủy lớp cho hội viên</h2><p className="mt-1 text-sm text-slate-600">Chọn hội viên và lớp đang mở. Subscription ID có thể để trống để Backend tự chọn gói hợp lệ.</p></div>
+      <div className="grid gap-4 md:grid-cols-2">
+        <SelectField label="Hội viên" value={memberId} onChange={setMemberId} placeholder="Chọn hội viên" options={members.map((member) => ({ value: member.id, label: `${member.fullName}${member.memberCode ? ` · ${member.memberCode}` : ''}${member.email ? ` · ${member.email}` : ''}` }))} />
+        <SelectField label="Lớp học" value={classId} onChange={setClassId} placeholder="Chọn lớp đang mở" options={classes.map((item) => ({ value: item.id, label: `${item.className} · ${formatDateTime(item.scheduleTime)} · còn ${item.availableSpots} chỗ` }))} />
+      </div>
       <Field label="Subscription ID (không bắt buộc)" value={subscriptionId} onChange={setSubscriptionId} required={false} placeholder="Để trống nếu tự động chọn gói" />
       <div className="flex flex-wrap gap-3"><button type="submit" disabled={loading} className="rounded-xl bg-teal-600 px-5 py-2.5 text-sm font-bold text-white disabled:opacity-50">Đặt lớp hộ</button><button type="button" disabled={loading || !memberId.trim() || !classId.trim()} onClick={() => void runAssisted('cancel')} className="rounded-xl border border-rose-300 px-5 py-2.5 text-sm font-bold text-rose-700 disabled:opacity-50">Hủy lớp hộ</button></div>
     </form>}
@@ -164,5 +195,9 @@ function Empty({ text }: { text: string }) {
 
 function Field({ label, value, onChange, required = true, placeholder = 'xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx' }: { label: string; value: string; onChange: (value: string) => void; required?: boolean; placeholder?: string }) {
   return <label className="block space-y-1.5 text-sm font-semibold text-slate-700">{label}<input required={required} value={value} onChange={(event) => onChange(event.target.value)} placeholder={placeholder} className="w-full rounded-xl border border-slate-300 px-3 py-2.5 font-mono text-sm font-normal" /></label>;
+}
+
+function SelectField({ label, value, onChange, placeholder, options }: { label: string; value: string; onChange: (value: string) => void; placeholder: string; options: Array<{ value: string; label: string }> }) {
+  return <label className="block space-y-1.5 text-sm font-semibold text-slate-700">{label}<select required value={value} onChange={(event) => onChange(event.target.value)} className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm font-normal"><option value="">{placeholder}</option>{options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>;
 }
 

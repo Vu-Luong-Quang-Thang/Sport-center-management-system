@@ -11,5 +11,5 @@ const labels: Record<BookingStatus, string> = {
 };
 
 export function BookingStatusBadge({ status }: { status: BookingStatus | null }) {
-  return status ? <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ${styles[status]}`}>{labels[status]}</span> : null;
+  return status !== null ? <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ${styles[status]}`}>{labels[status]}</span> : null;
 }

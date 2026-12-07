@@ -59,6 +59,16 @@ export interface ScheduleEntry {
   bookingStatus: BookingStatus | null;
 }
 
+export interface UserDirectoryEntry {
+  id: string;
+  fullName: string;
+  email: string | null;
+  phoneNumber: string | null;
+  role: string;
+  isActive: boolean;
+  memberCode: string | null;
+}
+
 export interface ClassFilters {
   from?: string;
   to?: string;
