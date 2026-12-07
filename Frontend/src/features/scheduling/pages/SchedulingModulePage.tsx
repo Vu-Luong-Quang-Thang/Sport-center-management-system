@@ -106,14 +106,14 @@ export function SchedulingModulePage() {
           <div className="space-y-1">
             <div className="inline-flex items-center gap-2 rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">
               <CalendarDays className="h-3.5 w-3.5" />
-              <span>Flow 2 · Track 4 · {role ? ROLE_LABELS[role] : 'Nhân sự'}</span>
+              <span>Quản lý lớp học · {role ? ROLE_LABELS[role] : 'Nhân sự'}</span>
             </div>
             <h1 className="pt-1 text-2xl font-extrabold tracking-tight text-slate-900">
               Quản lý Lịch lớp, Xem trước & Đề xuất mở lớp
             </h1>
             <p className="max-w-3xl text-sm text-slate-600">
               {isManager
-                ? 'Tạo lớp đơn hoặc định kỳ theo tuần, xem trước lịch không lưu DB, dời lịch/hủy mềm lớp và duyệt đề xuất của huấn luyện viên.'
+                ? 'Tạo lớp đơn hoặc định kỳ theo tuần, xem trước lịch dự kiến, dời lịch hoặc hủy lớp và duyệt đề xuất từ huấn luyện viên.'
                 : isCoach
                   ? 'Gửi đề xuất mở lớp mới (tối thiểu trước 24 giờ), xem trước lịch lặp, theo dõi phê duyệt và xem danh sách học viên lớp phụ trách.'
                   : 'Tra cứu lịch lớp toàn trung tâm và danh sách học viên đã đăng ký.'}

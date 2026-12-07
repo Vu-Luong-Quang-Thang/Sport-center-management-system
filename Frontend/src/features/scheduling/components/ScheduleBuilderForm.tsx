@@ -271,8 +271,8 @@ export function ScheduleBuilderForm({
             </h2>
             <p className="mt-1 text-xs text-slate-600">
               {mode === 'manager'
-                ? 'Lớp do Quản lý tạo được duyệt trực tiếp (approved) và kiểm tra xung đột HLV/phòng theo transaction.'
-                : 'Đề xuất của HLV tạo ở trạng thái chờ duyệt (pending), yêu cầu buổi 1 cách hiện tại tối thiểu 24 giờ.'}
+                ? 'Lớp do Quản lý tạo được kích hoạt ngay và tự động kiểm tra trùng lịch HLV/phòng.'
+                : 'Đề xuất mở lớp sẽ gửi lên Quản lý phê duyệt và cần hẹn buổi đầu tiên cách hiện tại tối thiểu 24 giờ.'}
             </p>
           </div>
           <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700">
@@ -441,7 +441,7 @@ export function ScheduleBuilderForm({
                       : 'text-slate-600 hover:bg-slate-100'
                   }`}
                 >
-                  {type === 'ONE_TIME' ? 'Một buổi (ONE_TIME)' : 'Định kỳ hàng tuần (RECURRING)'}
+                  {type === 'ONE_TIME' ? 'Một buổi' : 'Định kỳ hàng tuần'}
                 </button>
               ))}
             </div>
@@ -557,7 +557,7 @@ export function ScheduleBuilderForm({
             className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-bold text-slate-800 transition-colors hover:bg-slate-100 disabled:opacity-60"
           >
             {previewing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Eye className="h-4 w-4" />}
-            Xem trước lịch (Preview API)
+            Xem trước lịch học
           </button>
 
           <button
@@ -572,7 +572,7 @@ export function ScheduleBuilderForm({
             ) : (
               <Send className="h-4 w-4" />
             )}
-            {mode === 'manager' ? 'Tạo lớp ngay (Approved)' : 'Gửi đề xuất mở lớp'}
+            {mode === 'manager' ? 'Tạo lớp ngay' : 'Gửi đề xuất mở lớp'}
           </button>
         </div>
       </form>
@@ -581,7 +581,7 @@ export function ScheduleBuilderForm({
         <div className="border-b border-slate-100 pb-4">
           <h3 className="text-base font-bold text-slate-900">Kết quả xem trước lịch</h3>
           <p className="mt-1 text-xs text-slate-500">
-            Sinh trực tiếp từ <code className="font-mono text-slate-700">POST /api/classes/schedule-preview</code> (không lưu DB).
+            Hệ thống kiểm tra quy tắc khung giờ 06:00–22:00 và liệt kê toàn bộ danh sách buổi dự kiến trước khi lưu.
           </p>
         </div>
 

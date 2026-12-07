@@ -264,9 +264,9 @@ export function ClassesDirectoryPanel({
                   className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-emerald-500"
                 >
                   <option value="">Tất cả</option>
-                  <option value="approved">Đã duyệt (approved)</option>
-                  <option value="pending">Chờ duyệt (pending)</option>
-                  <option value="rejected">Từ chối (rejected)</option>
+                  <option value="approved">Đã duyệt</option>
+                  <option value="pending">Chờ duyệt</option>
+                  <option value="rejected">Từ chối</option>
                 </select>
               </div>
 
@@ -280,8 +280,8 @@ export function ClassesDirectoryPanel({
                   className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-emerald-500"
                 >
                   <option value="all">Tất cả</option>
-                  <option value="active">Đang mở (active)</option>
-                  <option value="cancelled">Đã hủy (cancelled)</option>
+                  <option value="active">Đang mở</option>
+                  <option value="cancelled">Đã hủy</option>
                 </select>
               </div>
             </>
@@ -320,7 +320,7 @@ export function ClassesDirectoryPanel({
                   const isApproved = item.approvalStatus.trim().toLowerCase() === 'approved';
                   const isFuture = isFutureIso(item.scheduleTime);
                   const canEdit = isManager && item.status && isApproved && isFuture;
-                  const canCancel = isManager && item.status && isFuture;
+                  const canCancel = isManager && item.status && isApproved && isFuture;
 
                   return (
                     <tr key={item.id} className="hover:bg-slate-50/70">
@@ -393,8 +393,8 @@ export function ClassesDirectoryPanel({
                                 disabled={!canCancel}
                                 title={
                                   canCancel
-                                    ? 'Hủy mềm lớp học'
-                                    : 'Chỉ hủy được lớp đang mở và chưa diễn ra'
+                                    ? 'Hủy lớp học'
+                                    : 'Chỉ hủy được lớp đã duyệt, đang mở và chưa diễn ra'
                                 }
                                 onClick={() => {
                                   setCancelError(null);

@@ -75,7 +75,7 @@ export function PendingProposalsPanel({
             Hàng đợi duyệt đề xuất mở lớp ({proposals.length})
           </h2>
           <p className="mt-1 text-xs text-slate-600">
-            Khi phê duyệt, hệ thống tự kiểm tra lại xung đột HLV/phòng và khóa transaction PostgreSQL để chống trùng lịch đồng thời.
+            Khi phê duyệt, hệ thống tự động kiểm tra lại lịch huấn luyện viên và phòng tập để tránh trùng giờ.
           </p>
         </div>
         <button
