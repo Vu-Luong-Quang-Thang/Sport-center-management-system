@@ -135,7 +135,6 @@ export function UsersManagementModulePage() {
   return (
     <div className="space-y-5">
       <header className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
-        <p className="text-xs font-semibold uppercase tracking-wider text-teal-700">Flow 1 · Person 2 · Issue #15</p>
         <h1 className="mt-1 text-2xl font-bold text-slate-900">Quản lý người dùng</h1>
         <p className="mt-1 text-sm text-slate-600">Tra cứu danh bạ, điều chỉnh vai trò và trạng thái tài khoản. Backend vẫn xác thực quyền cho từng thao tác.</p>
       </header>
@@ -145,7 +144,7 @@ export function UsersManagementModulePage() {
 
       <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 p-4">
-          <div><h2 className="font-semibold text-slate-900">Danh bạ ({users.length})</h2><p className="text-xs text-slate-500">GET /api/users</p></div>
+          <div><h2 className="font-semibold text-slate-900">Danh bạ ({users.length})</h2><p className="text-xs text-slate-500">Tra cứu và cập nhật tài khoản trong trung tâm.</p></div>
           <div className="flex gap-2">
             <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Tìm tên, email, SĐT, mã hội viên..." className="w-72 max-w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
             <button type="button" onClick={() => void load()} className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium hover:bg-slate-50">Tải lại</button>
@@ -176,12 +175,12 @@ export function UsersManagementModulePage() {
 
       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
         <h2 className="font-semibold text-slate-900">Tạo tài khoản nhân viên</h2>
-        <p className="mt-1 text-xs text-slate-500">POST /api/users/staff · chỉ Center Manager · chỉ tạo Coach hoặc Receptionist · không đặt mật khẩu mặc định.</p>
+        <p className="mt-1 text-xs text-slate-500">Chỉ quản lý trung tâm có thể tạo tài khoản huấn luyện viên hoặc lễ tân. Tài khoản mới không có mật khẩu mặc định.</p>
         <form onSubmit={createStaff} className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           <label className="text-sm font-medium text-slate-700">Họ tên *<input name="fullName" required minLength={2} maxLength={100} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" /></label>
           <label className="text-sm font-medium text-slate-700">Email *<input name="email" type="email" required maxLength={100} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" /></label>
           <label className="text-sm font-medium text-slate-700">Vai trò *<select name="role" defaultValue={USER_ROLES.COACH} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"><option value={USER_ROLES.COACH}>Huấn luyện viên</option><option value={USER_ROLES.RECEPTIONIST}>Lễ tân</option></select></label>
-          <label className="text-sm font-medium text-slate-700">Số điện thoại<input name="phoneNumber" type="tel" pattern="\\+?[0-9]{9,15}" maxLength={16} title="Nhập 9–15 chữ số, có thể bắt đầu bằng +" className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" /></label>
+          <label className="text-sm font-medium text-slate-700">Số điện thoại<input name="phoneNumber" type="tel" pattern="\+?[0-9]{9,15}" maxLength={16} title="Nhập 9–15 chữ số, có thể bắt đầu bằng +" className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" /></label>
           <label className="text-sm font-medium text-slate-700">Ngày sinh<input name="dateOfBirth" type="date" max={new Date().toISOString().slice(0, 10)} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" /></label>
           <label className="text-sm font-medium text-slate-700">Giới tính<input name="gender" maxLength={20} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" /></label>
           <div className="flex items-end"><button disabled={creatingStaff} className="rounded-lg bg-teal-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">{creatingStaff ? 'Đang tạo...' : 'Tạo nhân viên'}</button></div>
@@ -194,7 +193,7 @@ export function UsersManagementModulePage() {
           {editingSelectedUser ? <form onSubmit={saveSelectedUser} className="mt-5 grid gap-3 sm:grid-cols-2">
             <label className="text-sm font-medium text-slate-700">Họ tên *<input name="fullName" required minLength={2} maxLength={100} defaultValue={selectedUser.fullName} className="mt-1 w-full rounded-lg border px-3 py-2" /></label>
             <label className="text-sm font-medium text-slate-700">Email *<input name="email" required type="email" maxLength={255} defaultValue={selectedUser.email ?? ''} className="mt-1 w-full rounded-lg border px-3 py-2" /></label>
-            <label className="text-sm font-medium text-slate-700">Số điện thoại<input name="phoneNumber" type="tel" pattern="\\+?[0-9]{9,15}" defaultValue={selectedUser.phoneNumber ?? ''} className="mt-1 w-full rounded-lg border px-3 py-2" /></label>
+            <label className="text-sm font-medium text-slate-700">Số điện thoại<input name="phoneNumber" type="tel" pattern="\+?[0-9]{9,15}" defaultValue={selectedUser.phoneNumber ?? ''} className="mt-1 w-full rounded-lg border px-3 py-2" /></label>
             <label className="text-sm font-medium text-slate-700">Ngày sinh<input name="dateOfBirth" type="date" max={new Date().toISOString().slice(0, 10)} defaultValue={selectedUser.dateOfBirth?.slice(0, 10) ?? ''} className="mt-1 w-full rounded-lg border px-3 py-2" /></label>
             <label className="text-sm font-medium text-slate-700">Giới tính<input name="gender" maxLength={30} defaultValue={selectedUser.gender ?? ''} className="mt-1 w-full rounded-lg border px-3 py-2" /></label>
             <label className="text-sm font-medium text-slate-700">Liên hệ khẩn cấp<input name="emergencyContact" defaultValue={selectedUser.emergencyContact ?? ''} className="mt-1 w-full rounded-lg border px-3 py-2" /></label>

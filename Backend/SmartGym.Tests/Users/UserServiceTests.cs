@@ -102,6 +102,7 @@ public sealed class UserServiceTests
         Assert.Equal(5, result.CoachExperienceYears);
         Assert.Equal("Coaching bio", result.CoachBio);
         Assert.NotNull(user.Coach);
+        Assert.NotEqual(Guid.Empty, user.Coach.Id);
         Assert.Equal("Yoga", user.Coach.Specialty);
         Assert.Equal(1, repository.SaveChangesCount);
     }
@@ -148,6 +149,7 @@ public sealed class UserServiceTests
 
         Assert.Equal(RoleNames.Coach, user.Role?.Name);
         Assert.Equal(user.Id, user.Coach?.UserId);
+        Assert.NotEqual(Guid.Empty, user.Coach?.Id);
         Assert.Equal(user.Id, user.CoachProfile?.UserId);
         Assert.Equal(0, user.Coach?.ExperienceYears);
         Assert.Equal(0m, user.Coach?.Rating);

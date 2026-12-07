@@ -44,6 +44,14 @@ export interface PackageFeature {
   isHighlighted: boolean;
 }
 
+export interface SportItem {
+  id: string;
+  name: string;
+  description: string | null;
+  imageUrl: string | null;
+  isActive: boolean;
+}
+
 export interface MembershipBenefit {
   id: string;
   type: string;
@@ -139,6 +147,8 @@ export const membershipApi = {
   updateUserStatus: (id: string, isActive: boolean) =>
     apiClient.put<void>(`/api/users/${id}/status`, { isActive }),
   getPackages: () => apiClient.get<PackageItem[]>('/api/packages', { skipAuth: true }),
+  getSports: (includeInactive = false) =>
+    apiClient.get<SportItem[]>('/api/sports', { query: { includeInactive } }),
   getPackagesForManagement: () => apiClient.get<PackageItem[]>('/api/packages/manage'),
   getPackage: (id: string) =>
     apiClient.get<PackageItem>(`/api/packages/${encodeURIComponent(id)}`, { skipAuth: true }),

@@ -143,7 +143,7 @@ public sealed class UserService(IUserRepository users, ICurrentUserService curre
         if (isCoach && hasCoachFields)
         {
             user.CoachProfile ??= new CoachProfile { UserId = user.Id, ExperienceYears = 0 };
-            user.Coach ??= new Coach { Id = Guid.Empty, UserId = user.Id, ExperienceYears = 0, Rating = 0m, Status = user.Status };
+            user.Coach ??= new Coach { UserId = user.Id, ExperienceYears = 0, Rating = 0m, Status = user.Status };
             if (request.CoachSpecialtiesWasProvided)
             {
                 user.CoachProfile.Specialties = NormalizeOptional(request.CoachSpecialties);
@@ -205,7 +205,7 @@ public sealed class UserService(IUserRepository users, ICurrentUserService curre
         user.Role = role;
         if (normalizedRole == RoleNames.Coach)
         {
-            user.Coach ??= new Coach { Id = Guid.Empty, UserId = user.Id, ExperienceYears = 0, Rating = 0m, Status = user.Status };
+            user.Coach ??= new Coach { UserId = user.Id, ExperienceYears = 0, Rating = 0m, Status = user.Status };
             user.CoachProfile ??= new CoachProfile { UserId = user.Id, ExperienceYears = 0 };
         }
 

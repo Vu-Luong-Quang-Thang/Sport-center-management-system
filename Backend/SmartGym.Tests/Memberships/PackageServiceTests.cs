@@ -38,6 +38,21 @@ public sealed class PackageServiceTests
         Assert.Contains("yoga", repository.Items.Keys);
     }
 
+    [Theory]
+    [InlineData("single_sport")]
+    [InlineData("multi_sport")]
+    [InlineData("all_access")]
+    [InlineData("membership")]
+    [InlineData("sport")]
+    public async Task CreatePackageAsync_AcceptsSupportedPackageTypes(string packageType)
+    {
+        var service = new PackageService(new FakePackageRepository());
+
+        var result = await service.CreatePackageAsync(ValidRequest() with { PackageType = packageType });
+
+        Assert.Equal(packageType, result.PackageType);
+    }
+
     [Fact]
     public async Task DeletePackageAsync_WithExistingSubscriptionsSoftDisablesPackage()
     {

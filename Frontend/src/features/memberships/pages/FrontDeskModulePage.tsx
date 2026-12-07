@@ -38,7 +38,6 @@ export function FrontDeskModulePage() {
 
   return <div className="mx-auto max-w-4xl space-y-5">
     <header className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
-      <p className="text-xs font-semibold uppercase tracking-wider text-teal-700">Flow 1 · Person 2 · Issue #15</p>
       <h1 className="mt-1 text-2xl font-bold text-slate-900">Đăng ký hội viên tại quầy</h1>
       <p className="mt-1 text-sm text-slate-600">Tạo member và subscription qua một request có transaction ở Backend. Không tạo hoặc hiển thị mật khẩu mặc định.</p>
     </header>
@@ -64,7 +63,7 @@ export function FrontDeskModulePage() {
       <label className="text-sm font-medium text-slate-700">Chu kỳ thanh toán *<select name="billingPeriod" defaultValue="monthly" className={fieldClass}><option value="monthly">Hàng tháng</option><option value="yearly">Hàng năm</option></select></label>
       <label className="text-sm font-medium text-slate-700">Phương thức thanh toán *<select name="paymentMethod" defaultValue="cash" className={fieldClass}><option value="cash">Tiền mặt</option><option value="bank_transfer">Chuyển khoản</option></select></label>
       <div className="flex items-end"><button type="submit" disabled={submitting || loadingPackages || packages.length === 0} className="w-full rounded-lg bg-teal-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-50">{submitting ? 'Đang tạo hội viên...' : 'Tạo hội viên và subscription'}</button></div>
-      <p className="text-xs text-slate-500 sm:col-span-2">POST /api/reception/members · yêu cầu vai trò Receptionist hoặc Center Manager. Không gọi API tạo user/subscription tách rời.</p>
+      <p className="text-xs text-slate-500 sm:col-span-2">Chỉ lễ tân hoặc quản lý trung tâm được thực hiện đăng ký tại quầy. Tài khoản và gói hội viên được tạo cùng một lần để tránh dữ liệu dở dang.</p>
     </form>
   </div>;
 }
