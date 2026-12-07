@@ -96,9 +96,14 @@ export const catalogApi = {
     });
   },
 
-  getCoachSports(coachId: string, includeInactive = false): Promise<CoachSportAssignment> {
+  getCoachSports(
+    coachId: string,
+    includeInactive = false,
+    signal?: AbortSignal,
+  ): Promise<CoachSportAssignment> {
     return apiClient.get<CoachSportAssignment>(`/api/coaches/${coachId}/sports`, {
       query: includeInactive ? { includeInactive: true } : undefined,
+      signal,
     });
   },
 

@@ -32,7 +32,74 @@ public sealed class CatalogAuthorizationTests
 
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/sports")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/facilities")).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/coaches")).StatusCode);
+    }
+
+    [Fact]
+    public async Task GetCoaches_WithoutToken_Returns401Unauthorized()
+    {
+        await using var app = await CreateCatalogTestAppAsync();
+        using var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
+
+        var response = await client.GetAsync("/api/coaches");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Theory]
+    [InlineData(RoleNames.CenterManager, true)]
+    [InlineData(RoleNames.Receptionist, false)]
+    [InlineData(RoleNames.Coach, false)]
+    [InlineData(RoleNames.Member, false)]
+    public async Task GetCoaches_EnforcesEmailVisibilityByRole(string roleName, bool expectEmailVisible)
+    {
+        await using var app = await CreateCatalogTestAppAsync();
+        using var client = CreateAuthenticatedClient(app, roleName);
+
+        var response = await client.GetAsync("/api/coaches");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var coaches = await response.Content.ReadFromJsonAsync<SportCoachSummaryResponse[]>();
+        Assert.NotNull(coaches);
+        var coach = Assert.Single(coaches);
+        if (expectEmailVisible)
+        {
+            Assert.Equal("coach@smartgym.com", coach.Email);
+        }
+        else
+        {
+            Assert.Null(coach.Email);
+        }
+    }
+
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData(RoleNames.Member, false)]
+    [InlineData(RoleNames.Coach, false)]
+    [InlineData(RoleNames.Receptionist, false)]
+    [InlineData(RoleNames.CenterManager, true)]
+    public async Task GetSportCoaches_MasksEmailForAnonymousAndNonManagers_ShowsForManager(
+        string? roleName,
+        bool expectEmailVisible)
+    {
+        await using var app = await CreateCatalogTestAppAsync();
+        using var client = roleName is null
+            ? new HttpClient { BaseAddress = new Uri(app.Urls.Single()) }
+            : CreateAuthenticatedClient(app, roleName);
+
+        var response = await client.GetAsync($"/api/sports/{Guid.NewGuid()}/coaches");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var coaches = await response.Content.ReadFromJsonAsync<SportCoachSummaryResponse[]>();
+        Assert.NotNull(coaches);
+        var coach = Assert.Single(coaches);
+        if (expectEmailVisible)
+        {
+            Assert.Equal("coach@smartgym.com", coach.Email);
+        }
+        else
+        {
+            Assert.Null(coach.Email);
+        }
     }
 
     [Theory]
@@ -174,12 +241,33 @@ public sealed class CatalogAuthorizationTests
 
     private sealed class StubCoachSportService : ICoachSportService
     {
-        public Task<IReadOnlyList<SportCoachSummaryResponse>> GetCoachesAsync(bool includeInactive = false, CancellationToken cancellationToken = default) =>
-            Task.FromResult<IReadOnlyList<SportCoachSummaryResponse>>([]);
+        private static SportCoachSummaryResponse SampleCoach(bool includeEmail) =>
+            new(
+                Guid.NewGuid(),
+                Guid.NewGuid(),
+                "Coach Minh",
+                includeEmail ? "coach@smartgym.com" : null,
+                "Yoga",
+                5,
+                4.9m,
+                true);
+
+        public Task<IReadOnlyList<SportCoachSummaryResponse>> GetCoachesAsync(
+            bool includeInactive = false,
+            bool includeEmail = false,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<SportCoachSummaryResponse>>([SampleCoach(includeEmail)]);
+
         public Task<CoachSportAssignmentResponse> GetCoachSportsAsync(Guid coachId, bool includeInactiveSports = false, CancellationToken cancellationToken = default) =>
             Task.FromResult(new CoachSportAssignmentResponse(coachId, Guid.NewGuid(), "Coach", true, []));
-        public Task<IReadOnlyList<SportCoachSummaryResponse>> GetSportCoachesAsync(Guid sportId, bool includeInactiveCoaches = false, CancellationToken cancellationToken = default) =>
-            Task.FromResult<IReadOnlyList<SportCoachSummaryResponse>>([]);
+
+        public Task<IReadOnlyList<SportCoachSummaryResponse>> GetSportCoachesAsync(
+            Guid sportId,
+            bool includeInactiveCoaches = false,
+            bool includeEmail = false,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<SportCoachSummaryResponse>>([SampleCoach(includeEmail)]);
+
         public Task<CoachQualificationResponse> IsCoachQualifiedAsync(Guid coachId, Guid sportId, CancellationToken cancellationToken = default) =>
             Task.FromResult(new CoachQualificationResponse(coachId, sportId, true));
         public Task<CoachSportAssignmentResponse> ReplaceCoachSportsAsync(Guid coachId, AssignCoachSportsRequest request, CancellationToken cancellationToken = default) =>

@@ -594,10 +594,11 @@ export function SportsSection({ isManager, onDataChanged }: SportsSectionProps) 
                           >
                             <div>
                               <p className="text-sm font-semibold text-slate-900">{coach.fullName}</p>
-                              <p className="text-xs text-slate-500">
-                                {coach.email ?? 'Chưa có email'}
-                                {coach.specialty ? ` · ${coach.specialty}` : ''}
-                              </p>
+                              {coach.email || coach.specialty ? (
+                                <p className="text-xs text-slate-500">
+                                  {[coach.email, coach.specialty].filter(Boolean).join(' · ')}
+                                </p>
+                              ) : null}
                             </div>
                             <div className="flex items-center gap-3 text-xs text-slate-600">
                               {coach.experienceYears !== null ? (

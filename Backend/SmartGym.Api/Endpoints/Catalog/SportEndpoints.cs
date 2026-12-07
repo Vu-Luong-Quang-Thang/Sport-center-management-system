@@ -47,9 +47,10 @@ public static class SportEndpoints
             ICoachSportService service,
             CancellationToken cancellationToken) =>
         {
-            var allowInactive = includeInactive == true && IsCenterManager(currentUser);
-            return Results.Ok(await service.GetSportCoachesAsync(id, allowInactive, cancellationToken));
-        }).WithSummary("Lấy danh sách huấn luyện viên có chuyên môn phụ trách bộ môn");
+            var isManager = IsCenterManager(currentUser);
+            var allowInactive = includeInactive == true && isManager;
+            return Results.Ok(await service.GetSportCoachesAsync(id, allowInactive, includeEmail: isManager, cancellationToken));
+        }).WithSummary("Lấy danh sách huấn luyện viên có chuyên môn phụ trách bộ môn (ẩn email với người dùng không phải Center Manager)");
 
         group.MapPost("", async (
             SportWriteRequest request,

@@ -101,6 +101,79 @@ public sealed class CoachSportServiceTests
         Assert.Equal(coach.Id, managerView[0].CoachId);
     }
 
+    [Fact]
+    public async Task ReplaceCoachSportsAsync_PreservesExistingInactiveSports_WhenUpdatingActiveSports()
+    {
+        var coach = CreateCoach();
+        var yoga = new Sport { Id = Guid.NewGuid(), Name = "Yoga", Status = true };
+        var boxing = new Sport { Id = Guid.NewGuid(), Name = "Boxing", Status = true };
+        var archivedAssigned = new Sport { Id = Guid.NewGuid(), Name = "Archived Assigned", Status = false };
+        var archivedUnassigned = new Sport { Id = Guid.NewGuid(), Name = "Archived Unassigned", Status = false };
+
+        var sportRepo = new InMemorySportStub(yoga, boxing, archivedAssigned, archivedUnassigned);
+        var coachSportRepo = new FakeCoachSportRepository(coach, sportRepo);
+        coachSportRepo.Assigned[coach.Id].Add(yoga.Id);
+        coachSportRepo.Assigned[coach.Id].Add(archivedAssigned.Id);
+
+        var service = new CoachSportService(coachSportRepo, sportRepo);
+
+        // Active-only payload still preserves existing inactive sport links.
+        var afterActiveOnlyUpdate = await service.ReplaceCoachSportsAsync(
+            coach.Id,
+            new AssignCoachSportsRequest([boxing.Id]));
+
+        Assert.Contains(boxing.Id, coachSportRepo.Assigned[coach.Id]);
+        Assert.Contains(archivedAssigned.Id, coachSportRepo.Assigned[coach.Id]);
+        Assert.DoesNotContain(yoga.Id, coachSportRepo.Assigned[coach.Id]);
+        Assert.Contains(afterActiveOnlyUpdate.Sports, s => s.Id == archivedAssigned.Id && !s.IsActive);
+        Assert.Contains(afterActiveOnlyUpdate.Sports, s => s.Id == boxing.Id && s.IsActive);
+
+        // Union payload containing already-assigned inactive sport IDs also succeeds and preserves them.
+        var afterUnionUpdate = await service.ReplaceCoachSportsAsync(
+            coach.Id,
+            new AssignCoachSportsRequest([yoga.Id, archivedAssigned.Id]));
+
+        Assert.Contains(yoga.Id, coachSportRepo.Assigned[coach.Id]);
+        Assert.Contains(archivedAssigned.Id, coachSportRepo.Assigned[coach.Id]);
+        Assert.DoesNotContain(boxing.Id, coachSportRepo.Assigned[coach.Id]);
+        Assert.Equal(2, afterUnionUpdate.Sports.Count);
+
+        // Newly assigning an unrelated inactive sport is still rejected.
+        await Assert.ThrowsAsync<NotFoundException>(() =>
+            service.ReplaceCoachSportsAsync(
+                coach.Id,
+                new AssignCoachSportsRequest([yoga.Id, archivedUnassigned.Id])));
+    }
+
+    [Fact]
+    public async Task GetCoachesAsync_And_GetSportCoachesAsync_MaskEmailUnlessIncludeEmailIsTrue()
+    {
+        var coach = CreateCoach();
+        var yoga = new Sport { Id = Guid.NewGuid(), Name = "Yoga", Status = true };
+
+        var sportRepo = new InMemorySportStub(yoga);
+        var coachSportRepo = new FakeCoachSportRepository(coach, sportRepo);
+        coachSportRepo.Assigned[coach.Id].Add(yoga.Id);
+
+        var service = new CoachSportService(coachSportRepo, sportRepo);
+
+        var coachesMasked = await service.GetCoachesAsync(includeInactive: false, includeEmail: false);
+        Assert.Single(coachesMasked);
+        Assert.Null(coachesMasked[0].Email);
+
+        var coachesWithEmail = await service.GetCoachesAsync(includeInactive: false, includeEmail: true);
+        Assert.Single(coachesWithEmail);
+        Assert.Equal("minh@smartgym.com", coachesWithEmail[0].Email);
+
+        var sportCoachesMasked = await service.GetSportCoachesAsync(yoga.Id, includeInactiveCoaches: false, includeEmail: false);
+        Assert.Single(sportCoachesMasked);
+        Assert.Null(sportCoachesMasked[0].Email);
+
+        var sportCoachesWithEmail = await service.GetSportCoachesAsync(yoga.Id, includeInactiveCoaches: false, includeEmail: true);
+        Assert.Single(sportCoachesWithEmail);
+        Assert.Equal("minh@smartgym.com", sportCoachesWithEmail[0].Email);
+    }
+
     private static Coach CreateCoach(bool active = true)
     {
         var userId = Guid.NewGuid();
