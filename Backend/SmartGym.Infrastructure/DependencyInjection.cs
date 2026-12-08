@@ -34,6 +34,7 @@ public static partial class DependencyInjection
         services.AddPackageRepositories();
         services.AddCatalogRepositories();
         services.AddClassInfrastructure();
+        services.AddPaymentInfrastructure();
 
         return services.AddBookingInfrastructure();
     }
