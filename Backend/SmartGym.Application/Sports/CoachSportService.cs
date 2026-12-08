@@ -12,10 +12,11 @@ public sealed class CoachSportService(
 
     public async Task<IReadOnlyList<SportCoachSummaryResponse>> GetCoachesAsync(
         bool includeInactive = false,
+        bool includeEmail = false,
         CancellationToken cancellationToken = default)
     {
         var allCoaches = await coachSports.GetAllCoachesAsync(includeInactive, cancellationToken);
-        return allCoaches.Select(MapCoachSummary).ToArray();
+        return allCoaches.Select(c => MapCoachSummary(c, includeEmail)).ToArray();
     }
 
     public async Task<CoachSportAssignmentResponse> GetCoachSportsAsync(
@@ -33,13 +34,14 @@ public sealed class CoachSportService(
     public async Task<IReadOnlyList<SportCoachSummaryResponse>> GetSportCoachesAsync(
         Guid sportId,
         bool includeInactiveCoaches = false,
+        bool includeEmail = false,
         CancellationToken cancellationToken = default)
     {
         var sport = await sports.GetByIdAsync(sportId, includeInactive: includeInactiveCoaches, cancellationToken)
             ?? throw new NotFoundException("Không tìm thấy bộ môn thể thao.");
 
         var qualified = await coachSports.GetQualifiedCoachesBySportAsync(sport.Id, includeInactiveCoaches, cancellationToken);
-        return qualified.Select(MapCoachSummary).ToArray();
+        return qualified.Select(c => MapCoachSummary(c, includeEmail)).ToArray();
     }
 
     public async Task<CoachQualificationResponse> IsCoachQualifiedAsync(
@@ -70,20 +72,35 @@ public sealed class CoachSportService(
             throw new ArgumentException("Danh sách SportIds chứa giá trị không hợp lệ.");
         }
 
-        if (requestedIds.Length > 0)
+        var currentSports = await coachSports.GetAssignedSportsAsync(coachId, includeInactiveSports: true, cancellationToken);
+        var existingInactiveIds = currentSports
+            .Where(s => !s.Status)
+            .Select(s => s.Id)
+            .ToHashSet();
+
+        // Only allow newly assigning active sports, while allowing already-assigned inactive sports
+        // to be preserved (both active-only payloads and union payloads keep historical inactive links intact).
+        var idsRequiringActiveCheck = requestedIds
+            .Where(id => !existingInactiveIds.Contains(id))
+            .ToArray();
+
+        if (idsRequiringActiveCheck.Length > 0)
         {
-            var activeSports = await sports.GetByIdsAsync(requestedIds, includeInactive: false, cancellationToken);
-            if (activeSports.Count != requestedIds.Length)
+            var activeSports = await sports.GetByIdsAsync(idsRequiringActiveCheck, includeInactive: false, cancellationToken);
+            if (activeSports.Count != idsRequiringActiveCheck.Length)
             {
                 throw new NotFoundException("Một hoặc nhiều bộ môn không tồn tại hoặc đã ngừng hoạt động.");
             }
         }
 
-        var currentSports = await coachSports.GetAssignedSportsAsync(coachId, includeInactiveSports: true, cancellationToken);
-        var desiredSet = requestedIds.ToHashSet();
+        var finalIds = requestedIds
+            .Concat(existingInactiveIds)
+            .Distinct()
+            .ToArray();
+        var finalSet = finalIds.ToHashSet();
         var nowUtc = _timeProvider.GetUtcNow();
 
-        foreach (var removed in currentSports.Where(s => !desiredSet.Contains(s.Id)))
+        foreach (var removed in currentSports.Where(s => s.Status && !finalSet.Contains(s.Id)))
         {
             if (await coachSports.HasFutureActiveClassesAsync(coachId, removed.Id, nowUtc, cancellationToken))
             {
@@ -92,8 +109,8 @@ public sealed class CoachSportService(
             }
         }
 
-        await coachSports.ReplaceAssignmentsAsync(coachId, requestedIds, cancellationToken);
-        var updated = await coachSports.GetAssignedSportsAsync(coachId, includeInactiveSports: false, cancellationToken);
+        await coachSports.ReplaceAssignmentsAsync(coachId, finalIds, cancellationToken);
+        var updated = await coachSports.GetAssignedSportsAsync(coachId, includeInactiveSports: true, cancellationToken);
         return MapAssignment(coach, updated);
     }
 
@@ -152,11 +169,11 @@ public sealed class CoachSportService(
         return coach;
     }
 
-    private static SportCoachSummaryResponse MapCoachSummary(Coach c) => new(
+    private static SportCoachSummaryResponse MapCoachSummary(Coach c, bool includeEmail) => new(
         c.Id,
         c.UserId,
         c.User?.FullName ?? string.Empty,
-        c.User?.Email,
+        includeEmail ? c.User?.Email : null,
         c.Specialty,
         c.ExperienceYears,
         c.Rating,

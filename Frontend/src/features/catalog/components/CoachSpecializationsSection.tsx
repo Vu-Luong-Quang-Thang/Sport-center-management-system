@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Award,
   Check,
@@ -39,6 +39,7 @@ export function CoachSpecializationsSection({
   const [search, setSearch] = useState('');
 
   const [selectedCoachId, setSelectedCoachId] = useState<string | null>(currentCoachId);
+  const [loadedCoachId, setLoadedCoachId] = useState<string | null>(null);
   const [assignment, setAssignment] = useState<CoachSportAssignment | null>(null);
   const [draftSportIds, setDraftSportIds] = useState<string[]>([]);
   const [loadingAssignment, setLoadingAssignment] = useState(false);
@@ -49,6 +50,15 @@ export function CoachSpecializationsSection({
   const [checkingQualification, setCheckingQualification] = useState(false);
 
   const [feedback, setFeedback] = useState<{ variant: 'error' | 'success' | 'info'; message: string } | null>(null);
+
+  const assignmentAbortRef = useRef<AbortController | null>(null);
+  const assignmentRequestIdRef = useRef(0);
+  const qualificationRequestIdRef = useRef(0);
+  const selectedCoachIdRef = useRef<string | null>(selectedCoachId);
+
+  useEffect(() => {
+    selectedCoachIdRef.current = selectedCoachId;
+  }, [selectedCoachId]);
 
   const loadBaseData = useCallback(async () => {
     setLoadingList(true);
@@ -88,21 +98,42 @@ export function CoachSpecializationsSection({
 
   const loadCoachAssignment = useCallback(
     async (coachId: string) => {
-      setLoadingAssignment(true);
+      assignmentAbortRef.current?.abort();
+      const controller = new AbortController();
+      assignmentAbortRef.current = controller;
+      const requestId = ++assignmentRequestIdRef.current;
+      qualificationRequestIdRef.current += 1;
+
+      setLoadedCoachId(null);
+      setAssignment(null);
+      setDraftSportIds([]);
       setQualificationResult(null);
+      setCheckingQualification(false);
+      setLoadingAssignment(true);
+
       try {
-        const data = await catalogApi.getCoachSports(coachId, isManager);
+        const data = await catalogApi.getCoachSports(coachId, isManager, controller.signal);
+        if (controller.signal.aborted || requestId !== assignmentRequestIdRef.current) {
+          return;
+        }
         setAssignment(data);
+        setLoadedCoachId(data.coachId);
         setDraftSportIds(data.sports.filter((s) => s.isActive).map((s) => s.id));
       } catch (error) {
+        if (controller.signal.aborted || requestId !== assignmentRequestIdRef.current) {
+          return;
+        }
         setAssignment(null);
+        setLoadedCoachId(null);
         setDraftSportIds([]);
         setFeedback({
           variant: 'error',
           message: getErrorMessage(error, 'Không thể tải danh sách chuyên môn của huấn luyện viên.'),
         });
       } finally {
-        setLoadingAssignment(false);
+        if (!controller.signal.aborted && requestId === assignmentRequestIdRef.current) {
+          setLoadingAssignment(false);
+        }
       }
     },
     [isManager],
@@ -112,9 +143,20 @@ export function CoachSpecializationsSection({
     if (selectedCoachId) {
       void loadCoachAssignment(selectedCoachId);
     } else {
+      assignmentAbortRef.current?.abort();
+      assignmentAbortRef.current = null;
+      assignmentRequestIdRef.current += 1;
+      qualificationRequestIdRef.current += 1;
+      setLoadingAssignment(false);
+      setLoadedCoachId(null);
       setAssignment(null);
       setDraftSportIds([]);
+      setQualificationResult(null);
     }
+
+    return () => {
+      assignmentAbortRef.current?.abort();
+    };
   }, [loadCoachAssignment, selectedCoachId]);
 
   const filteredCoaches = useMemo(() => {
@@ -133,31 +175,66 @@ export function CoachSpecializationsSection({
     [coaches, selectedCoachId],
   );
 
+  const isCoachLoaded =
+    selectedCoachId !== null &&
+    loadedCoachId === selectedCoachId &&
+    assignment !== null &&
+    assignment.coachId === selectedCoachId &&
+    !loadingAssignment;
+
+  const activeAssignedSports = useMemo(
+    () => (isCoachLoaded ? assignment.sports.filter((s) => s.isActive) : []),
+    [assignment, isCoachLoaded],
+  );
+
+  const inactiveAssignedSports = useMemo(
+    () => (isCoachLoaded ? assignment.sports.filter((s) => !s.isActive) : []),
+    [assignment, isCoachLoaded],
+  );
+
   const hasUnsavedChanges = useMemo(() => {
-    if (!assignment) return false;
-    const saved = new Set(assignment.sports.filter((s) => s.isActive).map((s) => s.id));
+    if (!isCoachLoaded) return false;
+    const saved = new Set(activeAssignedSports.map((s) => s.id));
     if (saved.size !== draftSportIds.length) return true;
     return draftSportIds.some((id) => !saved.has(id));
-  }, [assignment, draftSportIds]);
+  }, [activeAssignedSports, draftSportIds, isCoachLoaded]);
 
   const toggleDraftSport = (sportId: string) => {
+    if (!isCoachLoaded) return;
     setDraftSportIds((prev) =>
       prev.includes(sportId) ? prev.filter((id) => id !== sportId) : [...prev, sportId],
     );
   };
 
   const handleSaveAssignments = async () => {
-    if (!selectedCoachId) return;
+    if (!selectedCoachId || !isCoachLoaded || !assignment || assignment.coachId !== selectedCoachId) {
+      return;
+    }
+
+    const targetCoachId = selectedCoachId;
+    const payloadSportIds = Array.from(
+      new Set([...draftSportIds, ...inactiveAssignedSports.map((s) => s.id)]),
+    );
+
     setSaving(true);
     setFeedback(null);
     try {
-      const updated = await catalogApi.replaceCoachSports(selectedCoachId, draftSportIds);
-      setAssignment(updated);
-      setDraftSportIds(updated.sports.filter((s) => s.isActive).map((s) => s.id));
-      setQualificationResult(null);
+      const updated = await catalogApi.replaceCoachSports(targetCoachId, payloadSportIds);
+      if (selectedCoachIdRef.current === targetCoachId) {
+        setAssignment(updated);
+        setLoadedCoachId(updated.coachId);
+        setDraftSportIds(updated.sports.filter((s) => s.isActive).map((s) => s.id));
+        setQualificationResult(null);
+      }
+
+      const activeCount = updated.sports.filter((s) => s.isActive).length;
+      const inactiveCount = updated.sports.length - activeCount;
+      const preservedNote =
+        inactiveCount > 0 ? ` (giữ nguyên ${inactiveCount} bộ môn đã ngừng hoạt động)` : '';
+
       setFeedback({
         variant: 'success',
-        message: `Đã lưu ${updated.sports.length} bộ môn chuyên môn cho HLV ${updated.coachName}.`,
+        message: `Đã lưu ${activeCount} bộ môn chuyên môn cho HLV ${updated.coachName}${preservedNote}.`,
       });
     } catch (error) {
       setFeedback({
@@ -171,18 +248,35 @@ export function CoachSpecializationsSection({
 
   const handleQuickQualificationCheck = async () => {
     if (!selectedCoachId || !checkSportId) return;
+    const targetCoachId = selectedCoachId;
+    const requestId = ++qualificationRequestIdRef.current;
+
     setCheckingQualification(true);
     setFeedback(null);
     try {
-      const result = await catalogApi.checkCoachQualified(selectedCoachId, checkSportId);
+      const result = await catalogApi.checkCoachQualified(targetCoachId, checkSportId);
+      if (
+        requestId !== qualificationRequestIdRef.current ||
+        selectedCoachIdRef.current !== targetCoachId
+      ) {
+        return;
+      }
       setQualificationResult(result.isQualified);
     } catch (error) {
+      if (
+        requestId !== qualificationRequestIdRef.current ||
+        selectedCoachIdRef.current !== targetCoachId
+      ) {
+        return;
+      }
       setFeedback({
         variant: 'error',
         message: getErrorMessage(error, 'Không thể kiểm tra chuyên môn huấn luyện viên.'),
       });
     } finally {
-      setCheckingQualification(false);
+      if (requestId === qualificationRequestIdRef.current) {
+        setCheckingQualification(false);
+      }
     }
   };
 
@@ -196,7 +290,11 @@ export function CoachSpecializationsSection({
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Tìm tên, email hoặc chuyên môn HLV..."
+              placeholder={
+                isManager
+                  ? 'Tìm tên, email hoặc chuyên môn HLV...'
+                  : 'Tìm tên hoặc chuyên môn HLV...'
+              }
               className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2 pr-3 pl-9 text-sm text-slate-900 placeholder:text-slate-400 focus:border-emerald-500 focus:bg-white focus:outline-none"
             />
           </div>
@@ -276,9 +374,9 @@ export function CoachSpecializationsSection({
                             </span>
                           ) : null}
                         </div>
-                        <p className="mt-0.5 truncate text-xs text-slate-500">
-                          {coach.email ?? 'Chưa có email'}
-                        </p>
+                        {coach.email ? (
+                          <p className="mt-0.5 truncate text-xs text-slate-500">{coach.email}</p>
+                        ) : null}
                       </div>
 
                       <span
@@ -320,6 +418,23 @@ export function CoachSpecializationsSection({
                   <Loader2 className="mr-2 h-5 w-5 animate-spin text-emerald-600" />
                   Đang tải bộ môn của {selectedCoach.fullName}...
                 </div>
+              ) : !isCoachLoaded ? (
+                <div className="space-y-3 py-10 text-center">
+                  <p className="text-sm font-semibold text-slate-800">
+                    Chưa thể tải dữ liệu phân công của {selectedCoach.fullName}
+                  </p>
+                  <p className="text-xs text-slate-500">
+                    Hệ thống tạm khóa thao tác chỉnh sửa để tránh ghi đè dữ liệu không đồng bộ.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => void loadCoachAssignment(selectedCoach.coachId)}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" />
+                    Thử tải lại
+                  </button>
+                </div>
               ) : (
                 <div className="space-y-5">
                   <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-4">
@@ -328,13 +443,19 @@ export function CoachSpecializationsSection({
                         <UserCheck className="h-5 w-5 text-emerald-600" />
                         <h3 className="text-base font-bold text-slate-900">{selectedCoach.fullName}</h3>
                       </div>
-                      <p className="mt-1 text-xs text-slate-500">
-                        {selectedCoach.email ?? 'Chưa cập nhật email'}
-                        {selectedCoach.specialty ? ` · Chuyên ngành: ${selectedCoach.specialty}` : ''}
-                      </p>
+                      {selectedCoach.email || selectedCoach.specialty ? (
+                        <p className="mt-1 text-xs text-slate-500">
+                          {[
+                            selectedCoach.email,
+                            selectedCoach.specialty ? `Chuyên ngành: ${selectedCoach.specialty}` : null,
+                          ]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </p>
+                      ) : null}
                     </div>
                     <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700">
-                      Đã gán: {assignment?.sports.filter((s) => s.isActive).length ?? 0} bộ môn
+                      Đã gán: {activeAssignedSports.length} bộ môn
                     </span>
                   </div>
 
@@ -356,6 +477,16 @@ export function CoachSpecializationsSection({
                         />
                       ) : null}
 
+                      {inactiveAssignedSports.length > 0 ? (
+                        <div className="rounded-xl border border-amber-200 bg-amber-50/70 px-3.5 py-2.5 text-xs text-amber-900">
+                          HLV hiện có {inactiveAssignedSports.length} liên kết bộ môn đã ngừng hoạt động (
+                          <span className="font-semibold">
+                            {inactiveAssignedSports.map((s) => s.name).join(', ')}
+                          </span>
+                          ). Các liên kết này được tự động giữ nguyên khi bạn lưu thay đổi.
+                        </div>
+                      ) : null}
+
                       <div className="grid gap-2.5 sm:grid-cols-2">
                         {sports.map((sport) => {
                           const checked = draftSportIds.includes(sport.id);
@@ -363,7 +494,7 @@ export function CoachSpecializationsSection({
                             <button
                               key={sport.id}
                               type="button"
-                              disabled={!selectedCoach.isActive || saving}
+                              disabled={!isCoachLoaded || !selectedCoach.isActive || saving}
                               onClick={() => toggleDraftSport(sport.id)}
                               className={`flex items-center justify-between gap-3 rounded-xl border px-3.5 py-3 text-left transition-all disabled:cursor-not-allowed disabled:opacity-55 ${
                                 checked
@@ -401,7 +532,7 @@ export function CoachSpecializationsSection({
                         </span>
                         <button
                           type="button"
-                          disabled={!selectedCoach.isActive || !hasUnsavedChanges || saving}
+                          disabled={!isCoachLoaded || !selectedCoach.isActive || !hasUnsavedChanges || saving}
                           onClick={() => void handleSaveAssignments()}
                           className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white shadow-xs transition-colors hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-50"
                         >
@@ -419,13 +550,13 @@ export function CoachSpecializationsSection({
                       <p className="text-xs font-bold tracking-wider text-slate-500 uppercase">
                         Bộ môn đang phụ trách
                       </p>
-                      {!assignment || assignment.sports.length === 0 ? (
+                      {activeAssignedSports.length === 0 ? (
                         <p className="rounded-xl border border-dashed border-slate-200 p-4 text-xs text-slate-500">
                           Huấn luyện viên này chưa được phân công bộ môn nào.
                         </p>
                       ) : (
                         <div className="flex flex-wrap gap-2">
-                          {assignment.sports.map((sport) => (
+                          {activeAssignedSports.map((sport) => (
                             <span
                               key={sport.id}
                               className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800"

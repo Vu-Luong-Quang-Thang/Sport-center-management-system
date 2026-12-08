@@ -16,11 +16,13 @@ public static class CoachSportEndpoints
             ICoachSportService service,
             CancellationToken cancellationToken) =>
         {
-            var allowInactive = includeInactive == true && IsCenterManager(currentUser);
-            return Results.Ok(await service.GetCoachesAsync(allowInactive, cancellationToken));
+            var isManager = IsCenterManager(currentUser);
+            var allowInactive = includeInactive == true && isManager;
+            return Results.Ok(await service.GetCoachesAsync(allowInactive, includeEmail: isManager, cancellationToken));
         })
+        .RequireAuthorization()
         .WithTags("Coach Specializations")
-        .WithSummary("Lấy danh sách huấn luyện viên trong hệ thống (chỉ Center Manager mới xem được HLV ngừng hoạt động)");
+        .WithSummary("Lấy danh sách huấn luyện viên (yêu cầu đăng nhập; chỉ Center Manager mới thấy email và HLV ngừng hoạt động)");
 
         var group = app.MapGroup("/api/coaches/{coachId:guid}/sports").WithTags("Coach Specializations");
 
