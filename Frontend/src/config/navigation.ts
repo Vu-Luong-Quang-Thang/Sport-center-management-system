@@ -3,6 +3,7 @@ import {
   Building2,
   CalendarDays,
   CreditCard,
+  ReceiptText,
   KeyRound,
   LayoutDashboard,
   ShieldCheck,
@@ -12,6 +13,7 @@ import {
 import {
   ALL_ROLES,
   FRONT_DESK_ROLES,
+  PAYMENT_ROLES,
   STAFF_ROLES,
   USER_ROLES,
   getRoleHomePath,
@@ -22,7 +24,7 @@ export interface NavigationItem {
   id: string;
   label: string;
   to: string;
-  section: 'overview' | 'flow1' | 'flow2' | 'account';
+  section: 'overview' | 'flow1' | 'flow2' | 'flow3' | 'account';
   icon: ComponentType<{ className?: string }>;
   roles: readonly UserRole[];
   exact?: boolean;
@@ -32,6 +34,7 @@ export const SECTION_LABELS: Record<NavigationItem['section'], string> = {
   overview: 'Tổng quan',
   flow1: 'Hội viên & Gói tập',
   flow2: 'Bộ môn & Lớp học',
+  flow3: 'Thanh toán & Hóa đơn',
   account: 'Tài khoản',
 };
 
@@ -68,6 +71,14 @@ export function getNavigationItems(role: UserRole | null): NavigationItem[] {
       section: 'flow1',
       icon: UserCheck,
       roles: FRONT_DESK_ROLES,
+    },
+    {
+      id: 'payments',
+      label: 'Thanh toán & Hóa đơn',
+      to: '/payments',
+      section: 'flow3',
+      icon: ReceiptText,
+      roles: PAYMENT_ROLES,
     },
     {
       id: 'users',
@@ -119,6 +130,7 @@ const ROUTE_ACCESS_RULES: ReadonlyArray<{ prefix: string; roles: readonly UserRo
   { prefix: '/dashboard/member', roles: [USER_ROLES.MEMBER] },
   { prefix: '/users', roles: [USER_ROLES.CENTER_MANAGER] },
   { prefix: '/front-desk', roles: FRONT_DESK_ROLES },
+  { prefix: '/payments', roles: PAYMENT_ROLES },
   { prefix: '/scheduling', roles: STAFF_ROLES },
   { prefix: '/catalog', roles: ALL_ROLES },
   { prefix: '/memberships', roles: ALL_ROLES },

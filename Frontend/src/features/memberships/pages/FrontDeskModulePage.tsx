@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
 import { ApiProblemAlert } from '@/components/ui/ApiProblemAlert';
 import { membershipApi, type FrontDeskRegistrationResult, type PackageItem } from '../api/membershipApi';
 
@@ -48,6 +49,7 @@ export function FrontDeskModulePage() {
       <p className="mt-2 text-sm">Hội viên: {result.fullName} · Mã hội viên: <strong className="font-mono">{result.memberCode}</strong></p>
       <p className="text-sm">Gói: {result.subscription.packageName ?? result.subscription.packageId} · Trạng thái thanh toán: {result.subscription.paymentStatus}</p>
       <p className="mt-3 text-sm">Tài khoản được tạo không có mật khẩu mặc định. Hướng dẫn hội viên dùng chức năng <strong>Quên mật khẩu</strong> với email đã đăng ký để đặt mật khẩu lần đầu. Bản ghi cần có email để thực hiện luồng này.</p>
+      <p className="mt-2 text-sm">Subscription mới đang chờ thanh toán. Tiếp tục ở trang <Link to="/payments" className="font-semibold text-teal-800 underline">Thanh toán & hóa đơn</Link> để lập hóa đơn và ghi nhận thu tiền.</p>
       <button type="button" onClick={() => setResult(null)} className="mt-3 rounded-lg border border-emerald-300 px-3 py-1.5 text-xs font-semibold">Đăng ký người tiếp theo</button>
     </div>}
 

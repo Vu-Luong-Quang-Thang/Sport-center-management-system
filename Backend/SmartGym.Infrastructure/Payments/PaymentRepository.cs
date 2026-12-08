@@ -32,12 +32,14 @@ public sealed class PaymentRepository(SmartGymDbContext db) : IPaymentRepository
 
     public async Task<IReadOnlyList<InvoiceItem>> GetByUserAsync(Guid userId, CancellationToken ct)
     {
-        var rows = await BuildEnrichedQuery()
-            .Where(x => x.Invoice.UserId == userId)
-            .OrderByDescending(x => x.Invoice.CreatedAt)
+        var invoices = await db.Invoices.AsNoTracking()
+            .Where(invoice => invoice.UserId == userId)
+            .OrderByDescending(invoice => invoice.CreatedAt)
             .ToListAsync(ct);
 
-        return rows.Select(MapRow).ToArray();
+        var rows = await EnrichInvoicesAsync(invoices.Select(invoice => invoice.Id).ToArray(), ct);
+        var rowsById = rows.ToDictionary(row => row.Invoice.Id);
+        return invoices.Select(invoice => rowsById[invoice.Id]).Select(MapRow).ToArray();
     }
 
     public async Task<PagedResult<InvoiceItem>> ListAsync(
@@ -46,28 +48,31 @@ public sealed class PaymentRepository(SmartGymDbContext db) : IPaymentRepository
         DateTime? toUtc,
         CancellationToken ct)
     {
-        var baseQuery = BuildEnrichedQuery();
+        var baseQuery = db.Invoices.AsNoTracking().AsQueryable();
 
         if (!string.IsNullOrWhiteSpace(query.Status))
-            baseQuery = baseQuery.Where(x => x.Invoice.Status == query.Status);
+            baseQuery = baseQuery.Where(invoice => invoice.Status == query.Status);
 
         if (query.UserId is { } userId)
-            baseQuery = baseQuery.Where(x => x.Invoice.UserId == userId);
+            baseQuery = baseQuery.Where(invoice => invoice.UserId == userId);
 
         if (fromUtc is { } from)
-            baseQuery = baseQuery.Where(x => x.Invoice.CreatedAt >= from);
+            baseQuery = baseQuery.Where(invoice => invoice.CreatedAt >= from);
 
         if (toUtc is { } to)
-            baseQuery = baseQuery.Where(x => x.Invoice.CreatedAt < to);
+            baseQuery = baseQuery.Where(invoice => invoice.CreatedAt < to);
 
         var totalCount = await baseQuery.CountAsync(ct);
-        var rows = await baseQuery
-            .OrderByDescending(x => x.Invoice.CreatedAt)
+        var invoices = await baseQuery
+            .OrderByDescending(invoice => invoice.CreatedAt)
             .Skip((query.Page - 1) * query.PageSize)
             .Take(query.PageSize)
             .ToListAsync(ct);
 
-        return new PagedResult<InvoiceItem>(rows.Select(MapRow).ToArray(), totalCount, query.Page, query.PageSize);
+        var rows = await EnrichInvoicesAsync(invoices.Select(invoice => invoice.Id).ToArray(), ct);
+        var rowsById = rows.ToDictionary(row => row.Invoice.Id);
+        var items = invoices.Select(invoice => rowsById[invoice.Id]).Select(MapRow).ToArray();
+        return new PagedResult<InvoiceItem>(items, totalCount, query.Page, query.PageSize);
     }
 
     public async Task<IReadOnlyList<PendingSubscriptionItem>> GetPendingSubscriptionsAsync(Guid? userId, CancellationToken ct)
@@ -344,8 +349,15 @@ public sealed class PaymentRepository(SmartGymDbContext db) : IPaymentRepository
         }
     }
 
-    private IQueryable<EnrichedInvoiceRow> BuildEnrichedQuery() =>
-        from inv in db.Invoices.AsNoTracking()
+    private async Task<IReadOnlyList<EnrichedInvoiceRow>> EnrichInvoicesAsync(
+        IReadOnlyCollection<Guid> invoiceIds,
+        CancellationToken ct)
+    {
+        if (invoiceIds.Count == 0)
+            return [];
+
+        return await (
+        from inv in db.Invoices.AsNoTracking().Where(invoice => invoiceIds.Contains(invoice.Id))
         join member in db.Users.AsNoTracking() on inv.UserId equals member.Id into memberGroup
         from member in memberGroup.DefaultIfEmpty()
         join sub in db.Subscriptions.AsNoTracking() on inv.SubscriptionId equals sub.Id into subGroup
@@ -356,7 +368,9 @@ public sealed class PaymentRepository(SmartGymDbContext db) : IPaymentRepository
             inv,
             member != null ? member.FullName : null,
             member != null ? member.MemberCode : null,
-            pkg != null ? pkg.Name : null);
+            pkg != null ? pkg.Name : null))
+            .ToListAsync(ct);
+    }
 
     private static InvoiceItem MapRow(EnrichedInvoiceRow row) => new(
         row.Invoice.Id,
