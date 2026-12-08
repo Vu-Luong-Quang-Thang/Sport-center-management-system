@@ -10,13 +10,14 @@ import {
 import { CatalogModulePage } from '@/features/catalog';
 import { RoleDashboardPage } from '@/features/dashboard';
 import { EnrollmentModulePage } from '@/features/enrollment';
+import { PaymentsModulePage } from '@/features/payments';
 import {
   FrontDeskModulePage,
   MembershipsModulePage,
   UsersManagementModulePage,
 } from '@/features/memberships';
 import { SchedulingModulePage } from '@/features/scheduling';
-import { FRONT_DESK_ROLES, STAFF_ROLES, USER_ROLES } from '@/lib/roles';
+import { FRONT_DESK_ROLES, PAYMENT_ROLES, STAFF_ROLES, USER_ROLES } from '@/lib/roles';
 import { HomePage } from '@/pages/HomePage';
 import { UnauthorizedPage } from '@/pages/UnauthorizedPage';
 import { GuestOnlyRoute } from './GuestOnlyRoute';
@@ -70,6 +71,10 @@ export function AppRouter() {
 
             <Route element={<ProtectedRoute allowedRoles={FRONT_DESK_ROLES} />}>
               <Route path="/front-desk/*" element={<FrontDeskModulePage />} />
+            </Route>
+
+            <Route element={<ProtectedRoute allowedRoles={PAYMENT_ROLES} />}>
+              <Route path="/payments/*" element={<PaymentsModulePage />} />
             </Route>
 
             <Route element={<ProtectedRoute allowedRoles={STAFF_ROLES} />}>

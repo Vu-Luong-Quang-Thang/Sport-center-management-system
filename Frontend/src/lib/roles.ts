@@ -25,6 +25,11 @@ export const FRONT_DESK_ROLES: readonly UserRole[] = [
   USER_ROLES.RECEPTIONIST,
 ];
 
+export const PAYMENT_ROLES: readonly UserRole[] = [
+  ...FRONT_DESK_ROLES,
+  USER_ROLES.MEMBER,
+];
+
 export function normalizeRole(rawRole: string | null | undefined): UserRole | null {
   if (!rawRole) {
     return null;

@@ -1,8 +1,8 @@
-# Flow 3A — Payments & Invoices (`features/payments/`)
+# Flow 3 — Payments & Invoices (`features/payments/`)
 
-Reserved feature module for **Flow 3 (Payment & Invoice Management)**:
-- Front-desk & online payment confirmation (cash / bank transfer / VietQR / SePay)
-- Invoices & invoice items (`invoices`, `invoice_items`)
-- Subscription activation on payment completion (`subscriptions.payment_status = 'completed'`)
+The module integrates with the Backend Payment/Invoice API for:
+- Member invoice history and invoice creation for pending subscriptions.
+- Front desk/manager pending-subscription queue, invoice listing, and cash or bank-transfer collection.
+- Invoice cancellation, receipt viewing, and subscription activation after successful collection.
 
-Recommended sub-folders: `api/`, `components/`, `pages/`, `types/`, and `index.ts`.
+Online gateway initiation is not provided here; the frontend only supports invoice creation and staff collection using the available backend endpoints.

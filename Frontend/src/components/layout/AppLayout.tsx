@@ -5,7 +5,7 @@ import { SECTION_LABELS, getNavigationItems, type NavigationItem } from '@/confi
 import { useAuth } from '@/features/auth/context/AuthContext';
 import { ROLE_LABELS } from '@/lib/roles';
 
-const SECTION_ORDER: NavigationItem['section'][] = ['overview', 'flow1', 'flow2', 'account'];
+const SECTION_ORDER: NavigationItem['section'][] = ['overview', 'flow1', 'flow2', 'flow3', 'account'];
 
 export function AppLayout() {
   const { user, role, logout } = useAuth();
