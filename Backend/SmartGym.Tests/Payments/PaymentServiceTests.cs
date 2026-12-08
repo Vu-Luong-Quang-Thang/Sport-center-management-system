@@ -1,0 +1,149 @@
+using Microsoft.EntityFrameworkCore;
+using SmartGym.Application.Abstractions.Authentication;
+using SmartGym.Application.Common.Exceptions;
+using SmartGym.Application.Payments;
+using SmartGym.Domain.Constants;
+using SmartGym.Domain.Entities;
+using SmartGym.Infrastructure.Payments;
+using SmartGym.Infrastructure.Persistence;
+
+namespace SmartGym.Tests.Payments;
+
+public sealed class PaymentServiceTests
+{
+    [Fact]
+    public async Task Member_can_create_invoice_for_own_pending_subscription_but_cannot_collect_at_counter()
+    {
+        using var db = CreateDb();
+        var memberId = Guid.NewGuid();
+        var sub = SeedPendingSubscription(db, memberId, 890_000m);
+
+        var service = new PaymentService(new PaymentRepository(db), new FakeCurrentUser(memberId, RoleNames.Member));
+
+        var invoice = await service.CreateForSubscriptionAsync(sub.Id);
+        Assert.Equal(InvoiceStatuses.Pending, invoice.Status);
+        Assert.Equal(890_000m, invoice.TotalAmount);
+        Assert.Equal(1, await db.InvoiceItems.CountAsync(x => x.InvoiceId == invoice.Id));
+        Assert.Equal(1, await db.AuditLogs.CountAsync(x => x.Action == "invoice.created" && x.EntityId == invoice.Id));
+
+        await Assert.ThrowsAsync<ForbiddenException>(() => service.CollectAsync(invoice.Id, PaymentMethods.Cash, null));
+    }
+
+    [Fact]
+    public async Task Receptionist_collect_activates_subscription_and_writes_audit_log()
+    {
+        using var db = CreateDb();
+        var memberId = Guid.NewGuid();
+        var receptionistId = Guid.NewGuid();
+        var sub = SeedPendingSubscription(db, memberId, 1_490_000m, startDate: DateTime.UtcNow.Date.AddDays(-5));
+
+        var service = new PaymentService(new PaymentRepository(db), new FakeCurrentUser(receptionistId, RoleNames.Receptionist));
+        var invoice = await service.CreateForSubscriptionAsync(sub.Id);
+        var collected = await service.CollectAsync(invoice.Id, PaymentMethods.Cash, "Thu tiền mặt tại quầy");
+
+        Assert.Equal(InvoiceStatuses.Completed, collected.Status);
+        Assert.Equal(receptionistId, collected.CollectedByUserId);
+
+        var updatedSub = await db.Subscriptions.SingleAsync(x => x.Id == sub.Id);
+        Assert.Equal(SubscriptionPaymentStatuses.Completed, updatedSub.PaymentStatus);
+        Assert.NotNull(updatedSub.PaidAt);
+        Assert.True(updatedSub.StartDate.Date >= DateTime.UtcNow.Date.AddDays(-1));
+        Assert.Equal(1, await db.AuditLogs.CountAsync(x => x.Action == "invoice.collected" && x.EntityId == invoice.Id));
+    }
+
+    [Fact]
+    public async Task Collect_rejects_cancelled_subscription()
+    {
+        using var db = CreateDb();
+        var memberId = Guid.NewGuid();
+        var receptionistId = Guid.NewGuid();
+        var sub = SeedPendingSubscription(db, memberId, 490_000m);
+
+        var service = new PaymentService(new PaymentRepository(db), new FakeCurrentUser(receptionistId, RoleNames.Receptionist));
+        var invoice = await service.CreateForSubscriptionAsync(sub.Id);
+
+        sub.PaymentStatus = SubscriptionPaymentStatuses.Cancelled;
+        await db.SaveChangesAsync();
+
+        await Assert.ThrowsAsync<ConflictException>(() => service.CollectAsync(invoice.Id, PaymentMethods.Cash, null));
+    }
+
+    [Fact]
+    public async Task Cancelling_invoice_is_idempotent_and_audits_only_the_first_change()
+    {
+        using var db = CreateDb();
+        var memberId = Guid.NewGuid();
+        var sub = SeedPendingSubscription(db, memberId, 250_000m);
+        var service = new PaymentService(new PaymentRepository(db), new FakeCurrentUser(memberId, RoleNames.Member));
+        var created = await service.CreateForSubscriptionAsync(sub.Id);
+
+        var first = await service.CancelAsync(created.Id, "Hội viên đổi ý");
+        var repeated = await service.CancelAsync(created.Id, "Gửi lại yêu cầu");
+
+        Assert.Equal(InvoiceStatuses.Cancelled, first.Status);
+        Assert.Equal(InvoiceStatuses.Cancelled, repeated.Status);
+        Assert.Equal(1, await db.AuditLogs.CountAsync(x => x.Action == "invoice.cancelled" && x.EntityId == created.Id));
+    }
+
+    [Fact]
+    public async Task Legacy_invoice_without_user_is_readable_by_manager_but_not_member()
+    {
+        using var db = CreateDb();
+        var managerId = Guid.NewGuid();
+        var invoice = new Invoice(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), 10_000m, DateTime.UtcNow);
+        db.Entry(invoice).Property(x => x.UserId).CurrentValue = null;
+        db.Invoices.Add(invoice);
+        await db.SaveChangesAsync();
+
+        var memberService = new PaymentService(new PaymentRepository(db), new FakeCurrentUser(Guid.NewGuid(), RoleNames.Member));
+        await Assert.ThrowsAsync<ForbiddenException>(() => memberService.GetAsync(invoice.Id));
+
+        var managerService = new PaymentService(new PaymentRepository(db), new FakeCurrentUser(managerId, RoleNames.CenterManager));
+        var result = await managerService.GetAsync(invoice.Id);
+        Assert.NotNull(result);
+        Assert.Null(result.UserId);
+    }
+
+    private static SmartGymDbContext CreateDb() =>
+        new(new DbContextOptionsBuilder<SmartGymDbContext>()
+            .UseInMemoryDatabase($"payment-tests-{Guid.NewGuid()}")
+            .Options);
+
+    private static Subscription SeedPendingSubscription(SmartGymDbContext db, Guid memberId, decimal amount, DateTime? startDate = null)
+    {
+        var role = new Role { Id = Guid.NewGuid(), Name = RoleNames.Member };
+        var user = new User { Id = memberId, RoleId = role.Id, FullName = "Nguyễn Hội Viên", Email = $"{memberId:N}@test.local", MemberCode = "MEM-TEST" };
+        var package = new Package { Id = $"pkg-{Guid.NewGuid():N}"[..16], Name = "Standard", MonthlyPrice = amount, YearlyPrice = amount * 10 };
+        var start = (startDate ?? DateTime.UtcNow.Date).Date;
+        var sub = new Subscription
+        {
+            Id = Guid.NewGuid(),
+            UserId = memberId,
+            PackageId = package.Id,
+            BillingPeriod = "monthly",
+            DurationMonths = 1,
+            TotalAmount = amount,
+            PaymentMethod = PaymentMethods.Cash,
+            PaymentStatus = SubscriptionPaymentStatuses.Pending,
+            StartDate = start,
+            EndDate = start.AddMonths(1),
+            CreatedAt = DateTime.UtcNow
+        };
+
+        db.Roles.Add(role);
+        db.Users.Add(user);
+        db.Packages.Add(package);
+        db.Subscriptions.Add(sub);
+        db.SaveChanges();
+        return sub;
+    }
+
+    private sealed class FakeCurrentUser(Guid? userId, string? role) : ICurrentUserService
+    {
+        public Guid? UserId => userId;
+        public string? Email => "test@smartgym.local";
+        public string? Role => role;
+        public bool IsAuthenticated => userId.HasValue;
+    }
+}
+

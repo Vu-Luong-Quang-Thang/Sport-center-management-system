@@ -16,6 +16,7 @@ public static partial class DependencyInjection
         services.AddCatalogServices();
         services.AddClassApplication();
         services.AddBookingApplication();
+        services.AddPaymentApplication();
         return services;
     }
 }
