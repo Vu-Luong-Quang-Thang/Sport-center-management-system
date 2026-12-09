@@ -39,6 +39,7 @@ public static class EndpointRouteExtensions
 
         // ── Flow 3: Payment & Reporting ──
         app.MapPaymentEndpoints();
+        app.MapOnlinePaymentEndpoints();
         app.MapMemberRevenueReportEndpoints();
 
         // ── Flow 4: Training & Attendance Management ──
