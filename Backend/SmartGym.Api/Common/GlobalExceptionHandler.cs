@@ -57,6 +57,8 @@ public sealed class GlobalExceptionHandler(ILogger<GlobalExceptionHandler> logge
                 (StatusCodes.Status404NotFound, "Resource not found", exception.Message),
             ConflictException =>
                 (StatusCodes.Status409Conflict, "Conflict", exception.Message),
+            GoogleSignInNotConfiguredException =>
+                (StatusCodes.Status503ServiceUnavailable, "Google sign-in unavailable", exception.Message),
             DbUpdateException dbUpdateException => MapDatabaseException(dbUpdateException),
             _ => (StatusCodes.Status500InternalServerError,
                 "Unexpected server error",

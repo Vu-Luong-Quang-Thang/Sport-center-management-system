@@ -46,6 +46,23 @@ public static partial class AuthEndpoints
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden);
 
+        group.MapPost("/google", async (
+                GoogleLoginRequest request,
+                IAuthService authService,
+                CancellationToken cancellationToken) =>
+            {
+                var response = await authService.LoginWithGoogleAsync(request, cancellationToken);
+                return Results.Ok(response);
+            })
+            .AllowAnonymous()
+            .WithName("GoogleLogin")
+            .WithSummary("Đăng nhập bằng Google ID token đã xác minh để nhận JWT của hệ thống")
+            .Produces<AuthResponse>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
+
         group.MapGet("/me", async (
                 ICurrentUserService currentUserService,
                 IAuthService authService,

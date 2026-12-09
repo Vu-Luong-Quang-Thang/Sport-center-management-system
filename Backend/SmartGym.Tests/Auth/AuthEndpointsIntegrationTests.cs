@@ -94,6 +94,17 @@ public sealed class AuthEndpointsIntegrationTests
         Assert.Equal(RoleNames.Member, me.Role);
     }
 
+    [Fact]
+    public async Task GoogleLogin_ReturnsServiceUnavailableWhenClientIdIsNotConfigured()
+    {
+        await using var app = await CreateTestApplicationAsync();
+        using var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
+
+        var response = await client.PostAsJsonAsync("/api/auth/google", new GoogleLoginRequest("test-credential"));
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+    }
+
     private static async Task<WebApplication> CreateTestApplicationAsync()
     {
         var dbName = $"auth-http-tests-{Guid.NewGuid()}";
@@ -120,6 +131,7 @@ public sealed class AuthEndpointsIntegrationTests
         builder.Services.Configure<JwtOptions>(builder.Configuration.GetSection(JwtOptions.SectionName));
         builder.Services.AddSingleton<IPasswordHasher, PasswordHasher>();
         builder.Services.AddSingleton<ITokenService, TokenService>();
+        builder.Services.AddSingleton<IGoogleIdTokenValidator>(new StubGoogleIdTokenValidator());
         builder.Services.AddDbContext<SmartGymDbContext>(options =>
             options.UseInMemoryDatabase(dbName));
         builder.Services.AddScoped<IAuthUserRepository, AuthUserRepository>();
@@ -145,5 +157,13 @@ public sealed class AuthEndpointsIntegrationTests
 
         await dbContext.SaveChangesAsync();
         return app;
+    }
+
+    private sealed class StubGoogleIdTokenValidator : IGoogleIdTokenValidator
+    {
+        public bool IsConfigured => false;
+
+        public Task<GoogleIdentity?> ValidateAsync(string credential, CancellationToken cancellationToken = default) =>
+            Task.FromResult<GoogleIdentity?>(null);
     }
 }

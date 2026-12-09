@@ -12,7 +12,8 @@ public sealed partial class AuthService(
     IAuthUserRepository authUserRepository,
     IPasswordHasher passwordHasher,
     ITokenService tokenService,
-    ICurrentUserService currentUserService) : IAuthService
+    ICurrentUserService currentUserService,
+    IGoogleIdTokenValidator googleIdTokenValidator) : IAuthService
 {
     public async Task<AuthResponse> RegisterAsync(
         RegisterRequest request,
@@ -163,6 +164,51 @@ public sealed partial class AuthService(
 
         var canonicalRole = ResolveCanonicalRoleName(user.Role?.Name);
         return MapSummary(user, canonicalRole);
+    }
+
+    public async Task<AuthResponse> LoginWithGoogleAsync(
+        GoogleLoginRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        var credential = request.Credential?.Trim() ?? string.Empty;
+        if (credential.Length is 0 or > 16_384)
+            throw new DomainException("Google credential không hợp lệ.");
+
+        if (!googleIdTokenValidator.IsConfigured)
+            throw new GoogleSignInNotConfiguredException();
+
+        var identity = await googleIdTokenValidator.ValidateAsync(credential, cancellationToken);
+        if (identity is null || !identity.EmailVerified || string.IsNullOrWhiteSpace(identity.Subject))
+            throw new UnauthorizedAppException("Google credential không hợp lệ hoặc email chưa được xác minh.");
+
+        var email = CredentialValidator.NormalizeAndValidateEmail(identity.Email);
+        var user = await authUserRepository.GetByEmailWithRoleAsync(email, cancellationToken)
+            ?? throw new UnauthorizedAppException("Email Google chưa được liên kết với tài khoản trong hệ thống.");
+
+        if (!user.Status)
+            throw new ForbiddenException("Tài khoản đã bị vô hiệu hóa. Vui lòng liên hệ quản trị viên.");
+
+        var canonicalRole = ResolveCanonicalRoleName(user.Role?.Name);
+        Dictionary<string, string>? extraClaims = null;
+        if (canonicalRole == RoleNames.Coach)
+        {
+            var coachId = await authUserRepository.FindCoachIdByUserIdAsync(user.Id, cancellationToken);
+            if (coachId.HasValue)
+            {
+                extraClaims = new Dictionary<string, string>(StringComparer.Ordinal)
+                {
+                    ["coach_id"] = coachId.Value.ToString()
+                };
+            }
+        }
+
+        var generatedToken = tokenService.CreateToken(user, canonicalRole, extraClaims);
+        return new AuthResponse(
+            generatedToken.AccessToken,
+            generatedToken.ExpiresAtUtc,
+            MapSummary(user, canonicalRole));
     }
 
     private string ResolveTargetRegistrationRole(string? requestedRoleName)
