@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
 using SmartGym.Api.Security;
@@ -96,11 +97,11 @@ public static class OnlinePaymentEndpoints
             if (!result.IsValid)
             {
                 var rspCode = result.Error?.Contains("signature", StringComparison.OrdinalIgnoreCase) == true ? "97" : "99";
-                return Results.Ok(new { RspCode = rspCode, Message = result.Error ?? "Invalid request" });
+                return Results.Ok(new VnPayIpnResponse(rspCode, result.Error ?? "Invalid request"));
             }
 
             if (result.InvoiceId is null || result.TransactionReference is null)
-                return Results.Ok(new { RspCode = "01", Message = "Order not found" });
+                return Results.Ok(new VnPayIpnResponse("01", "Order not found"));
 
             try
             {
@@ -111,19 +112,19 @@ public static class OnlinePaymentEndpoints
                     result.TransactionReference,
                     result.PaidAtUtc ?? DateTime.UtcNow,
                     ct);
-                return Results.Ok(new { RspCode = "00", Message = "Confirm Success" });
+                return Results.Ok(new VnPayIpnResponse("00", "Confirm Success"));
             }
             catch (NotFoundException)
             {
-                return Results.Ok(new { RspCode = "01", Message = "Order not found" });
+                return Results.Ok(new VnPayIpnResponse("01", "Order not found"));
             }
             catch (ConflictException ex) when (ex.Message.Contains("không khớp", StringComparison.OrdinalIgnoreCase))
             {
-                return Results.Ok(new { RspCode = "04", Message = "Invalid amount" });
+                return Results.Ok(new VnPayIpnResponse("04", "Invalid amount"));
             }
             catch (ConflictException)
             {
-                return Results.Ok(new { RspCode = "02", Message = "Order already confirmed" });
+                return Results.Ok(new VnPayIpnResponse("02", "Order already confirmed"));
             }
         })
         .AllowAnonymous()
@@ -147,4 +148,8 @@ public static class OnlinePaymentEndpoints
 
         return app;
     }
+
+    private sealed record VnPayIpnResponse(
+        [property: JsonPropertyName("RspCode")] string RspCode,
+        [property: JsonPropertyName("Message")] string Message);
 }

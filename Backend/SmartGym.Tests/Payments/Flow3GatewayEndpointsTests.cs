@@ -118,24 +118,33 @@ public sealed class Flow3GatewayEndpointsTests
         Assert.NotNull(paymentUrl);
         Assert.Contains("vnp_Amount=89000000", paymentUrl, StringComparison.Ordinal);
 
-        // Invalid signature on anonymous IPN returns RspCode 97
+        // Invalid signature on anonymous IPN returns exact PascalCase RspCode 97 / Message
         client.DefaultRequestHeaders.Authorization = null;
         var invalidIpn = await client.GetAsync("/api/payments/online/vnpay/ipn?vnp_Amount=89000000&vnp_SecureHash=deadbeef");
         Assert.Equal(HttpStatusCode.OK, invalidIpn.StatusCode);
         using var invalidIpnJson = JsonDocument.Parse(await invalidIpn.Content.ReadAsStringAsync());
-        Assert.Equal("97", invalidIpnJson.RootElement.GetProperty("rspCode").GetString());
+        Assert.Equal("97", invalidIpnJson.RootElement.GetProperty("RspCode").GetString());
+        Assert.False(string.IsNullOrWhiteSpace(invalidIpnJson.RootElement.GetProperty("Message").GetString()));
 
-        // Signed callback with wrong amount returns RspCode 04 on IPN
+        // Signed callback with wrong amount returns exact PascalCase RspCode 04 / Message on IPN
         var wrongAmountQuery = BuildSignedVnPayQuery(invoiceId, amountVnd: 100_000m, txnNo: "VNP-WRONG-AMT");
         var wrongAmountIpn = await client.GetAsync($"/api/payments/online/vnpay/ipn?{wrongAmountQuery}");
         Assert.Equal(HttpStatusCode.OK, wrongAmountIpn.StatusCode);
         using var wrongAmountJson = JsonDocument.Parse(await wrongAmountIpn.Content.ReadAsStringAsync());
-        Assert.Equal("04", wrongAmountJson.RootElement.GetProperty("rspCode").GetString());
+        Assert.Equal("04", wrongAmountJson.RootElement.GetProperty("RspCode").GetString());
+        Assert.Equal("Invalid amount", wrongAmountJson.RootElement.GetProperty("Message").GetString());
 
         // Valid signed callback confirms invoice and activates subscription
         var validQuery = BuildSignedVnPayQuery(invoiceId, amountVnd: 890_000m, txnNo: "VNP-OK-20261208");
         var callbackResponse = await client.GetAsync($"/api/payments/online/vnpay/callback?{validQuery}");
         Assert.Equal(HttpStatusCode.OK, callbackResponse.StatusCode);
+
+        // Idempotent IPN call on the already-confirmed transaction returns exact PascalCase RspCode 00 / Message
+        var confirmIpn = await client.GetAsync($"/api/payments/online/vnpay/ipn?{validQuery}");
+        Assert.Equal(HttpStatusCode.OK, confirmIpn.StatusCode);
+        using var confirmIpnJson = JsonDocument.Parse(await confirmIpn.Content.ReadAsStringAsync());
+        Assert.Equal("00", confirmIpnJson.RootElement.GetProperty("RspCode").GetString());
+        Assert.Equal("Confirm Success", confirmIpnJson.RootElement.GetProperty("Message").GetString());
 
         using (var scope = app.Services.CreateScope())
         {
