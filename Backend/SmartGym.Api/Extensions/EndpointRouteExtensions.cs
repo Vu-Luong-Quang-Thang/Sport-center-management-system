@@ -5,6 +5,7 @@ using SmartGym.Api.Endpoints.Classes;
 using SmartGym.Api.Endpoints.Memberships;
 using SmartGym.Api.Endpoints.Payments;
 using SmartGym.Api.Endpoints.Reception;
+using SmartGym.Api.Endpoints.Reports;
 using SmartGym.Api.Endpoints.System;
 using SmartGym.Api.Endpoints.Users;
 
@@ -39,6 +40,7 @@ public static class EndpointRouteExtensions
         // ── Flow 3: Payment & Reporting ──
         app.MapPaymentEndpoints();
         app.MapOnlinePaymentEndpoints();
+        app.MapClassReportEndpoints();
 
         // ── Flow 4: Training & Attendance Management ──
 
