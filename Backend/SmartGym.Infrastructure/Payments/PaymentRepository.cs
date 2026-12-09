@@ -32,12 +32,12 @@ public sealed class PaymentRepository(SmartGymDbContext db) : IPaymentRepository
 
     public async Task<IReadOnlyList<InvoiceItem>> GetByUserAsync(Guid userId, CancellationToken ct)
     {
-        var rows = await BuildEnrichedQuery()
-            .Where(x => x.Invoice.UserId == userId)
-            .OrderByDescending(x => x.Invoice.CreatedAt)
+        var invoices = await db.Invoices.AsNoTracking()
+            .Where(x => x.UserId == userId)
+            .OrderByDescending(x => x.CreatedAt)
             .ToListAsync(ct);
 
-        return rows.Select(MapRow).ToArray();
+        return await EnrichAsync(invoices, ct);
     }
 
     public async Task<PagedResult<InvoiceItem>> ListAsync(
@@ -46,28 +46,29 @@ public sealed class PaymentRepository(SmartGymDbContext db) : IPaymentRepository
         DateTime? toUtc,
         CancellationToken ct)
     {
-        var baseQuery = BuildEnrichedQuery();
+        var baseQuery = db.Invoices.AsNoTracking().AsQueryable();
 
         if (!string.IsNullOrWhiteSpace(query.Status))
-            baseQuery = baseQuery.Where(x => x.Invoice.Status == query.Status);
+            baseQuery = baseQuery.Where(x => x.Status == query.Status);
 
         if (query.UserId is { } userId)
-            baseQuery = baseQuery.Where(x => x.Invoice.UserId == userId);
+            baseQuery = baseQuery.Where(x => x.UserId == userId);
 
         if (fromUtc is { } from)
-            baseQuery = baseQuery.Where(x => x.Invoice.CreatedAt >= from);
+            baseQuery = baseQuery.Where(x => x.CreatedAt >= from);
 
         if (toUtc is { } to)
-            baseQuery = baseQuery.Where(x => x.Invoice.CreatedAt < to);
+            baseQuery = baseQuery.Where(x => x.CreatedAt < to);
 
         var totalCount = await baseQuery.CountAsync(ct);
-        var rows = await baseQuery
-            .OrderByDescending(x => x.Invoice.CreatedAt)
+        var invoices = await baseQuery
+            .OrderByDescending(x => x.CreatedAt)
             .Skip((query.Page - 1) * query.PageSize)
             .Take(query.PageSize)
             .ToListAsync(ct);
 
-        return new PagedResult<InvoiceItem>(rows.Select(MapRow).ToArray(), totalCount, query.Page, query.PageSize);
+        var items = await EnrichAsync(invoices, ct);
+        return new PagedResult<InvoiceItem>(items, totalCount, query.Page, query.PageSize);
     }
 
     public async Task<IReadOnlyList<PendingSubscriptionItem>> GetPendingSubscriptionsAsync(Guid? userId, CancellationToken ct)
@@ -344,40 +345,70 @@ public sealed class PaymentRepository(SmartGymDbContext db) : IPaymentRepository
         }
     }
 
-    private IQueryable<EnrichedInvoiceRow> BuildEnrichedQuery() =>
-        from inv in db.Invoices.AsNoTracking()
-        join member in db.Users.AsNoTracking() on inv.UserId equals member.Id into memberGroup
-        from member in memberGroup.DefaultIfEmpty()
-        join sub in db.Subscriptions.AsNoTracking() on inv.SubscriptionId equals sub.Id into subGroup
-        from sub in subGroup.DefaultIfEmpty()
-        join pkg in db.Packages.AsNoTracking() on sub.PackageId equals pkg.Id into pkgGroup
-        from pkg in pkgGroup.DefaultIfEmpty()
-        select new EnrichedInvoiceRow(
-            inv,
-            member != null ? member.FullName : null,
-            member != null ? member.MemberCode : null,
-            pkg != null ? pkg.Name : null);
+    private async Task<IReadOnlyList<InvoiceItem>> EnrichAsync(IReadOnlyList<Invoice> invoices, CancellationToken ct)
+    {
+        if (invoices.Count == 0)
+            return [];
 
-    private static InvoiceItem MapRow(EnrichedInvoiceRow row) => new(
-        row.Invoice.Id,
-        row.Invoice.InvoiceNumber,
-        row.Invoice.UserId,
-        row.Invoice.SubscriptionId,
-        row.Invoice.TotalAmount,
-        row.Invoice.Status,
-        row.Invoice.PaymentMethod,
-        row.Invoice.CreatedAt,
-        row.Invoice.PaidAt,
-        row.Invoice.CollectedByUserId,
-        row.Invoice.GatewayTransactionReference,
-        row.Invoice.Note,
-        row.MemberName,
-        row.MemberCode,
-        row.PackageName);
+        var userIds = invoices
+            .Where(x => x.UserId.HasValue)
+            .Select(x => x.UserId!.Value)
+            .Distinct()
+            .ToList();
 
-    private sealed record EnrichedInvoiceRow(
-        Invoice Invoice,
-        string? MemberName,
-        string? MemberCode,
-        string? PackageName);
+        var subIds = invoices
+            .Where(x => x.SubscriptionId.HasValue)
+            .Select(x => x.SubscriptionId!.Value)
+            .Distinct()
+            .ToList();
+
+        var usersById = userIds.Count == 0
+            ? new Dictionary<Guid, (string FullName, string? MemberCode)>()
+            : (await db.Users.AsNoTracking()
+                .Where(x => userIds.Contains(x.Id))
+                .Select(x => new { x.Id, x.FullName, x.MemberCode })
+                .ToListAsync(ct))
+                .ToDictionary(x => x.Id, x => (x.FullName, x.MemberCode));
+
+        var packageNamesBySubId = subIds.Count == 0
+            ? new Dictionary<Guid, string?>()
+            : (await db.Subscriptions.AsNoTracking()
+                .Include(x => x.Package)
+                .Where(x => subIds.Contains(x.Id))
+                .Select(x => new { x.Id, PackageName = x.Package != null ? x.Package.Name : null })
+                .ToListAsync(ct))
+                .ToDictionary(x => x.Id, x => x.PackageName);
+
+        return invoices.Select(inv =>
+        {
+            string? memberName = null;
+            string? memberCode = null;
+            if (inv.UserId is { } uid && usersById.TryGetValue(uid, out var userInfo))
+            {
+                memberName = userInfo.FullName;
+                memberCode = userInfo.MemberCode;
+            }
+
+            string? packageName = null;
+            if (inv.SubscriptionId is { } sid)
+                packageNamesBySubId.TryGetValue(sid, out packageName);
+
+            return new InvoiceItem(
+                inv.Id,
+                inv.InvoiceNumber,
+                inv.UserId,
+                inv.SubscriptionId,
+                inv.TotalAmount,
+                inv.Status,
+                inv.PaymentMethod,
+                inv.CreatedAt,
+                inv.PaidAt,
+                inv.CollectedByUserId,
+                inv.GatewayTransactionReference,
+                inv.Note,
+                memberName,
+                memberCode,
+                packageName);
+        }).ToArray();
+    }
 }
