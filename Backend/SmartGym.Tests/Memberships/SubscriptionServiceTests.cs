@@ -1,4 +1,6 @@
+using Microsoft.EntityFrameworkCore;
 using SmartGym.Application.Abstractions.Authentication;
+using SmartGym.Application.Common;
 using SmartGym.Application.Common.Exceptions;
 using SmartGym.Application.Memberships;
 using SmartGym.Application.Users;
@@ -21,7 +23,7 @@ public sealed class SubscriptionServiceTests
         Assert.Equal(package.Id, result.PackageId);
         Assert.Equal(250_000m, result.TotalAmount);
         Assert.Equal("pending", result.PaymentStatus);
-        Assert.Equal(DateTime.UtcNow.Date.AddMonths(1), result.EndDate.Date);
+        Assert.Equal(CenterTime.ToLocal(DateTime.UtcNow).Date.AddMonths(1), result.EndDate.Date);
         Assert.Single(repository.Items);
         Assert.Single(repository.Items[0].Sports);
     }
@@ -122,8 +124,8 @@ public sealed class SubscriptionServiceTests
         {
             UserId = Guid.NewGuid(),
             PackageId = "yoga",
-            StartDate = DateTime.UtcNow.Date.AddDays(-1),
-            EndDate = DateTime.UtcNow.Date.AddMonths(1),
+            StartDate = CenterTime.ToLocal(DateTime.UtcNow).Date.AddDays(-1),
+            EndDate = CenterTime.ToLocal(DateTime.UtcNow).Date.AddMonths(1),
             AutoRenew = true,
             PaymentStatus = "completed"
         };
@@ -140,7 +142,7 @@ public sealed class SubscriptionServiceTests
         using var newValue = System.Text.Json.JsonDocument.Parse(audit.Items[0].NewValue!);
         Assert.Equal("completed", oldValue.RootElement.GetProperty("paymentStatus").GetString());
         Assert.Equal("cancelled", newValue.RootElement.GetProperty("paymentStatus").GetString());
-        Assert.Equal(DateTime.UtcNow.Date.AddDays(-1), subscription.EndDate.Date);
+        Assert.Equal(CenterTime.ToLocal(DateTime.UtcNow).Date.AddDays(-1), subscription.EndDate.Date);
         Assert.Single(audit.Items);
         Assert.Equal(1, repository.SaveChangesCount);
     }
@@ -340,7 +342,7 @@ public sealed class SubscriptionServiceTests
         var result = await service.CancelAsync(subscription.Id);
 
         Assert.Equal(SubscriptionPaymentStatuses.Cancelled, result.PaymentStatus);
-        Assert.Equal(DateTime.UtcNow.Date.AddDays(-1), cancelledEndDate.Date);
+        Assert.Equal(CenterTime.ToLocal(DateTime.UtcNow).Date.AddDays(-1), cancelledEndDate.Date);
         Assert.Equal(cancelledEndDate, subscription.EndDate);
         Assert.False(subscription.AutoRenew);
         Assert.Single(audit.Items);
@@ -353,7 +355,7 @@ public sealed class SubscriptionServiceTests
     public async Task CancelAsync_DoesNotOverwriteAlreadyEndedSubscription(string status)
     {
         var subscription = CreateSubscription(status, Guid.NewGuid());
-        subscription.EndDate = DateTime.UtcNow.Date.AddDays(-1);
+        subscription.EndDate = CenterTime.ToLocal(DateTime.UtcNow).Date.AddDays(-1);
         var repository = new FakeSubscriptionRepository(subscription);
         var audit = new FakeAuditWriter();
         var service = CreateService(repository, new FakePackageRepository(CreatePackage()), audit, subscription.UserId, RoleNames.Member);
@@ -361,7 +363,7 @@ public sealed class SubscriptionServiceTests
         var result = await service.CancelAsync(subscription.Id);
 
         Assert.Equal(status, result.PaymentStatus);
-        Assert.Equal(DateTime.UtcNow.Date.AddDays(-1), subscription.EndDate.Date);
+        Assert.Equal(CenterTime.ToLocal(DateTime.UtcNow).Date.AddDays(-1), subscription.EndDate.Date);
         Assert.Empty(audit.Items);
         Assert.Equal(0, repository.SaveChangesCount);
     }
@@ -378,6 +380,42 @@ public sealed class SubscriptionServiceTests
 
         Assert.Equal(SubscriptionPaymentStatuses.Cancelled, result.PaymentStatus);
         Assert.Single(audit.Items);
+    }
+
+    [Fact]
+    public async Task CancelAsync_PendingSubscriptionAlsoCancelsPendingInvoicesAndAuditsTogether()
+    {
+        using var db = new SmartGym.Infrastructure.Persistence.SmartGymDbContext(
+            new Microsoft.EntityFrameworkCore.DbContextOptionsBuilder<SmartGym.Infrastructure.Persistence.SmartGymDbContext>()
+                .UseInMemoryDatabase($"subscription-cancel-{Guid.NewGuid()}")
+                .Options);
+        var userId = Guid.NewGuid();
+        var subscription = CreateSubscription(SubscriptionPaymentStatuses.Pending, userId);
+        var pendingInvoice = new Invoice(Guid.NewGuid(), userId, subscription.Id, 250_000m, DateTime.UtcNow);
+        var completedInvoice = new Invoice(Guid.NewGuid(), userId, subscription.Id, 250_000m, DateTime.UtcNow);
+        completedInvoice.MarkCompleted("cash", null, DateTime.UtcNow, null);
+        db.Subscriptions.Add(subscription);
+        db.Invoices.AddRange(pendingInvoice, completedInvoice);
+        await db.SaveChangesAsync();
+
+        var actor = new FakeCurrentUserService(userId, RoleNames.Member);
+        var service = new SubscriptionService(
+            new SmartGym.Infrastructure.Memberships.SubscriptionRepository(db),
+            new FakePackageRepository(),
+            new FakeUserRepository(new User { Id = userId, Status = true }),
+            new SmartGym.Infrastructure.Memberships.AuditLogRepository(db),
+            actor);
+
+        await service.CancelAsync(subscription.Id);
+        await service.CancelAsync(subscription.Id);
+
+        Assert.Equal(SubscriptionPaymentStatuses.Cancelled, subscription.PaymentStatus);
+        Assert.Equal(InvoiceStatuses.Cancelled, pendingInvoice.Status);
+        Assert.Equal("Tự động hủy do hủy đăng ký gói tập", pendingInvoice.Note);
+        Assert.Equal(InvoiceStatuses.Completed, completedInvoice.Status);
+        Assert.Equal(1, await db.AuditLogs.CountAsync(x => x.Action == "subscription.cancelled"));
+        Assert.Equal(1, await db.AuditLogs.CountAsync(x => x.Action == "invoice.cancelled" && x.EntityId == pendingInvoice.Id));
+        Assert.Equal(0, await db.AuditLogs.CountAsync(x => x.EntityId == completedInvoice.Id));
     }
 
     private static void AssertAuditState(AuditLog log, string oldStatus, string newStatus, DateTime endDate)
@@ -450,6 +488,7 @@ public sealed class SubscriptionServiceTests
         public Task<IReadOnlyList<Subscription>> GetByUserIdAsync(Guid userId, CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<Subscription>>(Items.Where(x => x.UserId == userId).ToArray());
         public Task<Subscription?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) => Task.FromResult(Items.FirstOrDefault(x => x.Id == id));
         public Task AddAsync(Subscription subscription, CancellationToken cancellationToken = default) { Items.Add(subscription); return Task.CompletedTask; }
+        public Task<int> CancelPendingInvoicesAsync(Guid subscriptionId, Guid actorId, CancellationToken cancellationToken = default) => Task.FromResult(0);
         public Task SaveChangesAsync(CancellationToken cancellationToken = default) { SaveChangesCount++; return Task.CompletedTask; }
         public Task<int> ExpireOverdueAsync(DateTime utcDate, CancellationToken cancellationToken = default) => Task.FromResult(0);
     }

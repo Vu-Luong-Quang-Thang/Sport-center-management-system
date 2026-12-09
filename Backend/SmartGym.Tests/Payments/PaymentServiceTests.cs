@@ -86,6 +86,26 @@ public sealed class PaymentServiceTests
     }
 
     [Fact]
+    public async Task ListAsync_same_vietnam_date_uses_next_midnight_as_exclusive_end()
+    {
+        using var db = CreateDb();
+        var memberId = Guid.NewGuid();
+        var subscription = SeedPendingSubscription(db, memberId, 250_000m);
+        var included = new Invoice(Guid.NewGuid(), memberId, subscription.Id, 250_000m, new DateTime(2026, 12, 8, 17, 0, 0, DateTimeKind.Utc));
+        var excludedAtNextVietnamDay = new Invoice(Guid.NewGuid(), memberId, subscription.Id, 250_000m, new DateTime(2026, 12, 9, 17, 0, 0, DateTimeKind.Utc));
+        db.Invoices.AddRange(included, excludedAtNextVietnamDay);
+        await db.SaveChangesAsync();
+
+        var manager = new PaymentService(new PaymentRepository(db), new FakeCurrentUser(Guid.NewGuid(), RoleNames.CenterManager));
+        var sameVietnamDate = new DateTime(2026, 12, 9);
+        var result = await manager.ListAsync(new InvoiceListQuery(From: sameVietnamDate, To: sameVietnamDate));
+
+        var invoice = Assert.Single(result.Items);
+        Assert.Equal(included.Id, invoice.Id);
+        Assert.Equal(1, result.TotalCount);
+    }
+
+    [Fact]
     public async Task Legacy_invoice_without_user_is_readable_by_manager_but_not_member()
     {
         using var db = CreateDb();

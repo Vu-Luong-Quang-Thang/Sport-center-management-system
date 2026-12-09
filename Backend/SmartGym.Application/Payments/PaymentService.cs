@@ -161,8 +161,21 @@ public sealed class PaymentService(IPaymentRepository repository, ICurrentUserSe
 
         var page = query.Page < 1 ? 1 : query.Page;
         var pageSize = query.PageSize is < 1 or > 100 ? 20 : query.PageSize;
+        var to = query.To;
+        if (query.From is { } fromDate
+            && to is { } toDate
+            && fromDate.Kind == DateTimeKind.Unspecified
+            && toDate.Kind == DateTimeKind.Unspecified
+            && fromDate.TimeOfDay == TimeSpan.Zero
+            && toDate.TimeOfDay == TimeSpan.Zero
+            && fromDate.Date == toDate.Date)
+        {
+            // Date-only query values are Vietnam-local calendar dates; keep the end exclusive.
+            to = toDate.Date.AddDays(1);
+        }
+
         var fromUtc = NormalizeBoundaryToUtc(query.From);
-        var toUtc = NormalizeBoundaryToUtc(query.To);
+        var toUtc = NormalizeBoundaryToUtc(to);
 
         if (fromUtc is not null && toUtc is not null && toUtc <= fromUtc)
             throw new ValidationException("Thời điểm kết thúc (to) phải sau thời điểm bắt đầu (from).");

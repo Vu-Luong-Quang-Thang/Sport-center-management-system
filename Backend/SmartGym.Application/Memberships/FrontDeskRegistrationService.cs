@@ -1,5 +1,6 @@
 using System.Net.Mail;
 using SmartGym.Application.Abstractions.Authentication;
+using SmartGym.Application.Common;
 using SmartGym.Application.Common.Exceptions;
 using SmartGym.Application.Users;
 using SmartGym.Domain.Constants;
@@ -57,7 +58,7 @@ public sealed class FrontDeskRegistrationService(
             CreatedAt = DateTime.UtcNow,
             MemberCode = $"MEM-{Guid.NewGuid():N}"[..16].ToUpperInvariant()
         };
-        var subscription = SubscriptionFactory.Create(package, member.Id, request.BillingPeriod ?? "monthly", request.PaymentMethod, DateTime.UtcNow.Date);
+        var subscription = SubscriptionFactory.Create(package, member.Id, request.BillingPeriod ?? "monthly", request.PaymentMethod, CenterTime.ToLocal(DateTime.UtcNow).Date);
         subscription.Sports = package.Sports.Select(x => new SubscriptionSport
         {
             SubscriptionId = subscription.Id,
