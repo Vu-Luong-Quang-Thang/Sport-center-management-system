@@ -373,7 +373,8 @@ export function RevenueReportSection({
             >
               <option value="">Tất cả phương thức</option>
               <option value="cash">Tiền mặt</option>
-              <option value="bank_transfer">Chuyển khoản / VNPay</option>
+              <option value="bank_transfer">Chuyển khoản</option>
+              <option value="vnpay">VNPay</option>
             </select>
           </label>
 
