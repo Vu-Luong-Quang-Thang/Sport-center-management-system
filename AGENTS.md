@@ -24,7 +24,10 @@ Read `context.md` for project scope, roles, and core flows, and follow `CONTRIBU
 - Use branch prefixes `feature/<short-name>`, `fix/<short-name>`, or `docs/<short-name>`.
 - Keep commits focused on a single logical change; never bundle unrelated edits.
 - Link every Pull Request to an issue (`Closes #<issue-number>`) and complete `.github/PULL_REQUEST_TEMPLATE.md`.
-- Shared team skills live in `.agents/skills/` (check there before drafting team artifacts such as GitHub Issues).
+- Shared team skills live in `.agents/skills/`:
+  - `github-issue-writer`: drafting GitHub Issues & PR checklists.
+  - `frontend-design`, `ui-ux-pro-max`, `web-design-guidelines`, `vercel-react-best-practices`: designing, building, auditing, and optimizing Frontend UI.
+- Frontend design source of truth: read `design-system/smartgym-scms/MASTER.md` before creating or redesigning any UI page or component.
 
 ## 4. Verification Before Finishing
 When modifying application code (as applicable):
