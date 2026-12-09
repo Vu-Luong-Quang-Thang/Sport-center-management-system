@@ -313,6 +313,7 @@ export function MemberRevenueReportsPage() {
               packages={packages}
               sports={sports}
               refreshKey={refreshTick}
+              showExportActions={false}
               onReportLoaded={handleRevenueLoaded}
             />
           }
@@ -324,6 +325,7 @@ export function MemberRevenueReportsPage() {
               packages={packages}
               sports={sports}
               refreshKey={refreshTick}
+              showExportActions={false}
               onReportLoaded={handleMemberLoaded}
             />
           }

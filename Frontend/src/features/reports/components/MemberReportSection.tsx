@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Loader2, SlidersHorizontal } from 'lucide-react';
+import { Download, FileText, Loader2, RefreshCw, SlidersHorizontal } from 'lucide-react';
 import { AlertBanner } from '@/components/ui/AlertBanner';
 import { memberRevenueReportApi } from '../api/memberRevenueReportApi';
 import type {
   MemberReportQuery,
   MemberReportResponse,
+  ReportExportFormat,
   ReportGroupBy,
   ReportPackageOption,
   ReportSportOption,
@@ -22,9 +23,10 @@ import {
 } from './reportFormatters';
 
 interface MemberReportSectionProps {
-  packages: ReportPackageOption[];
-  sports: ReportSportOption[];
+  packages?: ReportPackageOption[];
+  sports?: ReportSportOption[];
   refreshKey?: number;
+  showExportActions?: boolean;
   onReportLoaded?: (report: MemberReportResponse, query: MemberReportQuery) => void;
 }
 
@@ -38,8 +40,9 @@ export function MemberReportSection({
   packages,
   sports,
   refreshKey = 0,
+  showExportActions = true,
   onReportLoaded,
-}: MemberReportSectionProps) {
+}: MemberReportSectionProps = {}) {
   const todayIso = useMemo(() => getVietnamTodayIso(), []);
 
   const [preset, setPreset] = useState<DatePresetKey>('30d');
@@ -49,6 +52,15 @@ export function MemberReportSection({
   const [expiringWithinDays, setExpiringWithinDays] = useState<number>(7);
   const [packageId, setPackageId] = useState('');
   const [sportId, setSportId] = useState('');
+
+  const [internalPackages, setInternalPackages] = useState<ReportPackageOption[]>([]);
+  const [internalSports, setInternalSports] = useState<ReportSportOption[]>([]);
+  const [localRefreshTick, setLocalRefreshTick] = useState(0);
+  const [exportingFormat, setExportingFormat] = useState<ReportExportFormat | null>(null);
+  const [exportFeedback, setExportFeedback] = useState<{
+    variant: 'error' | 'success';
+    message: string;
+  } | null>(null);
 
   const [currentPage, setCurrentPage] = useState(1);
   const [report, setReport] = useState<MemberReportResponse | null>(null);
@@ -62,6 +74,35 @@ export function MemberReportSection({
   useEffect(() => {
     onReportLoadedRef.current = onReportLoaded;
   }, [onReportLoaded]);
+
+  const needsPackages = packages === undefined;
+  const needsSports = sports === undefined;
+
+  useEffect(() => {
+    if (!needsPackages && !needsSports) {
+      return;
+    }
+
+    const controller = new AbortController();
+    void memberRevenueReportApi.getFilterOptions(controller.signal).then((opts) => {
+      if (controller.signal.aborted) {
+        return;
+      }
+      if (needsPackages) {
+        setInternalPackages(opts.packages);
+      }
+      if (needsSports) {
+        setInternalSports(opts.sports);
+      }
+    });
+
+    return () => {
+      controller.abort();
+    };
+  }, [localRefreshTick, needsPackages, needsSports, refreshKey]);
+
+  const resolvedPackages = packages ?? internalPackages;
+  const resolvedSports = sports ?? internalSports;
 
   const activeQuery = useMemo<MemberReportQuery>(
     () => ({
@@ -90,6 +131,7 @@ export function MemberReportSection({
 
     setLoading(true);
     setErrorMsg(null);
+    setExportFeedback(null);
 
     try {
       const data = await memberRevenueReportApi.getMemberReport(activeQuery, controller.signal);
@@ -117,7 +159,34 @@ export function MemberReportSection({
     return () => {
       abortRef.current?.abort();
     };
-  }, [loadReport, refreshKey]);
+  }, [loadReport, localRefreshTick, refreshKey]);
+
+  const handleExport = async (format: ReportExportFormat) => {
+    if (fromDate > toDate) {
+      setExportFeedback({
+        variant: 'error',
+        message: 'Ngày bắt đầu không được lớn hơn ngày kết thúc.',
+      });
+      return;
+    }
+
+    setExportingFormat(format);
+    setExportFeedback(null);
+    try {
+      const fileName = await memberRevenueReportApi.downloadMemberReport(activeQuery, format);
+      setExportFeedback({
+        variant: 'success',
+        message: `Đã xuất báo cáo hội viên (${fileName}).`,
+      });
+    } catch (error) {
+      setExportFeedback({
+        variant: 'error',
+        message: getReportErrorMessage(error, 'Không thể xuất file báo cáo hội viên.'),
+      });
+    } finally {
+      setExportingFormat(null);
+    }
+  };
 
   const applyPreset = (nextPreset: Exclude<DatePresetKey, 'custom'>) => {
     setPreset(nextPreset);
@@ -240,6 +309,46 @@ export function MemberReportSection({
                 {label}
               </button>
             ))}
+
+            {showExportActions ? (
+              <div className="flex flex-wrap items-center gap-1.5 sm:ml-1 sm:border-l sm:border-[#e2e8f0] sm:pl-2.5">
+                <button
+                  type="button"
+                  onClick={() => void handleExport('pdf')}
+                  disabled={exportingFormat !== null || loading}
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#e2e8f0] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#475569] transition-colors hover:bg-slate-50 hover:text-[#0f172a] disabled:cursor-not-allowed disabled:opacity-55"
+                >
+                  {exportingFormat === 'pdf' ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-emerald-600" />
+                  ) : (
+                    <FileText className="h-3.5 w-3.5 text-rose-600" />
+                  )}
+                  <span>Xuất PDF</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleExport('xlsx')}
+                  disabled={exportingFormat !== null || loading}
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#e2e8f0] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#475569] transition-colors hover:bg-slate-50 hover:text-[#0f172a] disabled:cursor-not-allowed disabled:opacity-55"
+                >
+                  {exportingFormat === 'xlsx' ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-emerald-600" />
+                  ) : (
+                    <Download className="h-3.5 w-3.5 text-emerald-600" />
+                  )}
+                  <span>Xuất Excel</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLocalRefreshTick((t) => t + 1)}
+                  disabled={loading}
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-emerald-600 px-2.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-55"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+                  <span>Làm mới</span>
+                </button>
+              </div>
+            ) : null}
           </div>
         </div>
 
@@ -305,7 +414,7 @@ export function MemberReportSection({
               className="w-full rounded-lg border border-[#e2e8f0] bg-[#f8fafc] px-2.5 py-1.5 text-xs font-medium text-[#0f172a] focus:border-emerald-600 focus:bg-white focus:outline-none"
             >
               <option value="">Tất cả gói tập</option>
-              {packages.map((pkg) => (
+              {resolvedPackages.map((pkg) => (
                 <option key={pkg.id} value={pkg.id}>
                   {pkg.name}
                   {!pkg.status ? ' (Ngừng bán)' : ''}
@@ -322,7 +431,7 @@ export function MemberReportSection({
               className="w-full rounded-lg border border-[#e2e8f0] bg-[#f8fafc] px-2.5 py-1.5 text-xs font-medium text-[#0f172a] focus:border-emerald-600 focus:bg-white focus:outline-none"
             >
               <option value="">Tất cả bộ môn</option>
-              {sports.map((sport) => (
+              {resolvedSports.map((sport) => (
                 <option key={sport.id} value={sport.id}>
                   {sport.name}
                   {!sport.isActive ? ' (Ngừng HĐ)' : ''}
@@ -333,6 +442,9 @@ export function MemberReportSection({
         </div>
       </div>
 
+      {showExportActions && exportFeedback ? (
+        <AlertBanner variant={exportFeedback.variant} message={exportFeedback.message} />
+      ) : null}
       {errorMsg ? <AlertBanner variant="error" message={errorMsg} /> : null}
 
       {loading ? (
