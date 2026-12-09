@@ -37,6 +37,7 @@ public static partial class DependencyInjection
         services.AddPaymentInfrastructure();
         services.AddFlow3Gateway(configuration);
         services.AddMemberRevenueReportInfrastructure();
+        services.AddClassReports();
 
         return services.AddBookingInfrastructure();
     }

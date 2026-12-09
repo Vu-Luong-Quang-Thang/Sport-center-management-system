@@ -18,6 +18,7 @@ public static partial class DependencyInjection
         services.AddBookingApplication();
         services.AddPaymentApplication();
         services.AddMemberRevenueReportApplication();
+        services.AddClassReportApplication();
         return services;
     }
 }
