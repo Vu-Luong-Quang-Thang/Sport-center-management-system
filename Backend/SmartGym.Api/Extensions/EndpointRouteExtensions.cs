@@ -42,6 +42,7 @@ public static class EndpointRouteExtensions
         app.MapOnlinePaymentEndpoints();
         app.MapMemberRevenueReportEndpoints();
         app.MapClassReportEndpoints();
+        app.MapBookingReportEndpoints();
 
         // ── Flow 4: Training & Attendance Management ──
 

@@ -19,8 +19,8 @@ public sealed class MembershipAccessReader(SmartGymDbContext db) : IMembershipAc
                 WHERE s.user_id = {memberId}
                   AND ({subscriptionId} IS NULL OR s.id = {subscriptionId})
                   AND LOWER(CAST(s.payment_status AS text)) IN ('completed', 'paid')
-                  AND s.start_date <= CURRENT_DATE
-                  AND s.end_date >= CURRENT_DATE
+                  AND s.start_date <= (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
+                  AND s.end_date >= (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
                   AND (
                       s.sport_id = {sportId}
                       OR EXISTS (

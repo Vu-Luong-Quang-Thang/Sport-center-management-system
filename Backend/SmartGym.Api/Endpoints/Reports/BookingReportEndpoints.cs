@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using Microsoft.AspNetCore.Mvc;
 using SmartGym.Api.Security;
+using SmartGym.Application.Common.Exceptions;
 using SmartGym.Application.Reports;
 
 namespace SmartGym.Api.Endpoints.Reports;
@@ -15,8 +16,8 @@ public static class BookingReportEndpoints
             .RequireAuthorization(AuthorizationPolicies.CenterManagerOnly);
 
         group.MapGet("/bookings", async (
-            DateTime? from,
-            DateTime? to,
+            string? from,
+            string? to,
             [FromServices] IBookingReportReader reader,
             CancellationToken ct) =>
         {
@@ -26,8 +27,8 @@ public static class BookingReportEndpoints
         .WithSummary("Báo cáo trạng thái đặt lớp (đủ 6 trạng thái) và đối soát current_enrolled vs booking chiếm chỗ");
 
         group.MapGet("/bookings.csv", async (
-            DateTime? from,
-            DateTime? to,
+            string? from,
+            string? to,
             [FromServices] IBookingReportReader reader,
             CancellationToken ct) =>
         {
@@ -48,17 +49,87 @@ public static class BookingReportEndpoints
         return app;
     }
 
-    private static (DateTime FromUtc, DateTime ToUtc) ResolveRange(DateTime? from, DateTime? to)
+    private static readonly TimeSpan VietnamOffset = TimeSpan.FromHours(7);
+
+    private static (DateTime FromUtc, DateTime ToUtc) ResolveRange(string? rawFrom, string? rawTo)
     {
-        var toUtc = to is null ? DateTime.UtcNow : NormalizeToUtc(to.Value);
-        var fromUtc = from is null ? toUtc.AddMonths(-1) : NormalizeToUtc(from.Value);
+        var from = ParseDateOrDateTime(rawFrom, "from");
+        var to = ParseDateOrDateTime(rawTo, "to");
+
+        var toUtc = to is null
+            ? DateTime.UtcNow
+            : to.IsDateOnly
+                ? ToVietnamStartOfDayUtc(to.Date.AddDays(1))
+                : to.UtcDateTime;
+        var fromUtc = from is null
+            ? toUtc.AddMonths(-1)
+            : from.IsDateOnly
+                ? ToVietnamStartOfDayUtc(from.Date)
+                : from.UtcDateTime;
+
+        if (toUtc <= fromUtc)
+        {
+            throw new ValidationException("Thời điểm kết thúc (to) phải sau thời điểm bắt đầu (from).");
+        }
+
         return (fromUtc, toUtc);
     }
 
-    private static DateTime NormalizeToUtc(DateTime value) => value.Kind switch
+    private static ParsedInput? ParseDateOrDateTime(string? rawValue, string parameterName)
     {
-        DateTimeKind.Utc => value,
-        DateTimeKind.Local => value.ToUniversalTime(),
-        _ => DateTime.SpecifyKind(value.AddHours(-7), DateTimeKind.Utc)
-    };
+        if (string.IsNullOrWhiteSpace(rawValue))
+        {
+            return null;
+        }
+
+        var value = rawValue.Trim();
+        if (DateOnly.TryParseExact(
+            value,
+            "yyyy-MM-dd",
+            CultureInfo.InvariantCulture,
+            DateTimeStyles.None,
+            out var date))
+        {
+            return new ParsedInput(true, date, default);
+        }
+
+        if (DateTimeOffset.TryParse(
+            value,
+            CultureInfo.InvariantCulture,
+            DateTimeStyles.AssumeUniversal | DateTimeStyles.AllowWhiteSpaces,
+            out var dateTimeOffset)
+            && HasExplicitOffset(value))
+        {
+            return new ParsedInput(false, default, dateTimeOffset.UtcDateTime);
+        }
+
+        if (DateTime.TryParse(
+            value,
+            CultureInfo.InvariantCulture,
+            DateTimeStyles.AllowWhiteSpaces,
+            out var dateTime))
+        {
+            var utc = dateTime.Kind switch
+            {
+                DateTimeKind.Utc => dateTime,
+                DateTimeKind.Local => dateTime.ToUniversalTime(),
+                _ => DateTime.SpecifyKind(dateTime - VietnamOffset, DateTimeKind.Utc)
+            };
+            return new ParsedInput(false, default, utc);
+        }
+
+        throw new ValidationException($"Tham số '{parameterName}' không đúng định dạng ngày/giờ hợp lệ.");
+    }
+
+    private static bool HasExplicitOffset(string value) =>
+        value.EndsWith('Z')
+        || value.EndsWith('z')
+        || value.Contains('+', StringComparison.Ordinal)
+        || (value.IndexOf('T', StringComparison.OrdinalIgnoreCase) >= 0
+            && value.LastIndexOf('-') > value.IndexOf('T', StringComparison.OrdinalIgnoreCase));
+
+    private static DateTime ToVietnamStartOfDayUtc(DateOnly date) =>
+        DateTime.SpecifyKind(date.ToDateTime(TimeOnly.MinValue), DateTimeKind.Utc) - VietnamOffset;
+
+    private sealed record ParsedInput(bool IsDateOnly, DateOnly Date, DateTime UtcDateTime);
 }
