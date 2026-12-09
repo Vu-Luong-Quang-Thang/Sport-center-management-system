@@ -1,5 +1,6 @@
 using System.Text.Json;
 using SmartGym.Application.Abstractions.Authentication;
+using SmartGym.Application.Common;
 using SmartGym.Application.Common.Exceptions;
 using SmartGym.Domain.Constants;
 using SmartGym.Domain.Entities;
@@ -36,7 +37,7 @@ public sealed class SubscriptionService(
 
         var package = await packages.GetByIdAsync(request.PackageId, cancellationToken: cancellationToken)
             ?? throw new NotFoundException("Không tìm thấy gói hoặc gói đã ngừng mở bán.");
-        var subscription = SubscriptionFactory.Create(package, userId, request.BillingPeriod, request.PaymentMethod, DateTime.UtcNow.Date);
+        var subscription = SubscriptionFactory.Create(package, userId, request.BillingPeriod, request.PaymentMethod, CenterTime.ToLocal(DateTime.UtcNow).Date);
         subscription.Sports = package.Sports.Select(x => new SubscriptionSport
         {
             SubscriptionId = subscription.Id,
@@ -63,7 +64,7 @@ public sealed class SubscriptionService(
 
         var package = await packages.GetByIdAsync(current.PackageId, cancellationToken: cancellationToken)
             ?? throw new ConflictException("Package đã ngừng mở bán nên không thể gia hạn.");
-        var today = DateTime.UtcNow.Date;
+        var today = CenterTime.ToLocal(DateTime.UtcNow).Date;
         var startsAt = current.EndDate.Date > today ? current.EndDate.Date : today;
         var renewal = SubscriptionFactory.Create(package, current.UserId, request.BillingPeriod, request.PaymentMethod, startsAt);
         renewal.Sports = package.Sports.Select(x => new SubscriptionSport
@@ -85,7 +86,7 @@ public sealed class SubscriptionService(
 
         if (SubscriptionLifecycleRules.IsStatus(subscription, SubscriptionPaymentStatuses.Suspended))
             return Map(subscription);
-        if (!SubscriptionLifecycleRules.CanSuspend(subscription, DateTime.UtcNow.Date))
+        if (!SubscriptionLifecycleRules.CanSuspend(subscription, CenterTime.ToLocal(DateTime.UtcNow).Date))
             throw new ConflictException("Chỉ đăng ký đã thanh toán và còn hiệu lực mới được tạm ngưng.");
 
         var previous = Snapshot(subscription);
@@ -102,7 +103,7 @@ public sealed class SubscriptionService(
         var subscription = await subscriptions.GetByIdAsync(subscriptionId, cancellationToken)
             ?? throw new NotFoundException("Không tìm thấy đăng ký.");
 
-        if (!SubscriptionLifecycleRules.CanReactivate(subscription, DateTime.UtcNow.Date))
+        if (!SubscriptionLifecycleRules.CanReactivate(subscription, CenterTime.ToLocal(DateTime.UtcNow).Date))
             throw new ConflictException("Chỉ đăng ký đang tạm ngưng và còn hạn mới được kích hoạt lại.");
 
         var previous = Snapshot(subscription);
@@ -122,7 +123,7 @@ public sealed class SubscriptionService(
         if (SubscriptionLifecycleRules.IsStatus(subscription, SubscriptionPaymentStatuses.Cancelled))
             return Map(subscription);
 
-        var today = DateTime.UtcNow.Date;
+        var today = CenterTime.ToLocal(DateTime.UtcNow).Date;
         if (SubscriptionLifecycleRules.IsStatus(subscription, SubscriptionPaymentStatuses.Expired)
             || subscription.EndDate.Date < today)
         {
@@ -139,10 +140,13 @@ public sealed class SubscriptionService(
         var actorId = currentUser.UserId
             ?? throw new UnauthorizedAppException("Không xác định được tài khoản hiện tại.");
         var previous = Snapshot(subscription);
+        var wasPending = SubscriptionLifecycleRules.IsStatus(subscription, SubscriptionPaymentStatuses.Pending);
         subscription.EndDate = today.AddDays(-1);
         subscription.PaymentStatus = SubscriptionPaymentStatuses.Cancelled;
         subscription.AutoRenew = false;
         AddAudit(actorId, subscription, "subscription.cancelled", previous);
+        if (wasPending)
+            await subscriptions.CancelPendingInvoicesAsync(subscription.Id, actorId, cancellationToken);
         await subscriptions.SaveChangesAsync(cancellationToken);
 
         return Map(subscription);
@@ -188,7 +192,7 @@ public sealed class SubscriptionService(
 
     private static SubscriptionResponse Map(Subscription subscription)
     {
-        var today = DateTime.UtcNow.Date;
+        var today = CenterTime.ToLocal(DateTime.UtcNow).Date;
         return new SubscriptionResponse(
             subscription.Id,
             subscription.UserId,

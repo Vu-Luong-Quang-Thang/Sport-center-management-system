@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using SmartGym.Application.Memberships;
 using SmartGym.Domain.Constants;
 using SmartGym.Domain.Entities;
+using System.Text.Json;
 using SmartGym.Infrastructure.Persistence;
 
 namespace SmartGym.Infrastructure.Memberships;
@@ -19,6 +20,34 @@ public sealed class SubscriptionRepository(SmartGymDbContext dbContext) : ISubsc
     {
         await dbContext.Subscriptions.AddAsync(subscription, cancellationToken);
         await dbContext.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task<int> CancelPendingInvoicesAsync(
+        Guid subscriptionId,
+        Guid actorId,
+        CancellationToken cancellationToken = default)
+    {
+        const string reason = "Tự động hủy do hủy đăng ký gói tập";
+        var invoices = await dbContext.Invoices
+            .Where(x => x.SubscriptionId == subscriptionId && x.Status == InvoiceStatuses.Pending)
+            .ToListAsync(cancellationToken);
+
+        foreach (var invoice in invoices)
+        {
+            var previousStatus = invoice.Status;
+            invoice.Cancel(reason);
+            dbContext.AuditLogs.Add(new AuditLog
+            {
+                ActorId = actorId,
+                Action = "invoice.cancelled",
+                EntityType = "invoice",
+                EntityId = invoice.Id,
+                OldValue = JsonSerializer.Serialize(new { status = previousStatus }),
+                NewValue = JsonSerializer.Serialize(new { status = invoice.Status, reason = invoice.Note })
+            });
+        }
+
+        return invoices.Count;
     }
 
     public Task SaveChangesAsync(CancellationToken cancellationToken = default) =>
