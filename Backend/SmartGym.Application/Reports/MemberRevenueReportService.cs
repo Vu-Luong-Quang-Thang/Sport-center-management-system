@@ -117,7 +117,7 @@ public sealed class MemberRevenueReportService(
             .ToArray();
 
         var byPaymentMethod = completedCurrent
-            .GroupBy(inv => NormalizeMethodKey(inv.PaymentMethod))
+            .GroupBy(ResolveEffectiveMethodKey)
             .Select(g =>
             {
                 var amount = g.Sum(x => x.TotalAmount);
@@ -510,7 +510,7 @@ public sealed class MemberRevenueReportService(
         string? packageId,
         Guid? sportId)
     {
-        if (paymentMethod is not null && !string.Equals(NormalizeMethodKey(inv.PaymentMethod), paymentMethod, StringComparison.OrdinalIgnoreCase))
+        if (paymentMethod is not null && !string.Equals(ResolveEffectiveMethodKey(inv), paymentMethod, StringComparison.OrdinalIgnoreCase))
         {
             return false;
         }
@@ -649,6 +649,25 @@ public sealed class MemberRevenueReportService(
 
     private static string? NormalizeOptionalText(string? value) =>
         string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    private static string ResolveEffectiveMethodKey(RevenueInvoiceRecord inv)
+    {
+        var normalized = NormalizeMethodKey(inv.PaymentMethod);
+        if (normalized == "vnpay")
+        {
+            return "vnpay";
+        }
+
+        // public.invoices constrains payment_method to ('cash', 'bank_transfer');
+        // VNPay online payments persist payment_method = 'bank_transfer' with a non-empty gateway_transaction_reference.
+        if ((normalized == PaymentMethods.BankTransfer || normalized == "unspecified")
+            && !string.IsNullOrWhiteSpace(inv.GatewayTransactionReference))
+        {
+            return "vnpay";
+        }
+
+        return normalized;
+    }
 
     private static string NormalizeMethodKey(string? paymentMethod) =>
         string.IsNullOrWhiteSpace(paymentMethod) ? "unspecified" : paymentMethod.Trim().ToLowerInvariant();

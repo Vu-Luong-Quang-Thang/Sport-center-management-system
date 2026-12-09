@@ -192,7 +192,8 @@ public sealed record RevenueInvoiceRecord(
     string? PackageId,
     string? PackageName,
     string? PackageType,
-    IReadOnlyList<ReportSportRef> Sports);
+    IReadOnlyList<ReportSportRef> Sports,
+    string? GatewayTransactionReference = null);
 
 public sealed record MemberAccountRecord(
     Guid UserId,
