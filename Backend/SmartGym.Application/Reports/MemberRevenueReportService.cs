@@ -642,7 +642,7 @@ public sealed class MemberRevenueReportService(
             return null;
 
         var normalized = value.Trim().ToLowerInvariant();
-        return normalized is "cash" or "bank_transfer" or "vnpay" or "sepay" or "unspecified"
+        return normalized is "cash" or "bank_transfer" or "vnpay" or "unspecified"
             ? normalized
             : throw new ArgumentException("Phương thức thanh toán lọc không hợp lệ (hỗ trợ: cash, bank_transfer, vnpay).");
     }
@@ -677,7 +677,6 @@ public sealed class MemberRevenueReportService(
         PaymentMethods.Cash => "Tiền mặt",
         PaymentMethods.BankTransfer => "Chuyển khoản",
         "vnpay" => "VNPay",
-        "sepay" => "SePay / VietQR",
         _ => "Khác / Chưa xác định"
     };
 
