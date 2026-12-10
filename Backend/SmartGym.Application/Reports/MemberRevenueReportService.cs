@@ -117,7 +117,7 @@ public sealed class MemberRevenueReportService(
             .ToArray();
 
         var byPaymentMethod = completedCurrent
-            .GroupBy(inv => NormalizeMethodKey(inv.PaymentMethod))
+            .GroupBy(ResolveEffectiveMethodKey)
             .Select(g =>
             {
                 var amount = g.Sum(x => x.TotalAmount);
@@ -510,7 +510,7 @@ public sealed class MemberRevenueReportService(
         string? packageId,
         Guid? sportId)
     {
-        if (paymentMethod is not null && !string.Equals(NormalizeMethodKey(inv.PaymentMethod), paymentMethod, StringComparison.OrdinalIgnoreCase))
+        if (paymentMethod is not null && !string.Equals(ResolveEffectiveMethodKey(inv), paymentMethod, StringComparison.OrdinalIgnoreCase))
         {
             return false;
         }
@@ -642,13 +642,33 @@ public sealed class MemberRevenueReportService(
             return null;
 
         var normalized = value.Trim().ToLowerInvariant();
-        return normalized is "cash" or "bank_transfer" or "vnpay" or "sepay" or "unspecified"
+        return normalized is "cash" or "bank_transfer" or "vnpay" or "unspecified"
             ? normalized
             : throw new ArgumentException("Phương thức thanh toán lọc không hợp lệ (hỗ trợ: cash, bank_transfer, vnpay).");
     }
 
     private static string? NormalizeOptionalText(string? value) =>
         string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    private static string ResolveEffectiveMethodKey(RevenueInvoiceRecord inv)
+    {
+        var normalized = NormalizeMethodKey(inv.PaymentMethod);
+        if (normalized == "vnpay")
+        {
+            return "vnpay";
+        }
+
+        // public.invoices constrains payment_method to ('cash', 'bank_transfer');
+        // VNPay is currently the only active online gateway and persists payment_method = 'bank_transfer'
+        // with a non-empty gateway_transaction_reference (introduce an explicit payment_provider column if more gateways are added).
+        if ((normalized == PaymentMethods.BankTransfer || normalized == "unspecified")
+            && !string.IsNullOrWhiteSpace(inv.GatewayTransactionReference))
+        {
+            return "vnpay";
+        }
+
+        return normalized;
+    }
 
     private static string NormalizeMethodKey(string? paymentMethod) =>
         string.IsNullOrWhiteSpace(paymentMethod) ? "unspecified" : paymentMethod.Trim().ToLowerInvariant();
@@ -658,7 +678,6 @@ public sealed class MemberRevenueReportService(
         PaymentMethods.Cash => "Tiền mặt",
         PaymentMethods.BankTransfer => "Chuyển khoản",
         "vnpay" => "VNPay",
-        "sepay" => "SePay / VietQR",
         _ => "Khác / Chưa xác định"
     };
 

@@ -25,6 +25,7 @@ public sealed class MemberRevenueReportRepository(SmartGymDbContext db) : IMembe
                 i.TotalAmount,
                 i.Status,
                 i.PaymentMethod,
+                i.GatewayTransactionReference,
                 i.CreatedAt,
                 i.PaidAt
             })
@@ -154,7 +155,8 @@ public sealed class MemberRevenueReportRepository(SmartGymDbContext db) : IMembe
                 PackageId: sub?.PackageId,
                 PackageName: pkg?.Name,
                 PackageType: pkg?.PackageType,
-                Sports: resolvedSports));
+                Sports: resolvedSports,
+                GatewayTransactionReference: inv.GatewayTransactionReference));
         }
 
         return result;

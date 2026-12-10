@@ -156,6 +156,90 @@ public sealed class MemberRevenueReportServiceTests
     }
 
     [Fact]
+    public async Task GetRevenueReportAsync_ClassifiesAndFiltersVnPayInvoicesViaGatewayTransactionReference()
+    {
+        var yogaId = Guid.NewGuid();
+        var repo = new FakeReportRepository
+        {
+            RevenueInvoices =
+            [
+                new RevenueInvoiceRecord(
+                    Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), 890_000m, 0m,
+                    InvoiceStatuses.Completed, PaymentMethods.Cash,
+                    new DateTime(2026, 12, 6, 3, 0, 0, DateTimeKind.Utc),
+                    new DateTime(2026, 12, 6, 3, 0, 0, DateTimeKind.Utc),
+                    "pkg-yoga", "Yoga Pro", "sport",
+                    [new ReportSportRef(yogaId, "Yoga")]),
+                new RevenueInvoiceRecord(
+                    Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), 1_490_000m, 0m,
+                    InvoiceStatuses.Completed, PaymentMethods.BankTransfer,
+                    new DateTime(2026, 12, 7, 3, 0, 0, DateTimeKind.Utc),
+                    new DateTime(2026, 12, 7, 3, 0, 0, DateTimeKind.Utc),
+                    "pkg-yoga", "Yoga Pro", "sport",
+                    [new ReportSportRef(yogaId, "Yoga")]),
+                // VNPay online payments persist payment_method = 'bank_transfer' with a non-empty GatewayTransactionReference
+                new RevenueInvoiceRecord(
+                    Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), 490_000m, 0m,
+                    InvoiceStatuses.Completed, PaymentMethods.BankTransfer,
+                    new DateTime(2026, 12, 8, 3, 0, 0, DateTimeKind.Utc),
+                    new DateTime(2026, 12, 8, 3, 0, 0, DateTimeKind.Utc),
+                    "pkg-yoga", "Yoga Pro", "sport",
+                    [new ReportSportRef(yogaId, "Yoga")],
+                    GatewayTransactionReference: "14900123")
+            ]
+        };
+
+        var service = new MemberRevenueReportService(repo, new MemberRevenueReportExporter(), FixedClock);
+        var from = new DateOnly(2026, 12, 1);
+        var to = new DateOnly(2026, 12, 8);
+
+        // Unfiltered breakdown separates cash, manual bank_transfer, and vnpay without overlap
+        var all = await service.GetRevenueReportAsync(new RevenueReportQuery(From: from, To: to));
+        Assert.Equal(2_870_000m, all.Summary.TotalRevenue);
+        Assert.Equal(3, all.ByPaymentMethod.Count);
+
+        var bankItem = Assert.Single(all.ByPaymentMethod, m => m.PaymentMethod == PaymentMethods.BankTransfer);
+        Assert.Equal("Chuyển khoản", bankItem.DisplayName);
+        Assert.Equal(1_490_000m, bankItem.Revenue);
+        Assert.Equal(1, bankItem.InvoiceCount);
+
+        var cashItem = Assert.Single(all.ByPaymentMethod, m => m.PaymentMethod == PaymentMethods.Cash);
+        Assert.Equal("Tiền mặt", cashItem.DisplayName);
+        Assert.Equal(890_000m, cashItem.Revenue);
+        Assert.Equal(1, cashItem.InvoiceCount);
+
+        var vnpayItem = Assert.Single(all.ByPaymentMethod, m => m.PaymentMethod == "vnpay");
+        Assert.Equal("VNPay", vnpayItem.DisplayName);
+        Assert.Equal(490_000m, vnpayItem.Revenue);
+        Assert.Equal(1, vnpayItem.InvoiceCount);
+
+        // Filtering by paymentMethod=vnpay matches VNPay invoices
+        var vnpayOnly = await service.GetRevenueReportAsync(new RevenueReportQuery(From: from, To: to, PaymentMethod: "vnpay"));
+        Assert.Equal("vnpay", vnpayOnly.Filters.PaymentMethod);
+        Assert.Equal(490_000m, vnpayOnly.Summary.TotalRevenue);
+        Assert.Equal(1, vnpayOnly.Summary.CompletedInvoiceCount);
+        var singleVnPay = Assert.Single(vnpayOnly.ByPaymentMethod);
+        Assert.Equal("vnpay", singleVnPay.PaymentMethod);
+        Assert.Equal(100.0m, singleVnPay.SharePercent);
+
+        // Filtering by paymentMethod=bank_transfer matches manual bank transfer only
+        var bankOnly = await service.GetRevenueReportAsync(new RevenueReportQuery(From: from, To: to, PaymentMethod: "bank_transfer"));
+        Assert.Equal(1_490_000m, bankOnly.Summary.TotalRevenue);
+        Assert.Equal(1, bankOnly.Summary.CompletedInvoiceCount);
+        var singleBank = Assert.Single(bankOnly.ByPaymentMethod);
+        Assert.Equal(PaymentMethods.BankTransfer, singleBank.PaymentMethod);
+
+        // Filtering by paymentMethod=cash matches cash only
+        var cashOnly = await service.GetRevenueReportAsync(new RevenueReportQuery(From: from, To: to, PaymentMethod: "cash"));
+        Assert.Equal(890_000m, cashOnly.Summary.TotalRevenue);
+        Assert.Equal(1, cashOnly.Summary.CompletedInvoiceCount);
+
+        // Unsupported gateways (e.g. sepay) are explicitly rejected instead of silently returning zero
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            service.GetRevenueReportAsync(new RevenueReportQuery(From: from, To: to, PaymentMethod: "sepay")));
+    }
+
+    [Fact]
     public async Task GetMemberReportAsync_CalculatesGrowthActiveExpiringOverdueAndRenewalRate()
     {
         var m1 = Guid.NewGuid();
