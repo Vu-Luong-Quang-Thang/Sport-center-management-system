@@ -417,7 +417,7 @@ export function MemberReportSection({
               {resolvedPackages.map((pkg) => (
                 <option key={pkg.id} value={pkg.id}>
                   {pkg.name}
-                  {!pkg.status ? ' (Ngừng bán)' : ''}
+                  {!pkg.isActive ? ' (Ngừng bán)' : ''}
                 </option>
               ))}
             </select>

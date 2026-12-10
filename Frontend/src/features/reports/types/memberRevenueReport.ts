@@ -170,7 +170,7 @@ export interface ReportPackageOption {
   id: string;
   name: string;
   packageType: string;
-  status: boolean;
+  isActive: boolean;
 }
 
 export interface ReportSportOption {
