@@ -15,12 +15,12 @@ public sealed class BookingReportReaderTests
                 .UseInMemoryDatabase($"booking-report-{Guid.NewGuid()}")
                 .Options);
 
-        var scheduleAt = new DateTimeOffset(2026, 12, 15, 8, 0, 0, TimeSpan.Zero);
+        var scheduleAt = new DateTimeOffset(2099, 12, 15, 8, 0, 0, TimeSpan.Zero);
         var groupClass = GroupClass.CreateScheduled(
             Guid.NewGuid(), null, Guid.NewGuid(), "HIIT Core", scheduleAt, 60, 10, "approved");
         groupClass.ReserveSeat();
 
-        var created = new DateTimeOffset(2026, 12, 10, 9, 0, 0, TimeSpan.Zero);
+        var created = new DateTimeOffset(2099, 12, 10, 9, 0, 0, TimeSpan.Zero);
         db.Classes.Add(groupClass);
         db.ClassBookings.AddRange(
             new ClassBooking(Guid.NewGuid(), Guid.NewGuid(), groupClass.Id, null, BookingStatus.Pending, created),
@@ -33,8 +33,8 @@ public sealed class BookingReportReaderTests
 
         var reader = new BookingReportReader(db);
         var summary = await reader.GetAsync(
-            new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc),
-            new DateTime(2026, 12, 31, 0, 0, 0, DateTimeKind.Utc));
+            new DateTime(2099, 12, 1, 0, 0, 0, DateTimeKind.Utc),
+            new DateTime(2099, 12, 31, 0, 0, 0, DateTimeKind.Utc));
 
         Assert.Equal(6, summary.Total);
         Assert.Equal(1, summary.Pending);
