@@ -16,6 +16,7 @@ import {
   MembershipsModulePage,
   UsersManagementModulePage,
 } from '@/features/memberships';
+import { PaymentsModulePage } from '@/features/payments';
 import { SchedulingModulePage } from '@/features/scheduling';
 import { FRONT_DESK_ROLES, STAFF_ROLES, USER_ROLES } from '@/lib/roles';
 import { HomePage } from '@/pages/HomePage';
@@ -78,6 +79,11 @@ export function AppRouter() {
             <Route path="/memberships/*" element={<MembershipsModulePage />} />
             <Route path="/catalog/*" element={<CatalogModulePage />} />
             <Route path="/bookings/*" element={<EnrollmentModulePage />} />
+            <Route
+              element={<ProtectedRoute allowedRoles={[USER_ROLES.CENTER_MANAGER, USER_ROLES.RECEPTIONIST, USER_ROLES.MEMBER]} />}
+            >
+              <Route path="/payments/*" element={<PaymentsModulePage />} />
+            </Route>
             <Route path="/change-password" element={<ChangePasswordPage />} />
           </Route>
         </Route>
