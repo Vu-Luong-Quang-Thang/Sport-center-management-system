@@ -233,6 +233,10 @@ public sealed class MemberRevenueReportServiceTests
         var cashOnly = await service.GetRevenueReportAsync(new RevenueReportQuery(From: from, To: to, PaymentMethod: "cash"));
         Assert.Equal(890_000m, cashOnly.Summary.TotalRevenue);
         Assert.Equal(1, cashOnly.Summary.CompletedInvoiceCount);
+
+        // Unsupported gateways (e.g. sepay) are explicitly rejected instead of silently returning zero
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            service.GetRevenueReportAsync(new RevenueReportQuery(From: from, To: to, PaymentMethod: "sepay")));
     }
 
     [Fact]

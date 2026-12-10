@@ -659,7 +659,8 @@ public sealed class MemberRevenueReportService(
         }
 
         // public.invoices constrains payment_method to ('cash', 'bank_transfer');
-        // VNPay online payments persist payment_method = 'bank_transfer' with a non-empty gateway_transaction_reference.
+        // VNPay is currently the only active online gateway and persists payment_method = 'bank_transfer'
+        // with a non-empty gateway_transaction_reference (introduce an explicit payment_provider column if more gateways are added).
         if ((normalized == PaymentMethods.BankTransfer || normalized == "unspecified")
             && !string.IsNullOrWhiteSpace(inv.GatewayTransactionReference))
         {
