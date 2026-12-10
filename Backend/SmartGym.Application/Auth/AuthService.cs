@@ -211,6 +211,82 @@ public sealed partial class AuthService(
             MapSummary(user, canonicalRole));
     }
 
+    public async Task<AuthResponse> RegisterWithGoogleAsync(
+        GoogleRegisterRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        var identity = await ValidateGoogleCredentialAsync(request.Credential, cancellationToken);
+        var email = CredentialValidator.NormalizeAndValidateEmail(identity.Email);
+        if (await authUserRepository.EmailExistsAsync(email, cancellationToken))
+        {
+            throw new ConflictException("Email này đã có tài khoản. Hãy đăng nhập bằng Google.");
+        }
+
+        var fullName = identity.Name?.Trim();
+        if (string.IsNullOrWhiteSpace(fullName))
+        {
+            var emailName = email[..email.IndexOf('@')];
+            fullName = Regex.Replace(emailName, @"[._+-]+", " ").Trim();
+        }
+
+        if (fullName.Length is < 2 or > 100)
+        {
+            throw new DomainException("Google không cung cấp họ tên hợp lệ cho tài khoản.");
+        }
+
+        var role = await authUserRepository.GetRoleByNameAsync(RoleNames.Member, cancellationToken)
+            ?? throw new NotFoundException("Vai trò hội viên chưa được khởi tạo trong hệ thống.");
+        var userId = Guid.NewGuid();
+        var user = new User
+        {
+            Id = userId,
+            RoleId = role.Id,
+            Role = role,
+            FullName = fullName,
+            Email = email,
+            PasswordHash = null,
+            MemberCode = $"MB-{userId.ToString("N")[..8].ToUpperInvariant()}",
+            Status = true,
+            CreatedAt = DateTime.UtcNow
+        };
+
+        await authUserRepository.AddUserAsync(user, cancellationToken);
+
+        var generatedToken = tokenService.CreateToken(user, RoleNames.Member);
+        return new AuthResponse(
+            generatedToken.AccessToken,
+            generatedToken.ExpiresAtUtc,
+            MapSummary(user, RoleNames.Member));
+    }
+
+    private async Task<GoogleIdentity> ValidateGoogleCredentialAsync(
+        string? rawCredential,
+        CancellationToken cancellationToken)
+    {
+        var credential = rawCredential?.Trim() ?? string.Empty;
+        if (credential.Length is 0 or > 16_384)
+        {
+            throw new DomainException("Google credential không hợp lệ.");
+        }
+
+        if (!googleIdTokenValidator.IsConfigured)
+        {
+            throw new GoogleSignInNotConfiguredException();
+        }
+
+        var identity = await googleIdTokenValidator.ValidateAsync(credential, cancellationToken);
+        if (identity is null
+            || !identity.EmailVerified
+            || string.IsNullOrWhiteSpace(identity.Subject))
+        {
+            throw new UnauthorizedAppException("Google credential không hợp lệ hoặc email chưa được xác minh.");
+        }
+
+        return identity;
+    }
+
     private string ResolveTargetRegistrationRole(string? requestedRoleName)
     {
         if (string.IsNullOrWhiteSpace(requestedRoleName))

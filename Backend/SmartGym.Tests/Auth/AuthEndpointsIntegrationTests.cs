@@ -105,7 +105,41 @@ public sealed class AuthEndpointsIntegrationTests
         Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
     }
 
-    private static async Task<WebApplication> CreateTestApplicationAsync()
+    [Fact]
+    public async Task GoogleRegister_ReturnsServiceUnavailableWhenClientIdIsNotConfigured()
+    {
+        await using var app = await CreateTestApplicationAsync();
+        using var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
+
+        var response = await client.PostAsJsonAsync(
+            "/api/auth/google/register",
+            new GoogleRegisterRequest("test-credential"));
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task GoogleRegister_CreatesMemberAndReturnsCreatedResponse()
+    {
+        var identity = new GoogleIdentity("google-subject", "google.member@example.com", true, "Google Member");
+        await using var app = await CreateTestApplicationAsync(identity, googleConfigured: true);
+        using var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
+
+        var response = await client.PostAsJsonAsync(
+            "/api/auth/google/register",
+            new GoogleRegisterRequest("valid-google-credential"));
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var registered = await response.Content.ReadFromJsonAsync<AuthResponse>();
+        Assert.NotNull(registered);
+        Assert.Equal("google.member@example.com", registered.User.Email);
+        Assert.Equal(RoleNames.Member, registered.User.Role);
+        Assert.StartsWith("MB-", registered.User.MemberCode, StringComparison.Ordinal);
+    }
+
+    private static async Task<WebApplication> CreateTestApplicationAsync(
+        GoogleIdentity? googleIdentity = null,
+        bool googleConfigured = false)
     {
         var dbName = $"auth-http-tests-{Guid.NewGuid()}";
         var builder = WebApplication.CreateBuilder();
@@ -131,7 +165,8 @@ public sealed class AuthEndpointsIntegrationTests
         builder.Services.Configure<JwtOptions>(builder.Configuration.GetSection(JwtOptions.SectionName));
         builder.Services.AddSingleton<IPasswordHasher, PasswordHasher>();
         builder.Services.AddSingleton<ITokenService, TokenService>();
-        builder.Services.AddSingleton<IGoogleIdTokenValidator>(new StubGoogleIdTokenValidator());
+        builder.Services.AddSingleton<IGoogleIdTokenValidator>(
+            new StubGoogleIdTokenValidator(googleIdentity, googleConfigured));
         builder.Services.AddDbContext<SmartGymDbContext>(options =>
             options.UseInMemoryDatabase(dbName));
         builder.Services.AddScoped<IAuthUserRepository, AuthUserRepository>();
@@ -159,11 +194,11 @@ public sealed class AuthEndpointsIntegrationTests
         return app;
     }
 
-    private sealed class StubGoogleIdTokenValidator : IGoogleIdTokenValidator
+    private sealed class StubGoogleIdTokenValidator(GoogleIdentity? identity, bool isConfigured) : IGoogleIdTokenValidator
     {
-        public bool IsConfigured => false;
+        public bool IsConfigured => isConfigured;
 
         public Task<GoogleIdentity?> ValidateAsync(string credential, CancellationToken cancellationToken = default) =>
-            Task.FromResult<GoogleIdentity?>(null);
+            Task.FromResult(identity);
     }
 }

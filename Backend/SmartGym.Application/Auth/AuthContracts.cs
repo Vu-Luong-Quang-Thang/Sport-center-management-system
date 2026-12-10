@@ -15,7 +15,9 @@ public sealed record LoginRequest(
 
 public sealed record GoogleLoginRequest(string Credential);
 
-public sealed record GoogleIdentity(string Subject, string Email, bool EmailVerified);
+public sealed record GoogleRegisterRequest(string Credential);
+
+public sealed record GoogleIdentity(string Subject, string Email, bool EmailVerified, string? Name = null);
 
 public sealed record AuthUserSummary(
     Guid Id,
@@ -46,5 +48,6 @@ public interface IAuthService
     Task<AuthResponse> RegisterAsync(RegisterRequest request, CancellationToken cancellationToken = default);
     Task<AuthResponse> LoginAsync(LoginRequest request, CancellationToken cancellationToken = default);
     Task<AuthResponse> LoginWithGoogleAsync(GoogleLoginRequest request, CancellationToken cancellationToken = default);
+    Task<AuthResponse> RegisterWithGoogleAsync(GoogleRegisterRequest request, CancellationToken cancellationToken = default);
     Task<AuthUserSummary> GetCurrentUserAsync(Guid userId, CancellationToken cancellationToken = default);
 }

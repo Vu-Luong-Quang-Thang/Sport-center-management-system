@@ -63,6 +63,23 @@ public static partial class AuthEndpoints
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
 
+        group.MapPost("/google/register", async (
+                GoogleRegisterRequest request,
+                IAuthService authService,
+                CancellationToken cancellationToken) =>
+            {
+                var response = await authService.RegisterWithGoogleAsync(request, cancellationToken);
+                return Results.Created("/api/auth/me", response);
+            })
+            .AllowAnonymous()
+            .WithName("GoogleRegisterMember")
+            .WithSummary("Đăng ký tài khoản hội viên mới bằng Google ID token đã xác minh")
+            .Produces<AuthResponse>(StatusCodes.Status201Created)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
+
         group.MapGet("/me", async (
                 ICurrentUserService currentUserService,
                 IAuthService authService,

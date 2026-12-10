@@ -8,7 +8,7 @@ public sealed class GoogleIdTokenValidator(IOptions<GoogleAuthOptions> options) 
 {
     private readonly GoogleAuthOptions _options = options.Value;
 
-    public bool IsConfigured => !string.IsNullOrWhiteSpace(_options.ClientId);
+    public bool IsConfigured => !string.IsNullOrWhiteSpace(_options.ClientId?.Trim());
 
     public async Task<GoogleIdentity?> ValidateAsync(
         string credential,
@@ -24,7 +24,7 @@ public sealed class GoogleIdTokenValidator(IOptions<GoogleAuthOptions> options) 
                 credential,
                 new GoogleJsonWebSignature.ValidationSettings
                 {
-                    Audience = [_options.ClientId]
+                    Audience = [_options.ClientId.Trim()]
                 });
 
             if (string.IsNullOrWhiteSpace(payload.Subject)
@@ -34,7 +34,7 @@ public sealed class GoogleIdTokenValidator(IOptions<GoogleAuthOptions> options) 
                 return null;
             }
 
-            return new GoogleIdentity(payload.Subject, payload.Email, payload.EmailVerified);
+            return new GoogleIdentity(payload.Subject, payload.Email, payload.EmailVerified, payload.Name);
         }
         catch (InvalidJwtException)
         {

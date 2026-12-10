@@ -10,7 +10,7 @@ public sealed class GoogleIdTokenValidatorTests
     {
         var validator = new GoogleIdTokenValidator(Options.Create(new GoogleAuthOptions
         {
-            ClientId = "test-client.apps.googleusercontent.com"
+            ClientId = "  test-client.apps.googleusercontent.com  "
         }));
 
         var identity = await validator.ValidateAsync("not-a-google-id-token");
@@ -23,6 +23,20 @@ public sealed class GoogleIdTokenValidatorTests
     public async Task ValidateAsync_IsDisabledWhenClientIdIsMissing()
     {
         var validator = new GoogleIdTokenValidator(Options.Create(new GoogleAuthOptions()));
+
+        var identity = await validator.ValidateAsync("not-a-google-id-token");
+
+        Assert.False(validator.IsConfigured);
+        Assert.Null(identity);
+    }
+
+    [Fact]
+    public async Task ValidateAsync_TreatsWhitespaceOnlyClientIdAsNotConfigured()
+    {
+        var validator = new GoogleIdTokenValidator(Options.Create(new GoogleAuthOptions
+        {
+            ClientId = "  \t  "
+        }));
 
         var identity = await validator.ValidateAsync("not-a-google-id-token");
 
