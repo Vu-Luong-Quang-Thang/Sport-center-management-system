@@ -52,7 +52,7 @@ public static class ClassReportAggregator
         var fullClassesCount = activeRows.Count(x => x.Capacity > 0 && x.CurrentEnrolled >= x.Capacity);
         var emptyClassesCount = activeRows.Count(x => x.CurrentEnrolled <= 0);
         var cancellationRate = CalcPercent(cancelledCount, total);
-        var proposalRejectionRate = CalcPercent(rejectedCount, pendingCount + rejectedCount);
+        var proposalRejectionRate = CalcPercent(rejectedCount, total);
 
         var bySport = BuildGroupUtilizations(
             activeRows,
@@ -208,9 +208,10 @@ public static class ClassReportAggregator
             {
                 var cap = g.Sum(x => Math.Max(0, x.Capacity));
                 var enr = g.Sum(x => Math.Max(0, x.CurrentEnrolled));
+                var nextHour = (g.Key + 1) % 24;
                 return new PeakHourOccupancyItem(
                     Hour: g.Key,
-                    TimeSlotLabel: $"{g.Key:00}:00 - {g.Key + 1:00}:00",
+                    TimeSlotLabel: $"{g.Key:00}:00 - {nextHour:00}:00",
                     ActiveClasses: g.Count(),
                     Capacity: cap,
                     CurrentEnrolled: enr,
