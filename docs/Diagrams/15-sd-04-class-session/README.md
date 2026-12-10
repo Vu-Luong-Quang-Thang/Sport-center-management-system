@@ -36,6 +36,4 @@ An approved proposal creates the session at **Open for Booking**. A rejected pro
 
 ## Diagram
 
-![SD-04 Class Session](15-sd-04-class-session.drawio.png)
-
-Editable diagram source: [15-sd-04-class-session.drawio](15-sd-04-class-session.drawio).
+![SD-04 Class Session](<SD-04 - Class Session.png>)
