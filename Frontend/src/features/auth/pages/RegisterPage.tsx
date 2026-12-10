@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Eye, EyeOff, Loader2, UserPlus } from 'lucide-react';
+import { toast } from 'sonner';
 import { AlertBanner } from '@/components/ui/AlertBanner';
 import { ApiError } from '@/lib/apiClient';
 import { getRoleHomePath } from '@/lib/roles';
@@ -58,6 +59,7 @@ export function RegisterPage() {
         gender: gender || null,
         dateOfBirth: dateOfBirth || null,
       });
+      toast.success('Đăng ký tài khoản thành công! Chào mừng bạn đến với SmartGym.');
       navigate(getRoleHomePath(user.role), { replace: true });
     } catch (err) {
       if (err instanceof ApiError) {
@@ -73,11 +75,14 @@ export function RegisterPage() {
   return (
     <AuthShell
       title="Đăng ký tài khoản hội viên"
-      subtitle="Tạo tài khoản SmartGym để đăng ký gói tập và đặt lịch lớp nhóm."
+      subtitle="Tạo tài khoản SmartGym để chọn gói tập và đặt lịch lớp nhóm trực tuyến."
       footer={
         <p>
           Đã có tài khoản?{' '}
-          <Link to="/login" className="font-semibold text-teal-700 hover:text-teal-800">
+          <Link
+            to="/login"
+            className="rounded font-semibold text-emerald-700 transition-colors hover:text-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+          >
             Đăng nhập
           </Link>
         </p>
@@ -88,33 +93,36 @@ export function RegisterPage() {
 
         <div className="space-y-1.5">
           <label htmlFor="reg-fullname" className="block text-sm font-medium text-slate-700">
-            Họ và tên <span className="text-rose-500">*</span>
+            Họ và tên <span className="text-rose-600">*</span>
           </label>
           <input
             id="reg-fullname"
+            name="fullName"
             type="text"
             autoComplete="name"
             required
             value={fullName}
             onChange={(e) => setFullName(e.target.value)}
-            placeholder="Nguyễn Văn A"
-            className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 focus:outline-none"
+            placeholder="Nguyễn Văn An…"
+            className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20 focus:outline-none"
           />
         </div>
 
         <div className="space-y-1.5">
           <label htmlFor="reg-email" className="block text-sm font-medium text-slate-700">
-            Email <span className="text-rose-500">*</span>
+            Email <span className="text-rose-600">*</span>
           </label>
           <input
             id="reg-email"
+            name="email"
             type="email"
             autoComplete="email"
+            spellCheck={false}
             required
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            placeholder="hoivien@example.com"
-            className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 focus:outline-none"
+            placeholder="hoivien@example.com…"
+            className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20 focus:outline-none"
           />
         </div>
 
@@ -125,12 +133,14 @@ export function RegisterPage() {
             </label>
             <input
               id="reg-phone"
+              name="phoneNumber"
               type="tel"
+              inputMode="tel"
               autoComplete="tel"
               value={phoneNumber}
               onChange={(e) => setPhoneNumber(e.target.value)}
-              placeholder="0901234567"
-              className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 focus:outline-none"
+              placeholder="0901234567…"
+              className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20 focus:outline-none"
             />
           </div>
 
@@ -140,9 +150,10 @@ export function RegisterPage() {
             </label>
             <select
               id="reg-gender"
+              name="gender"
               value={gender}
               onChange={(e) => setGender(e.target.value)}
-              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 focus:outline-none"
+              className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 transition-colors focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20 focus:outline-none"
             >
               <option value="">Chọn giới tính</option>
               <option value="male">Nam</option>
@@ -158,63 +169,74 @@ export function RegisterPage() {
           </label>
           <input
             id="reg-dob"
+            name="dateOfBirth"
             type="date"
             max={new Date().toISOString().split('T')[0]}
             value={dateOfBirth}
             onChange={(e) => setDateOfBirth(e.target.value)}
-            className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 focus:outline-none"
+            className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 transition-colors focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20 focus:outline-none"
           />
         </div>
 
         <div className="space-y-1.5">
           <label htmlFor="reg-password" className="block text-sm font-medium text-slate-700">
-            Mật khẩu <span className="text-rose-500">*</span>
+            Mật khẩu <span className="text-rose-600">*</span>
           </label>
           <div className="relative">
             <input
               id="reg-password"
+              name="password"
               type={showPassword ? 'text' : 'password'}
               autoComplete="new-password"
               required
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="Từ 6 đến 128 ký tự"
-              className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pr-10 pl-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 focus:outline-none"
+              placeholder="Từ 6 đến 128 ký tự…"
+              className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pr-11 pl-3.5 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20 focus:outline-none"
             />
             <button
               type="button"
               onClick={() => setShowPassword((prev) => !prev)}
-              className="absolute top-1/2 right-3 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+              className="absolute top-1/2 right-2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
               aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
             >
-              {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              {showPassword ? (
+                <EyeOff className="h-4 w-4" aria-hidden="true" />
+              ) : (
+                <Eye className="h-4 w-4" aria-hidden="true" />
+              )}
             </button>
           </div>
         </div>
 
         <div className="space-y-1.5">
           <label htmlFor="reg-confirm" className="block text-sm font-medium text-slate-700">
-            Xác nhận mật khẩu <span className="text-rose-500">*</span>
+            Xác nhận mật khẩu <span className="text-rose-600">*</span>
           </label>
           <input
             id="reg-confirm"
+            name="confirmPassword"
             type={showPassword ? 'text' : 'password'}
             autoComplete="new-password"
             required
             value={confirmPassword}
             onChange={(e) => setConfirmPassword(e.target.value)}
-            placeholder="Nhập lại mật khẩu"
-            className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 focus:outline-none"
+            placeholder="Nhập lại mật khẩu…"
+            className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20 focus:outline-none"
           />
         </div>
 
         <button
           type="submit"
           disabled={submitting}
-          className="flex w-full items-center justify-center gap-2 rounded-xl bg-teal-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-teal-700 disabled:cursor-not-allowed disabled:opacity-60"
+          className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm shadow-emerald-600/20 transition-colors hover:bg-emerald-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
         >
-          {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <UserPlus className="h-4 w-4" />}
-          {submitting ? 'Đang tạo tài khoản...' : 'Tạo tài khoản'}
+          {submitting ? (
+            <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+          ) : (
+            <UserPlus className="h-4 w-4" aria-hidden="true" />
+          )}
+          <span>{submitting ? 'Đang tạo tài khoản…' : 'Tạo tài khoản'}</span>
         </button>
       </form>
     </AuthShell>

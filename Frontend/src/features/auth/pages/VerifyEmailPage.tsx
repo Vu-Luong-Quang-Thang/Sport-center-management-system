@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, CheckCircle2, Loader2, Mail } from 'lucide-react';
+import { toast } from 'sonner';
 import { AlertBanner } from '@/components/ui/AlertBanner';
 import { ApiError } from '@/lib/apiClient';
 import { authApi } from '../api/authApi';
@@ -29,7 +30,9 @@ export function VerifyEmailPage() {
     setSubmitting(true);
     try {
       const response = await authApi.requestEmailVerification({ email: trimmedEmail });
-      setMessage(response.message);
+      const msg = response.message || 'Đã gửi mã xác thực tới email của bạn.';
+      setMessage(msg);
+      toast.success(msg);
       setOtpSent(true);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Không thể gửi mã xác thực.');
@@ -54,7 +57,9 @@ export function VerifyEmailPage() {
         email: email.trim(),
         token: token.trim(),
       });
-      setMessage(response.message);
+      const msg = response.message || 'Xác thực địa chỉ email thành công!';
+      setMessage(msg);
+      toast.success(msg);
       setVerified(true);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Mã xác thực không hợp lệ hoặc đã hết hạn.');
@@ -66,14 +71,14 @@ export function VerifyEmailPage() {
   return (
     <AuthShell
       title="Xác thực địa chỉ email"
-      subtitle="Nhận và nhập mã OTP (hiệu lực 24 giờ) để xác nhận email tài khoản."
+      subtitle="Nhận và nhập mã OTP (hiệu lực 24 giờ) để xác nhận email tài khoản SmartGym."
       footer={
         <Link
           to="/login"
-          className="inline-flex items-center gap-1.5 font-semibold text-teal-700 hover:text-teal-800"
+          className="inline-flex items-center gap-1.5 rounded font-semibold text-emerald-700 transition-colors hover:text-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
         >
-          <ArrowLeft className="h-4 w-4" />
-          Quay lại đăng nhập
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+          <span>Quay lại đăng nhập</span>
         </Link>
       }
     >
@@ -84,10 +89,10 @@ export function VerifyEmailPage() {
         {verified ? (
           <Link
             to="/login"
-            className="flex w-full items-center justify-center gap-2 rounded-xl bg-teal-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-teal-700"
+            className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-emerald-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2"
           >
-            <CheckCircle2 className="h-4 w-4" />
-            Tiếp tục đăng nhập
+            <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+            <span>Tiếp tục đăng nhập</span>
           </Link>
         ) : !otpSent ? (
           <form onSubmit={handleRequestCode} className="space-y-4" noValidate>
@@ -97,22 +102,29 @@ export function VerifyEmailPage() {
               </label>
               <input
                 id="verify-email"
+                name="email"
                 type="email"
+                autoComplete="email"
+                spellCheck={false}
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="ban@smartgym.com"
-                className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 focus:outline-none"
+                placeholder="ban@smartgym.com…"
+                className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20 focus:outline-none"
               />
             </div>
 
             <button
               type="submit"
               disabled={submitting}
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-teal-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-teal-700 disabled:opacity-60"
+              className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm shadow-emerald-600/20 transition-colors hover:bg-emerald-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 disabled:opacity-60"
             >
-              {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Mail className="h-4 w-4" />}
-              {submitting ? 'Đang gửi mã...' : 'Gửi mã xác thực'}
+              {submitting ? (
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+              ) : (
+                <Mail className="h-4 w-4" aria-hidden="true" />
+              )}
+              <span>{submitting ? 'Đang gửi mã…' : 'Gửi mã xác thực'}</span>
             </button>
           </form>
         ) : (
@@ -123,13 +135,16 @@ export function VerifyEmailPage() {
               </label>
               <input
                 id="verify-otp"
+                name="otp"
                 type="text"
                 inputMode="numeric"
+                autoComplete="one-time-code"
+                spellCheck={false}
                 required
                 value={token}
                 onChange={(e) => setToken(e.target.value)}
-                placeholder="Nhập mã OTP"
-                className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 font-mono text-sm tracking-widest text-slate-900 placeholder:font-sans placeholder:tracking-normal focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 focus:outline-none"
+                placeholder="Nhập mã OTP…"
+                className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 font-mono text-sm tracking-widest text-slate-900 placeholder:font-sans placeholder:tracking-normal placeholder:text-slate-400 transition-colors focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20 focus:outline-none"
               />
             </div>
 
@@ -141,21 +156,21 @@ export function VerifyEmailPage() {
                   setError(null);
                   setMessage(null);
                 }}
-                className="rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-100"
+                className="min-h-11 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
               >
                 Gửi lại
               </button>
               <button
                 type="submit"
                 disabled={submitting}
-                className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-teal-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-teal-700 disabled:opacity-60"
+                className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-emerald-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 disabled:opacity-60"
               >
                 {submitting ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
                 ) : (
-                  <CheckCircle2 className="h-4 w-4" />
+                  <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
                 )}
-                {submitting ? 'Đang xác nhận...' : 'Xác thực email'}
+                <span>{submitting ? 'Đang xác nhận…' : 'Xác thực email'}</span>
               </button>
             </div>
           </form>
