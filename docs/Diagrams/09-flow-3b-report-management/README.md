@@ -27,6 +27,4 @@ This diagram documents the intended four-group report experience and the backend
 
 ## Diagram
 
-![Flow 3b Report Management Diagram](09-flow-3b-report-management.drawio.png)
-
-Editable diagram source: [09-flow-3b-report-management.drawio](09-flow-3b-report-management.drawio).
+![Flow 3b Report Management Diagram](<Flow 3b_Report Management Diagram.png>)
