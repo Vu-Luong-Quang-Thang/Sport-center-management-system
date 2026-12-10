@@ -48,6 +48,4 @@ Flow 3a covers invoice creation for a pending subscription, payment at the front
 
 ## Diagram
 
-![Flow 3a Payment Diagram](08-flow-3a-payment.drawio.png)
-
-Editable diagram source: [08-flow-3a-payment.drawio](08-flow-3a-payment.drawio).
+![Flow 3a Payment Diagram](<Flow 3a_ Payment Diagram.png>)
