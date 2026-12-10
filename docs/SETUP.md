@@ -62,6 +62,18 @@ dotnet user-secrets set "Smtp:EnableSsl" "true" --project Backend\SmartGym.Api
 
 Nếu `Smtp:Host` chưa được cấu hình và không có cấu hình SMTP nào khác, ứng dụng tiếp tục dùng adapter ghi log để không chặn các luồng local/test. Nếu cấu hình SMTP dở dang hoặc máy chủ từ chối gửi, API trả lỗi thay vì báo gửi thành công giả.
 
+### Bật đăng nhập bằng Google
+
+Đăng nhập/đăng ký Google dùng ID token do Frontend nhận từ Google Identity Services. Backend xác minh chữ ký, thời hạn và audience của token theo `Google:ClientId`. `POST /api/auth/google` chỉ đăng nhập tài khoản đã tồn tại, đang hoạt động với email Google đã xác minh. `POST /api/auth/google/register` chỉ tạo tài khoản Member mới; email đã có tài khoản bị từ chối để tránh tạo trùng. Tài khoản tạo bằng Google không có mật khẩu cục bộ (`PasswordHash = null`); nếu muốn đăng nhập bằng email/mật khẩu, member có thể dùng luồng Forgot/Reset Password để đặt mật khẩu lần đầu.
+
+Tạo OAuth 2.0 Web client trong Google Cloud Console, cấu hình các origin của Frontend trong phần Authorized JavaScript origins, rồi lưu Client ID local bằng .NET User Secrets:
+
+```powershell
+dotnet user-secrets set "Google:ClientId" "<GOOGLE_WEB_CLIENT_ID>" --project Backend\SmartGym.Api
+```
+
+Client ID không phải mật khẩu; không cần Google client secret cho luồng gửi ID token này. Không ghi ID token vào log. Frontend gửi token tới `POST /api/auth/google` để đăng nhập hoặc `POST /api/auth/google/register` để đăng ký Member, cùng JSON `{ "credential": "<GOOGLE_ID_TOKEN>" }`; API trả `AuthResponse` chứa JWT nội bộ. Nếu Client ID chưa cấu hình, endpoint trả `503`; token sai, hết hạn, sai audience hoặc email chưa xác minh sẽ bị từ chối.
+
 ## 3. Chuẩn bị database
 
 Khi dùng Supabase theo Phương án A, database/schema đã được quản lý trong project Supabase. Chỉ kiểm tra khả năng kết nối trước; không chạy lệnh migration hoặc thay đổi schema trên database dùng chung nếu chưa review migration và được nhóm thống nhất.

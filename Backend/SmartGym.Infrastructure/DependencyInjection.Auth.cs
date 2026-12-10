@@ -16,9 +16,11 @@ public static partial class DependencyInjection
         jwtOptions.EnsureValid();
 
         services.Configure<JwtOptions>(configuration.GetSection(JwtOptions.SectionName));
+        services.Configure<GoogleAuthOptions>(configuration.GetSection(GoogleAuthOptions.SectionName));
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton<IPasswordHasher, PasswordHasher>();
         services.AddSingleton<ITokenService, TokenService>();
+        services.AddSingleton<IGoogleIdTokenValidator, GoogleIdTokenValidator>();
         services.AddSingleton<IOneTimeTokenStore, HashedOneTimeTokenStore>();
         services.AddScoped<IAuthUserRepository, AuthUserRepository>();
 

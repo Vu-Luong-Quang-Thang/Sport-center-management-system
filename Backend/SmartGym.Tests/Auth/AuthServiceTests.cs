@@ -159,9 +159,138 @@ public sealed class AuthServiceTests
             authService.LoginAsync(new LoginRequest("member.binh@sportcenter.vn", "Password@123")));
     }
 
+    [Fact]
+    public async Task LoginWithGoogleAsync_UsesVerifiedExistingAccountAndIssuesLocalJwt()
+    {
+        await using var dbContext = await CreateSeededDbContextAsync();
+        var identity = new GoogleIdentity("google-subject-123", "MEMBER.AN@sportcenter.vn", true);
+        var validator = new StubGoogleIdTokenValidator(identity);
+        var (authService, tokenService) = CreateAuthServices(dbContext, new StubCurrentUserService(), validator);
+
+        var response = await authService.LoginWithGoogleAsync(new GoogleLoginRequest("valid-google-id-token"));
+
+        Assert.Equal("member.an@sportcenter.vn", response.User.Email);
+        Assert.Equal(RoleNames.Member, response.User.Role);
+        Assert.Equal(response.User.Id.ToString(), tokenService.ValidateToken(response.AccessToken)?.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value);
+        Assert.Equal(1, validator.CallCount);
+        Assert.Equal("valid-google-id-token", validator.LastCredential);
+    }
+
+    [Fact]
+    public async Task LoginWithGoogleAsync_RejectsUnverifiedOrInvalidIdentity()
+    {
+        await using var dbContext = await CreateSeededDbContextAsync();
+        var (authService, _) = CreateAuthServices(
+            dbContext,
+            new StubCurrentUserService(),
+            new StubGoogleIdTokenValidator(new GoogleIdentity("subject", "member.an@sportcenter.vn", false)));
+
+        await Assert.ThrowsAsync<UnauthorizedAppException>(() =>
+            authService.LoginWithGoogleAsync(new GoogleLoginRequest("unverified-token")));
+
+        var invalidTokenService = CreateAuthServices(
+            dbContext,
+            new StubCurrentUserService(),
+            new StubGoogleIdTokenValidator(null)).AuthService;
+        await Assert.ThrowsAsync<UnauthorizedAppException>(() =>
+            invalidTokenService.LoginWithGoogleAsync(new GoogleLoginRequest("invalid-token")));
+    }
+
+    [Fact]
+    public async Task LoginWithGoogleAsync_RejectsUnknownAndDisabledAccountsWithoutProvisioning()
+    {
+        await using var dbContext = await CreateSeededDbContextAsync();
+        var (authService, _) = CreateAuthServices(
+            dbContext,
+            new StubCurrentUserService(),
+            new StubGoogleIdTokenValidator(new GoogleIdentity("new-subject", "new.person@example.com", true)));
+
+        await Assert.ThrowsAsync<UnauthorizedAppException>(() =>
+            authService.LoginWithGoogleAsync(new GoogleLoginRequest("valid-google-id-token")));
+        Assert.False(await dbContext.Users.AnyAsync(user => user.Email == "new.person@example.com"));
+
+        var inactiveUser = await dbContext.Users.SingleAsync(user => user.Email == "member.binh@sportcenter.vn");
+        inactiveUser.Status = false;
+        await dbContext.SaveChangesAsync();
+        var inactiveAuth = CreateAuthServices(
+            dbContext,
+            new StubCurrentUserService(),
+            new StubGoogleIdTokenValidator(new GoogleIdentity("inactive-subject", "member.binh@sportcenter.vn", true))).AuthService;
+
+        await Assert.ThrowsAsync<ForbiddenException>(() =>
+            inactiveAuth.LoginWithGoogleAsync(new GoogleLoginRequest("valid-google-id-token")));
+    }
+
+    [Fact]
+    public async Task LoginWithGoogleAsync_RequiresClientIdConfiguration()
+    {
+        await using var dbContext = await CreateSeededDbContextAsync();
+        var (authService, _) = CreateAuthServices(dbContext, new StubCurrentUserService());
+
+        await Assert.ThrowsAsync<GoogleSignInNotConfiguredException>(() =>
+            authService.LoginWithGoogleAsync(new GoogleLoginRequest("valid-google-id-token")));
+    }
+
+    [Fact]
+    public async Task RegisterWithGoogleAsync_CreatesPasswordlessMemberAndIssuesLocalJwt()
+    {
+        await using var dbContext = await CreateSeededDbContextAsync();
+        var validator = new StubGoogleIdTokenValidator(
+            new GoogleIdentity("google-new-subject", " NEW.MEMBER@example.com ", true, "New Member"));
+        var (authService, tokenService) = CreateAuthServices(dbContext, new StubCurrentUserService(), validator);
+
+        var response = await authService.RegisterWithGoogleAsync(new GoogleRegisterRequest("valid-google-id-token"));
+        var user = await dbContext.Users.SingleAsync(candidate => candidate.Email == "new.member@example.com");
+
+        Assert.Equal(RoleNames.Member, response.User.Role);
+        Assert.StartsWith("MB-", response.User.MemberCode, StringComparison.Ordinal);
+        Assert.Null(user.PasswordHash);
+        Assert.Equal("New Member", user.FullName);
+        Assert.Equal(response.User.Id.ToString(), tokenService.ValidateToken(response.AccessToken)?.FindFirst(
+            System.Security.Claims.ClaimTypes.NameIdentifier)?.Value);
+        Assert.Equal(1, validator.CallCount);
+    }
+
+    [Fact]
+    public async Task RegisterWithGoogleAsync_RejectsExistingEmailAndDoesNotModifyAccount()
+    {
+        await using var dbContext = await CreateSeededDbContextAsync();
+        var originalCount = await dbContext.Users.CountAsync();
+        var (authService, _) = CreateAuthServices(
+            dbContext,
+            new StubCurrentUserService(),
+            new StubGoogleIdTokenValidator(new GoogleIdentity(
+                "google-existing-subject", "MEMBER.AN@sportcenter.vn", true, "Member An")));
+
+        await Assert.ThrowsAsync<ConflictException>(() =>
+            authService.RegisterWithGoogleAsync(new GoogleRegisterRequest("valid-google-id-token")));
+
+        Assert.Equal(originalCount, await dbContext.Users.CountAsync());
+        var existing = await dbContext.Users.SingleAsync(user => user.Email == "member.an@sportcenter.vn");
+        Assert.NotNull(existing.PasswordHash);
+    }
+
+    [Fact]
+    public async Task RegisterWithGoogleAsync_RejectsUnverifiedIdentityAndMissingClientId()
+    {
+        await using var dbContext = await CreateSeededDbContextAsync();
+        var unverifiedAuth = CreateAuthServices(
+            dbContext,
+            new StubCurrentUserService(),
+            new StubGoogleIdTokenValidator(new GoogleIdentity("subject", "new@example.com", false))).AuthService;
+        await Assert.ThrowsAsync<UnauthorizedAppException>(() =>
+            unverifiedAuth.RegisterWithGoogleAsync(new GoogleRegisterRequest("unverified-token")));
+
+        var unconfiguredAuth = CreateAuthServices(dbContext, new StubCurrentUserService()).AuthService;
+        await Assert.ThrowsAsync<GoogleSignInNotConfiguredException>(() =>
+            unconfiguredAuth.RegisterWithGoogleAsync(new GoogleRegisterRequest("valid-google-id-token")));
+        Assert.False(await dbContext.Users.AnyAsync(user => user.Email == "new@example.com"));
+    }
+
     private static (IAuthService AuthService, ITokenService TokenService) CreateAuthServices(
         SmartGymDbContext dbContext,
-        ICurrentUserService currentUserService)
+        ICurrentUserService currentUserService,
+        IGoogleIdTokenValidator? googleIdTokenValidator = null)
     {
         var hasher = new PasswordHasher();
         var tokenService = new TokenService(Options.Create(new JwtOptions
@@ -172,7 +301,12 @@ public sealed class AuthServiceTests
             ExpiresInMinutes = 60
         }));
         var repository = new AuthUserRepository(dbContext);
-        var authService = new AuthService(repository, hasher, tokenService, currentUserService);
+        var authService = new AuthService(
+            repository,
+            hasher,
+            tokenService,
+            currentUserService,
+            googleIdTokenValidator ?? new StubGoogleIdTokenValidator(null, isConfigured: false));
         return (authService, tokenService);
     }
 
@@ -254,5 +388,19 @@ public sealed class AuthServiceTests
         public string? Email { get; init; }
         public string? Role { get; init; }
         public bool IsAuthenticated { get; init; }
+    }
+
+    private sealed class StubGoogleIdTokenValidator(GoogleIdentity? identity, bool isConfigured = true) : IGoogleIdTokenValidator
+    {
+        public bool IsConfigured { get; } = isConfigured;
+        public int CallCount { get; private set; }
+        public string? LastCredential { get; private set; }
+
+        public Task<GoogleIdentity?> ValidateAsync(string credential, CancellationToken cancellationToken = default)
+        {
+            CallCount++;
+            LastCredential = credential;
+            return Task.FromResult(identity);
+        }
     }
 }

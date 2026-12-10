@@ -254,6 +254,7 @@ public sealed partial class AccountRecoveryTests
         builder.Services.AddSingleton(TimeProvider.System);
         builder.Services.AddSingleton<IPasswordHasher, PasswordHasher>();
         builder.Services.AddSingleton<ITokenService, TokenService>();
+        builder.Services.AddSingleton<IGoogleIdTokenValidator>(new StubGoogleIdTokenValidator());
         builder.Services.AddSingleton<IOneTimeTokenStore, HashedOneTimeTokenStore>();
         builder.Services.AddSingleton(emailService);
         builder.Services.AddDbContext<SmartGymDbContext>(options =>
@@ -286,6 +287,14 @@ public sealed partial class AccountRecoveryTests
         public override DateTimeOffset GetUtcNow() => _utcNow;
 
         public void Advance(TimeSpan delta) => _utcNow = _utcNow.Add(delta);
+    }
+
+    private sealed class StubGoogleIdTokenValidator : IGoogleIdTokenValidator
+    {
+        public bool IsConfigured => false;
+
+        public Task<GoogleIdentity?> ValidateAsync(string credential, CancellationToken cancellationToken = default) =>
+            Task.FromResult<GoogleIdentity?>(null);
     }
 
     private sealed partial class CapturingEmailService : IEmailService
