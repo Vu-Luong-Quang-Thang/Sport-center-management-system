@@ -1,3 +1,8 @@
 export { FrontDeskModulePage } from './pages/FrontDeskModulePage';
 export { MembershipsModulePage } from './pages/MembershipsModulePage';
 export { UsersManagementModulePage } from './pages/UsersManagementModulePage';
+export { membershipApi } from './api/membershipApi';
+export type {
+  SubscriptionItem,
+  UserProfile,
+} from './api/membershipApi';

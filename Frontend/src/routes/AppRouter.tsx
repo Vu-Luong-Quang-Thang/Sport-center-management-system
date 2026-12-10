@@ -10,6 +10,7 @@ import {
 import { CatalogModulePage } from '@/features/catalog';
 import { RoleDashboardPage } from '@/features/dashboard';
 import { EnrollmentModulePage } from '@/features/enrollment';
+import { MemberPortalPage } from '@/features/member';
 import {
   FrontDeskModulePage,
   MembershipsModulePage,
@@ -62,10 +63,7 @@ export function AppRouter() {
             </Route>
 
             <Route element={<ProtectedRoute allowedRoles={[USER_ROLES.MEMBER]} />}>
-              <Route
-                path="/dashboard/member"
-                element={<RoleDashboardPage expectedRole={USER_ROLES.MEMBER} />}
-              />
+              <Route path="/dashboard/member" element={<MemberPortalPage />} />
             </Route>
 
             <Route element={<ProtectedRoute allowedRoles={FRONT_DESK_ROLES} />}>

@@ -46,7 +46,7 @@ export function getNavigationItems(role: UserRole | null): NavigationItem[] {
   return [
     {
       id: 'dashboard',
-      label: 'Tổng quan',
+      label: role === USER_ROLES.MEMBER ? 'Cổng hội viên' : 'Tổng quan',
       to: homePath,
       section: 'overview',
       icon: LayoutDashboard,
