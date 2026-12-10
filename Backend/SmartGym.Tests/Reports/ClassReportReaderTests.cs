@@ -23,7 +23,7 @@ public sealed class ClassReportReaderTests
             null,
             facility.Id,
             "Morning Yoga",
-            new DateTimeOffset(2026, 12, 10, 8, 0, 0, TimeSpan.Zero),
+            new DateTimeOffset(2099, 12, 10, 8, 0, 0, TimeSpan.Zero),
             60,
             10,
             "approved",
@@ -36,7 +36,7 @@ public sealed class ClassReportReaderTests
             null,
             facility.Id,
             "Pending Yoga",
-            new DateTimeOffset(2026, 12, 11, 8, 0, 0, TimeSpan.Zero),
+            new DateTimeOffset(2099, 12, 11, 8, 0, 0, TimeSpan.Zero),
             60,
             20,
             "pending",
@@ -47,7 +47,7 @@ public sealed class ClassReportReaderTests
             null,
             facility.Id,
             "Rejected Yoga",
-            new DateTimeOffset(2026, 12, 12, 8, 0, 0, TimeSpan.Zero),
+            new DateTimeOffset(2099, 12, 12, 8, 0, 0, TimeSpan.Zero),
             60,
             15,
             "pending",
@@ -59,7 +59,7 @@ public sealed class ClassReportReaderTests
             null,
             facility.Id,
             "Cancelled Yoga",
-            new DateTimeOffset(2026, 12, 13, 8, 0, 0, TimeSpan.Zero),
+            new DateTimeOffset(2099, 12, 13, 8, 0, 0, TimeSpan.Zero),
             60,
             12,
             "approved",
@@ -73,8 +73,8 @@ public sealed class ClassReportReaderTests
 
         var reader = new ClassReportReader(db);
         var summary = await reader.GetAsync(
-            new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc),
-            new DateTime(2026, 12, 31, 0, 0, 0, DateTimeKind.Utc));
+            new DateTime(2099, 12, 1, 0, 0, 0, DateTimeKind.Utc),
+            new DateTime(2099, 12, 31, 0, 0, 0, DateTimeKind.Utc));
 
         Assert.Equal(4, summary.TotalClasses);
         Assert.Equal(1, summary.ActiveClasses);
@@ -86,7 +86,7 @@ public sealed class ClassReportReaderTests
         Assert.Equal(20m, summary.OccupancyPercent);
         Assert.Equal(20m, summary.AverageClassFillRatePercent);
         Assert.Equal(25m, summary.CancellationRatePercent);
-        Assert.Equal(50m, summary.ProposalRejectionRatePercent);
+        Assert.Equal(25m, summary.ProposalRejectionRatePercent);
         Assert.Single(summary.BySport);
         Assert.Single(summary.ByFacility);
         Assert.Equal(2, summary.ByFacilityRoom.Count);
@@ -104,8 +104,8 @@ public sealed class ClassReportReaderTests
         var reader = new ClassReportReader(db);
 
         var summary = await reader.GetAsync(
-            new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc),
-            new DateTime(2026, 12, 31, 0, 0, 0, DateTimeKind.Utc));
+            new DateTime(2099, 12, 1, 0, 0, 0, DateTimeKind.Utc),
+            new DateTime(2099, 12, 31, 0, 0, 0, DateTimeKind.Utc));
 
         Assert.Equal(0, summary.TotalClasses);
         Assert.Equal(0, summary.ActiveClasses);
@@ -135,8 +135,8 @@ public sealed class ClassReportReaderTests
     {
         var sportId = Guid.NewGuid();
         var facilityId = Guid.NewGuid();
-        var fromUtc = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
-        var toUtc = new DateTime(2026, 12, 10, 0, 0, 0, DateTimeKind.Utc);
+        var fromUtc = new DateTime(2099, 12, 1, 0, 0, 0, DateTimeKind.Utc);
+        var toUtc = new DateTime(2099, 12, 10, 0, 0, 0, DateTimeKind.Utc);
 
         IReadOnlyList<ClassReportRecord> records =
         [
@@ -150,7 +150,7 @@ public sealed class ClassReportReaderTests
                 "Room 1",
                 null,
                 null,
-                new DateTimeOffset(2026, 12, 5, 11, 0, 0, TimeSpan.Zero),
+                new DateTimeOffset(2099, 12, 5, 11, 0, 0, TimeSpan.Zero),
                 60,
                 Capacity: 0,
                 CurrentEnrolled: 0,
@@ -166,7 +166,7 @@ public sealed class ClassReportReaderTests
                 null,
                 null,
                 null,
-                new DateTimeOffset(2026, 12, 5, 11, 0, 0, TimeSpan.Zero),
+                new DateTimeOffset(2099, 12, 5, 11, 0, 0, TimeSpan.Zero),
                 60,
                 Capacity: -5,
                 CurrentEnrolled: 3,
@@ -177,8 +177,8 @@ public sealed class ClassReportReaderTests
         var summary = ClassReportAggregator.BuildSummary(
             fromUtc,
             toUtc,
-            new DateOnly(2026, 12, 1),
-            new DateOnly(2026, 12, 10),
+            new DateOnly(2099, 12, 1),
+            new DateOnly(2099, 12, 10),
             DateTimeOffset.UtcNow,
             new ClassReportFilters(null, null, null, null),
             records);
@@ -213,19 +213,19 @@ public sealed class ClassReportReaderTests
         // 01:00 UTC == 08:00 UTC+7 (5/10 = 50%)
         var morningClass = GroupClass.CreateScheduled(
             yoga.Id, coach.Id, central.Id, "Morning Flow",
-            new DateTimeOffset(2026, 12, 10, 1, 0, 0, TimeSpan.Zero), 60, 10, "approved", room: "Studio A");
+            new DateTimeOffset(2099, 12, 10, 1, 0, 0, TimeSpan.Zero), 60, 10, "approved", room: "Studio A");
         for (var i = 0; i < 5; i++) morningClass.ReserveSeat();
 
         // 11:00 UTC == 18:00 UTC+7 (10/10 = 100% -> peak hour!)
         var eveningClass1 = GroupClass.CreateScheduled(
             boxing.Id, coach.Id, central.Id, "Evening Boxing",
-            new DateTimeOffset(2026, 12, 10, 11, 0, 0, TimeSpan.Zero), 60, 10, "approved", room: "studio a");
+            new DateTimeOffset(2099, 12, 10, 11, 0, 0, TimeSpan.Zero), 60, 10, "approved", room: "studio a");
         for (var i = 0; i < 10; i++) eveningClass1.ReserveSeat();
 
         // 11:00 UTC == 18:00 UTC+7 (4/10 = 40%, combined 18:00 slot = 14/20 = 70% > 50%)
         var eveningClass2 = GroupClass.CreateScheduled(
             yoga.Id, null, central.Id, "Evening Stretch",
-            new DateTimeOffset(2026, 12, 10, 11, 0, 0, TimeSpan.Zero), 60, 10, "approved", room: null);
+            new DateTimeOffset(2099, 12, 10, 11, 0, 0, TimeSpan.Zero), 60, 10, "approved", room: null);
         for (var i = 0; i < 4; i++) eveningClass2.ReserveSeat();
 
         db.Roles.Add(role);
@@ -238,8 +238,8 @@ public sealed class ClassReportReaderTests
 
         var reader = new ClassReportReader(db);
         var summary = await reader.GetAsync(
-            new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc),
-            new DateTime(2026, 12, 31, 0, 0, 0, DateTimeKind.Utc));
+            new DateTime(2099, 12, 1, 0, 0, 0, DateTimeKind.Utc),
+            new DateTime(2099, 12, 31, 0, 0, 0, DateTimeKind.Utc));
 
         Assert.Equal(3, summary.ActiveClasses);
         Assert.Equal(30, summary.Capacity);
@@ -279,10 +279,114 @@ public sealed class ClassReportReaderTests
     {
         using var db = CreateInMemoryDb();
         var reader = new ClassReportReader(db);
-        var dt = new DateTime(2026, 12, 10, 0, 0, 0, DateTimeKind.Utc);
+        var dt = new DateTime(2099, 12, 10, 0, 0, 0, DateTimeKind.Utc);
 
         await Assert.ThrowsAsync<ValidationException>(() => reader.GetAsync(dt, dt));
         await Assert.ThrowsAsync<ValidationException>(() => reader.GetAsync(dt.AddDays(1), dt));
+    }
+
+    [Fact]
+    public void ProposalRejectionRate_UsesTotalClassesAsDenominator()
+    {
+        var sportId = Guid.NewGuid();
+        var facilityId = Guid.NewGuid();
+        var fromUtc = new DateTime(2099, 12, 1, 0, 0, 0, DateTimeKind.Utc);
+        var toUtc = new DateTime(2099, 12, 31, 0, 0, 0, DateTimeKind.Utc);
+
+        var records = Enumerable.Range(1, 9)
+            .Select(i => new ClassReportRecord(
+                Guid.NewGuid(),
+                $"Approved Class {i}",
+                sportId,
+                "Yoga",
+                facilityId,
+                "Central",
+                "Studio A",
+                null,
+                null,
+                new DateTimeOffset(2099, 12, i, 2, 0, 0, TimeSpan.Zero),
+                60,
+                15,
+                10,
+                Status: true,
+                ApprovalStatus: "approved"))
+            .Append(new ClassReportRecord(
+                Guid.NewGuid(),
+                "Rejected Proposal",
+                sportId,
+                "Yoga",
+                facilityId,
+                "Central",
+                "Studio A",
+                null,
+                null,
+                new DateTimeOffset(2099, 12, 10, 2, 0, 0, TimeSpan.Zero),
+                60,
+                15,
+                0,
+                Status: false,
+                ApprovalStatus: "rejected"))
+            .ToArray();
+
+        var summary = ClassReportAggregator.BuildSummary(
+            fromUtc,
+            toUtc,
+            new DateOnly(2099, 12, 1),
+            new DateOnly(2099, 12, 30),
+            DateTimeOffset.UtcNow,
+            new ClassReportFilters(null, null, null, null),
+            records);
+
+        Assert.Equal(10, summary.TotalClasses);
+        Assert.Equal(9, summary.ActiveClasses);
+        Assert.Equal(0, summary.PendingClasses);
+        Assert.Equal(1, summary.RejectedClasses);
+        Assert.Equal(10m, summary.ProposalRejectionRatePercent);
+    }
+
+    [Fact]
+    public void PeakHour_At23Local_FormatsTimeSlotLabelAs2300To0000()
+    {
+        var sportId = Guid.NewGuid();
+        var facilityId = Guid.NewGuid();
+        var fromUtc = new DateTime(2099, 12, 1, 0, 0, 0, DateTimeKind.Utc);
+        var toUtc = new DateTime(2099, 12, 31, 0, 0, 0, DateTimeKind.Utc);
+
+        // 16:00 UTC == 23:00 UTC+7
+        IReadOnlyList<ClassReportRecord> records =
+        [
+            new(
+                Guid.NewGuid(),
+                "Late Night Conditioning",
+                sportId,
+                "Boxing",
+                facilityId,
+                "Central",
+                "Studio B",
+                null,
+                null,
+                new DateTimeOffset(2099, 12, 10, 16, 0, 0, TimeSpan.Zero),
+                60,
+                10,
+                8,
+                Status: true,
+                ApprovalStatus: "approved")
+        ];
+
+        var summary = ClassReportAggregator.BuildSummary(
+            fromUtc,
+            toUtc,
+            new DateOnly(2099, 12, 1),
+            new DateOnly(2099, 12, 30),
+            DateTimeOffset.UtcNow,
+            new ClassReportFilters(null, null, null, null),
+            records);
+
+        Assert.NotNull(summary.PeakHour);
+        Assert.Equal(23, summary.PeakHour!.Hour);
+        Assert.Equal("23:00 - 00:00", summary.PeakHour.TimeSlotLabel);
+        Assert.Single(summary.PeakHours);
+        Assert.Equal("23:00 - 00:00", summary.PeakHours[0].TimeSlotLabel);
     }
 
     private static SmartGymDbContext CreateInMemoryDb() =>
