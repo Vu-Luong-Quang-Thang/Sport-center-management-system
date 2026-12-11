@@ -22,12 +22,19 @@ import {
   shiftIsoDate,
 } from './reportFormatters';
 
+export interface RevenueQueryState {
+  query: RevenueReportQuery;
+  loading: boolean;
+  hasInvalidRange: boolean;
+}
+
 interface RevenueReportSectionProps {
   packages?: ReportPackageOption[];
   sports?: ReportSportOption[];
   refreshKey?: number;
   showExportActions?: boolean;
   onReportLoaded?: (report: RevenueReportResponse, query: RevenueReportQuery) => void;
+  onQueryStateChange?: (state: RevenueQueryState) => void;
 }
 
 type DatePresetKey = '7d' | '30d' | '90d' | 'month' | 'year' | 'custom';
@@ -41,6 +48,7 @@ export function RevenueReportSection({
   refreshKey = 0,
   showExportActions = true,
   onReportLoaded,
+  onQueryStateChange,
 }: RevenueReportSectionProps = {}) {
   const todayIso = useMemo(() => getVietnamTodayIso(), []);
 
@@ -69,10 +77,15 @@ export function RevenueReportSection({
   const abortRef = useRef<AbortController | null>(null);
   const requestIdRef = useRef(0);
   const onReportLoadedRef = useRef(onReportLoaded);
+  const onQueryStateChangeRef = useRef(onQueryStateChange);
 
   useEffect(() => {
     onReportLoadedRef.current = onReportLoaded;
   }, [onReportLoaded]);
+
+  useEffect(() => {
+    onQueryStateChangeRef.current = onQueryStateChange;
+  }, [onQueryStateChange]);
 
   const needsPackages = packages === undefined;
   const needsSports = sports === undefined;
@@ -114,6 +127,16 @@ export function RevenueReportSection({
     }),
     [fromDate, groupBy, packageId, paymentMethod, sportId, toDate],
   );
+
+  const hasInvalidRange = fromDate > toDate;
+
+  useEffect(() => {
+    onQueryStateChangeRef.current?.({
+      query: activeQuery,
+      loading,
+      hasInvalidRange,
+    });
+  }, [activeQuery, hasInvalidRange, loading]);
 
   const loadReport = useCallback(async () => {
     if (fromDate > toDate) {

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom';
 import {
   Download,
@@ -12,8 +12,8 @@ import {
 } from 'lucide-react';
 import { AlertBanner } from '@/components/ui/AlertBanner';
 import { memberRevenueReportApi } from '../api/memberRevenueReportApi';
-import { MemberReportSection } from '../components/MemberReportSection';
-import { RevenueReportSection } from '../components/RevenueReportSection';
+import { MemberReportSection, type MemberQueryState } from '../components/MemberReportSection';
+import { RevenueReportSection, type RevenueQueryState } from '../components/RevenueReportSection';
 import {
   formatGrowthBadge,
   formatInteger,
@@ -57,8 +57,16 @@ export function MemberRevenueReportsPage() {
     message: string;
   } | null>(null);
 
-  const activeRevenueQueryRef = useRef<RevenueReportQuery>({});
-  const activeMemberQueryRef = useRef<MemberReportQuery>({});
+  const [revenueQueryState, setRevenueQueryState] = useState<RevenueQueryState>({
+    query: {},
+    loading: true,
+    hasInvalidRange: false,
+  });
+  const [memberQueryState, setMemberQueryState] = useState<MemberQueryState>({
+    query: {},
+    loading: true,
+    hasInvalidRange: false,
+  });
 
   const currentDateStr = useMemo(
     () =>
@@ -96,29 +104,53 @@ export function MemberRevenueReportsPage() {
   }, [refreshTick]);
 
   const handleRevenueLoaded = useCallback(
-    (report: RevenueReportResponse, query: RevenueReportQuery) => {
+    (report: RevenueReportResponse, _query: RevenueReportQuery) => {
       setRevenueSummary(report.summary);
-      activeRevenueQueryRef.current = query;
     },
     [],
   );
 
   const handleMemberLoaded = useCallback(
-    (report: MemberReportResponse, query: MemberReportQuery) => {
+    (report: MemberReportResponse, _query: MemberReportQuery) => {
       setMemberSummary(report.summary);
       setExpiringWindowDays(report.expiringWithinDays);
-      activeMemberQueryRef.current = query;
     },
     [],
   );
 
+  const handleRevenueQueryStateChange = useCallback((state: RevenueQueryState) => {
+    setRevenueQueryState(state);
+  }, []);
+
+  const handleMemberQueryStateChange = useCallback((state: MemberQueryState) => {
+    setMemberQueryState(state);
+  }, []);
+
+  const activeTabLoading = isMembersTab ? memberQueryState.loading : revenueQueryState.loading;
+  const activeTabInvalidRange = isMembersTab
+    ? memberQueryState.hasInvalidRange
+    : revenueQueryState.hasInvalidRange;
+  const exportDisabled = exportingFormat !== null || activeTabLoading || activeTabInvalidRange;
+
   const handleTopExport = async (format: ReportExportFormat) => {
+    if (activeTabLoading) {
+      return;
+    }
+
+    if (activeTabInvalidRange) {
+      setHeaderFeedback({
+        variant: 'error',
+        message: 'Ngày bắt đầu không được lớn hơn ngày kết thúc.',
+      });
+      return;
+    }
+
     setExportingFormat(format);
     setHeaderFeedback(null);
     try {
       const fileName = isMembersTab
-        ? await memberRevenueReportApi.downloadMemberReport(activeMemberQueryRef.current, format)
-        : await memberRevenueReportApi.downloadRevenueReport(activeRevenueQueryRef.current, format);
+        ? await memberRevenueReportApi.downloadMemberReport(memberQueryState.query, format)
+        : await memberRevenueReportApi.downloadRevenueReport(revenueQueryState.query, format);
       setHeaderFeedback({
         variant: 'success',
         message: `Đã xuất báo cáo thành công (${fileName}).`,
@@ -157,13 +189,13 @@ export function MemberRevenueReportsPage() {
           <button
             type="button"
             onClick={() => void handleTopExport('pdf')}
-            disabled={exportingFormat !== null}
-            className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-[#e2e8f0] bg-white px-4 py-2.5 text-sm font-bold text-[#64748b] transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-55"
+            disabled={exportDisabled}
+            className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-[#e2e8f0] bg-white px-4 py-2.5 text-sm font-bold text-[#475569] transition-colors hover:bg-slate-50 hover:text-[#0f172a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 disabled:cursor-not-allowed disabled:opacity-55"
           >
             {exportingFormat === 'pdf' ? (
-              <Loader2 className="h-4 w-4 animate-spin text-emerald-600" />
+              <Loader2 className="h-4 w-4 animate-spin text-emerald-600" aria-hidden="true" />
             ) : (
-              <FileText className="h-4 w-4 text-rose-600" />
+              <FileText className="h-4 w-4 text-rose-600" aria-hidden="true" />
             )}
             <span>Xuất PDF</span>
           </button>
@@ -171,13 +203,13 @@ export function MemberRevenueReportsPage() {
           <button
             type="button"
             onClick={() => void handleTopExport('xlsx')}
-            disabled={exportingFormat !== null}
-            className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-[#e2e8f0] bg-white px-4 py-2.5 text-sm font-bold text-[#64748b] transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-55"
+            disabled={exportDisabled}
+            className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-[#e2e8f0] bg-white px-4 py-2.5 text-sm font-bold text-[#475569] transition-colors hover:bg-slate-50 hover:text-[#0f172a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 disabled:cursor-not-allowed disabled:opacity-55"
           >
             {exportingFormat === 'xlsx' ? (
-              <Loader2 className="h-4 w-4 animate-spin text-emerald-600" />
+              <Loader2 className="h-4 w-4 animate-spin text-emerald-600" aria-hidden="true" />
             ) : (
-              <Download className="h-4 w-4 text-emerald-600" />
+              <Download className="h-4 w-4 text-emerald-600" aria-hidden="true" />
             )}
             <span>Xuất báo cáo Excel</span>
           </button>
@@ -185,9 +217,12 @@ export function MemberRevenueReportsPage() {
           <button
             type="button"
             onClick={() => setRefreshTick((t) => t + 1)}
-            className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-emerald-600 px-[18px] py-2.5 text-sm font-bold text-white shadow-sm shadow-emerald-600/20 transition-colors hover:bg-emerald-700"
+            className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-emerald-600 px-[18px] py-2.5 text-sm font-bold text-white shadow-sm shadow-emerald-600/20 transition-colors hover:bg-emerald-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2"
           >
-            <RefreshCw className={`h-4 w-4 ${loadingHeadline ? 'animate-spin' : ''}`} />
+            <RefreshCw
+              className={`h-4 w-4 ${loadingHeadline ? 'animate-spin' : ''}`}
+              aria-hidden="true"
+            />
             <span>Làm mới số liệu</span>
           </button>
         </div>
@@ -203,15 +238,15 @@ export function MemberRevenueReportsPage() {
           <div className="flex items-center justify-between">
             <p className="text-sm font-semibold text-[#64748b]">Doanh thu kỳ báo cáo</p>
             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600">
-              <TrendingUp className="h-4 w-4" />
+              <TrendingUp className="h-4 w-4" aria-hidden="true" />
             </span>
           </div>
-          <p className="truncate text-[26px] leading-tight font-extrabold text-[#0f172a]">
+          <p className="truncate text-[26px] leading-tight font-extrabold text-[#0f172a] tabular-nums">
             {revenueSummary ? formatVndExact(revenueSummary.totalRevenue) : '--'}
           </p>
           <div className="flex flex-wrap items-center gap-2">
             <span
-              className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
+              className={`rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums ${
                 revenueGrowth?.tone === 'negative'
                   ? 'bg-rose-50 text-rose-700'
                   : 'bg-emerald-50 text-emerald-700'
@@ -219,7 +254,7 @@ export function MemberRevenueReportsPage() {
             >
               {revenueGrowth ? revenueGrowth.label : '--'}
             </span>
-            <span className="truncate text-[13px] text-[#64748b]">
+            <span className="truncate text-[13px] text-[#64748b] tabular-nums">
               kỳ trước: {revenueSummary ? formatVndExact(revenueSummary.previousPeriodRevenue) : '--'}
             </span>
           </div>
@@ -229,17 +264,23 @@ export function MemberRevenueReportsPage() {
           <div className="flex items-center justify-between">
             <p className="text-sm font-semibold text-[#64748b]">Hội viên đang hoạt động</p>
             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600">
-              <Users className="h-4 w-4" />
+              <Users className="h-4 w-4" aria-hidden="true" />
             </span>
           </div>
-          <p className="text-[26px] leading-tight font-extrabold text-[#0f172a]">
-            {memberSummary ? `${formatInteger(memberSummary.totalMembers)} người` : '-- người'}
+          <p className="text-[26px] leading-tight font-extrabold text-[#0f172a] tabular-nums">
+            {memberSummary
+              ? `${formatInteger(memberSummary.activeAccountMembers)} người`
+              : '-- người'}
           </p>
           <div className="flex flex-wrap items-center gap-2">
-            <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700">
-              {memberSummary ? `+${formatInteger(memberSummary.newMembersInPeriod)}` : '--'}
+            <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700 tabular-nums">
+              {memberSummary ? `+${formatInteger(memberSummary.newMembersInPeriod)} mới` : '--'}
             </span>
-            <span className="text-[13px] text-[#64748b]">hội viên mới trong kỳ</span>
+            <span className="truncate text-[13px] text-[#64748b] tabular-nums">
+              {memberSummary
+                ? `tổng ${formatInteger(memberSummary.totalMembers)} hội viên`
+                : 'hội viên mới trong kỳ'}
+            </span>
           </div>
         </div>
 
@@ -247,19 +288,19 @@ export function MemberRevenueReportsPage() {
           <div className="flex items-center justify-between">
             <p className="text-sm font-semibold text-[#64748b]">Hóa đơn & gói hiệu lực</p>
             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600">
-              <Receipt className="h-4 w-4" />
+              <Receipt className="h-4 w-4" aria-hidden="true" />
             </span>
           </div>
-          <p className="text-[26px] leading-tight font-extrabold text-[#0f172a]">
+          <p className="text-[26px] leading-tight font-extrabold text-[#0f172a] tabular-nums">
             {memberSummary
               ? `${formatInteger(memberSummary.activeSubscriptionsCount)} gói`
               : '-- gói'}
           </p>
           <div className="flex flex-wrap items-center gap-2">
-            <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700">
+            <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700 tabular-nums">
               {revenueSummary ? `${formatInteger(revenueSummary.completedInvoiceCount)} HĐ` : '--'}
             </span>
-            <span className="truncate text-[13px] text-[#64748b]">
+            <span className="truncate text-[13px] text-[#64748b] tabular-nums">
               chờ thu: {revenueSummary ? formatVndExact(revenueSummary.pendingRevenue) : '--'}
             </span>
           </div>
@@ -269,14 +310,14 @@ export function MemberRevenueReportsPage() {
           <div className="flex items-center justify-between">
             <p className="text-sm font-semibold text-[#64748b]">Tỷ lệ giữ chân</p>
             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-700">
-              <Repeat className="h-4 w-4" />
+              <Repeat className="h-4 w-4" aria-hidden="true" />
             </span>
           </div>
-          <p className="text-[26px] leading-tight font-extrabold text-[#0f172a]">
+          <p className="text-[26px] leading-tight font-extrabold text-[#0f172a] tabular-nums">
             {memberSummary ? formatPercent(memberSummary.renewalRatePercent) : '--%'}
           </p>
           <div className="flex flex-wrap items-center gap-2">
-            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-700">
+            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-700 tabular-nums">
               {memberSummary ? `${formatInteger(memberSummary.expiringSoonCount)} sắp hết hạn` : '--'}
             </span>
             <span className="text-[13px] text-[#64748b]">trong {expiringWindowDays} ngày tới</span>
@@ -292,9 +333,9 @@ export function MemberRevenueReportsPage() {
             to={tab.to}
             end={tab.end}
             className={({ isActive }) =>
-              `pb-3 text-sm transition-colors ${
+              `rounded-t pb-3 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                 isActive
-                  ? 'border-b-2 border-emerald-600 font-bold text-emerald-600'
+                  ? 'border-b-2 border-emerald-600 font-bold text-emerald-700'
                   : 'font-medium text-[#64748b] hover:text-slate-800'
               }`
             }
@@ -315,6 +356,7 @@ export function MemberRevenueReportsPage() {
               refreshKey={refreshTick}
               showExportActions={false}
               onReportLoaded={handleRevenueLoaded}
+              onQueryStateChange={handleRevenueQueryStateChange}
             />
           }
         />
@@ -327,6 +369,7 @@ export function MemberRevenueReportsPage() {
               refreshKey={refreshTick}
               showExportActions={false}
               onReportLoaded={handleMemberLoaded}
+              onQueryStateChange={handleMemberQueryStateChange}
             />
           }
         />

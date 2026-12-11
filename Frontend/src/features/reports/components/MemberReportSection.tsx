@@ -22,18 +22,26 @@ import {
   shiftIsoDate,
 } from './reportFormatters';
 
+export interface MemberQueryState {
+  query: MemberReportQuery;
+  loading: boolean;
+  hasInvalidRange: boolean;
+}
+
 interface MemberReportSectionProps {
   packages?: ReportPackageOption[];
   sports?: ReportSportOption[];
   refreshKey?: number;
   showExportActions?: boolean;
   onReportLoaded?: (report: MemberReportResponse, query: MemberReportQuery) => void;
+  onQueryStateChange?: (state: MemberQueryState) => void;
 }
 
 type DatePresetKey = '7d' | '30d' | '90d' | 'month' | 'year' | 'custom';
 
-const DONUT_COLORS = ['#059669', '#10b981', '#334155', '#64748b', '#94a3b8'];
+const DONUT_COLORS = ['#059669', '#10b981', '#334155', '#64748b', '#94a3b8', '#cbd5e1'];
 const CIRCUMFERENCE = 2 * Math.PI * 50;
+const MAX_TOP_PACKAGES = 5;
 const ITEMS_PER_PAGE = 7;
 
 export function MemberReportSection({
@@ -42,6 +50,7 @@ export function MemberReportSection({
   refreshKey = 0,
   showExportActions = true,
   onReportLoaded,
+  onQueryStateChange,
 }: MemberReportSectionProps = {}) {
   const todayIso = useMemo(() => getVietnamTodayIso(), []);
 
@@ -70,10 +79,15 @@ export function MemberReportSection({
   const abortRef = useRef<AbortController | null>(null);
   const requestIdRef = useRef(0);
   const onReportLoadedRef = useRef(onReportLoaded);
+  const onQueryStateChangeRef = useRef(onQueryStateChange);
 
   useEffect(() => {
     onReportLoadedRef.current = onReportLoaded;
   }, [onReportLoaded]);
+
+  useEffect(() => {
+    onQueryStateChangeRef.current = onQueryStateChange;
+  }, [onQueryStateChange]);
 
   const needsPackages = packages === undefined;
   const needsSports = sports === undefined;
@@ -115,6 +129,16 @@ export function MemberReportSection({
     }),
     [expiringWithinDays, fromDate, groupBy, packageId, sportId, toDate],
   );
+
+  const hasInvalidRange = fromDate > toDate;
+
+  useEffect(() => {
+    onQueryStateChangeRef.current?.({
+      query: activeQuery,
+      loading,
+      hasInvalidRange,
+    });
+  }, [activeQuery, hasInvalidRange, loading]);
 
   const loadReport = useCallback(async () => {
     if (fromDate > toDate) {
@@ -217,11 +241,41 @@ export function MemberReportSection({
     currentPage * ITEMS_PER_PAGE,
   );
 
-  const packageBreakdown = (report?.byPackage ?? []).slice(0, 5);
+  const allPackages = report?.byPackage ?? [];
   const packageTotal = useMemo(
-    () => packageBreakdown.reduce((sum, p) => sum + p.activeSubscriptions, 0),
-    [packageBreakdown],
+    () => allPackages.reduce((sum, p) => sum + p.activeSubscriptions, 0),
+    [allPackages],
   );
+
+  const packageBreakdown = useMemo(() => {
+    if (allPackages.length <= MAX_TOP_PACKAGES) {
+      return allPackages;
+    }
+
+    const topPackages = allPackages.slice(0, MAX_TOP_PACKAGES);
+    const remainingPackages = allPackages.slice(MAX_TOP_PACKAGES);
+    const otherActiveSubs = remainingPackages.reduce((sum, p) => sum + p.activeSubscriptions, 0);
+    const otherTotalSubs = remainingPackages.reduce(
+      (sum, p) => sum + p.totalSubscriptionsInPeriod,
+      0,
+    );
+    const otherActiveMembers = remainingPackages.reduce((sum, p) => sum + p.activeMembers, 0);
+    const otherSharePercent =
+      packageTotal === 0 ? 0 : Math.round((otherActiveSubs / packageTotal) * 1000) / 10;
+
+    return [
+      ...topPackages,
+      {
+        packageId: '__other__',
+        packageName: `Khác (${remainingPackages.length} gói)`,
+        packageType: 'other',
+        activeSubscriptions: otherActiveSubs,
+        totalSubscriptionsInPeriod: otherTotalSubs,
+        activeMembers: otherActiveMembers,
+        sharePercent: otherSharePercent,
+      },
+    ];
+  }, [allPackages, packageTotal]);
 
   const donutSegments = useMemo(() => {
     let offset = 0;
@@ -640,7 +694,12 @@ export function MemberReportSection({
               <>
                 <div className="flex h-36 items-center justify-center">
                   <div className="relative size-[130px]">
-                    <svg viewBox="0 0 130 130" className="size-full">
+                    <svg
+                      viewBox="0 0 130 130"
+                      className="size-full"
+                      role="img"
+                      aria-label={`Biểu đồ phân bổ ${formatInteger(packageTotal)} gói tập hiệu lực theo loại gói`}
+                    >
                       <circle
                         cx="65"
                         cy="65"
@@ -666,7 +725,7 @@ export function MemberReportSection({
                     </svg>
                     <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
                       <span className="text-[10px] text-[#64748b]">Gói hiệu lực</span>
-                      <span className="text-[15px] font-extrabold text-[#0f172a]">
+                      <span className="text-[15px] font-extrabold text-[#0f172a] tabular-nums">
                         {formatInteger(packageTotal)}
                       </span>
                     </div>
@@ -688,7 +747,7 @@ export function MemberReportSection({
                           {segment.packageName}
                         </span>
                       </div>
-                      <span className="shrink-0 text-[12px] font-bold text-[#0f172a]">
+                      <span className="shrink-0 text-[12px] font-bold text-[#0f172a] tabular-nums">
                         {formatPercent(segment.sharePercent)}
                       </span>
                     </div>
