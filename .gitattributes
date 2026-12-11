@@ -11,6 +11,7 @@
 *.jsx text eol=lf
 *.json text eol=lf
 *.md text eol=lf
+.agents/skills/** text eol=lf
 *.png binary
 *.jpg binary
 *.jpeg binary
