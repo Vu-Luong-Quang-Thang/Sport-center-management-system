@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { NavLink, Navigate, Route, Routes } from 'react-router-dom';
-import { CalendarDays, CalendarPlus, CheckSquare, ClipboardList, RefreshCw } from 'lucide-react';
+import { CalendarDays, CalendarPlus, CheckSquare, ClipboardList, RefreshCw, Users } from 'lucide-react';
 import { AlertBanner } from '@/components/ui/AlertBanner';
 import { useAuth } from '@/features/auth';
 import { ApiError } from '@/lib/apiClient';
@@ -8,6 +8,8 @@ import { ROLE_LABELS, USER_ROLES } from '@/lib/roles';
 import { schedulingApi } from '../api/schedulingApi';
 import { ClassDetailModal } from '../components/ClassDetailModal';
 import { ClassesDirectoryPanel } from '../components/ClassesDirectoryPanel';
+import { CoachMembersPanel } from '../components/CoachMembersPanel';
+import { CoachSchedulePanel } from '../components/CoachSchedulePanel';
 import { MyProposalsPanel } from '../components/MyProposalsPanel';
 import { PendingProposalsPanel } from '../components/PendingProposalsPanel';
 import { ScheduleBuilderForm } from '../components/ScheduleBuilderForm';
@@ -93,78 +95,101 @@ export function SchedulingModulePage() {
       ]
     : isCoach
       ? [
-          { to: '/scheduling', label: 'Lớp & Đề xuất của tôi', icon: ClipboardList, end: true },
+          { to: '/scheduling', label: 'Lịch giảng dạy', icon: CalendarDays, end: true },
+          { to: '/scheduling/proposals', label: 'Đề xuất của tôi', icon: ClipboardList, end: false },
           { to: '/scheduling/propose', label: 'Đề xuất mở lớp', icon: CalendarPlus, end: false },
+          { to: '/scheduling/members', label: 'Học viên phụ trách', icon: Users, end: false },
           { to: '/scheduling/directory', label: 'Lịch lớp trung tâm', icon: CalendarDays, end: false },
         ]
       : [{ to: '/scheduling', label: 'Lịch lớp trung tâm', icon: CalendarDays, end: true }];
 
+  const activeSportsCount = sports.filter((s) => s.isActive).length;
+  const activeFacilitiesCount = facilities.filter((f) => f.isActive).length;
+
   return (
     <div className="space-y-6">
-      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs sm:p-6">
-        <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
-          <div className="space-y-1">
-            <div className="inline-flex items-center gap-2 rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">
+      <div className="relative overflow-hidden rounded-2xl border border-slate-800 bg-gradient-to-r from-slate-950 via-slate-900 to-slate-800 p-6 text-white shadow-md">
+        <div className="pointer-events-none absolute -top-12 -right-12 h-56 w-56 rounded-full bg-emerald-500/15 blur-3xl" />
+
+        <div className="relative z-10 flex flex-col justify-between gap-5 lg:flex-row lg:items-center">
+          <div className="space-y-1.5">
+            <div className="inline-flex items-center gap-2 rounded-full border border-emerald-400/30 bg-emerald-500/20 px-3 py-1 text-xs font-semibold text-emerald-300">
               <CalendarDays className="h-3.5 w-3.5" />
-              <span>Quản lý lớp học · {role ? ROLE_LABELS[role] : 'Nhân sự'}</span>
+              <span>Flow 2 · Lịch lớp · {role ? ROLE_LABELS[role] : 'Nhân sự'}</span>
             </div>
-            <h1 className="pt-1 text-2xl font-extrabold tracking-tight text-slate-900">
+            <h1 className="pt-1 text-2xl font-extrabold tracking-tight text-white">
               Quản lý Lịch lớp, Xem trước & Đề xuất mở lớp
             </h1>
-            <p className="max-w-3xl text-sm text-slate-600">
+            <p className="max-w-3xl text-sm text-slate-300">
               {isManager
                 ? 'Tạo lớp đơn hoặc định kỳ theo tuần, xem trước lịch dự kiến, dời lịch hoặc hủy lớp và duyệt đề xuất từ huấn luyện viên.'
                 : isCoach
-                  ? 'Gửi đề xuất mở lớp mới (tối thiểu trước 24 giờ), xem trước lịch lặp, theo dõi phê duyệt và xem danh sách học viên lớp phụ trách.'
+                  ? 'Theo dõi lịch giảng dạy theo tuần, quản lý sĩ số học viên từng lớp và gửi đề xuất mở lớp mới (tối thiểu trước 24 giờ).'
                   : 'Tra cứu lịch lớp toàn trung tâm và danh sách học viên đã đăng ký.'}
             </p>
           </div>
 
-          <button
-            type="button"
-            onClick={() => {
-              void loadReferences();
-              triggerRefreshAll();
-            }}
-            disabled={loadingRefs}
-            className="inline-flex shrink-0 items-center gap-2 self-start rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-60 lg:self-center"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${loadingRefs ? 'animate-spin' : ''}`} />
-            Đồng bộ dữ liệu
-          </button>
+          <div className="flex shrink-0 flex-wrap items-center gap-2.5">
+            <div className="rounded-xl border border-white/10 bg-slate-950/60 px-3.5 py-2 backdrop-blur-sm">
+              <p className="text-base font-extrabold text-emerald-400 tabular-nums">{activeSportsCount}</p>
+              <p className="text-[11px] text-slate-300">Bộ môn mở</p>
+            </div>
+            <div className="rounded-xl border border-white/10 bg-slate-950/60 px-3.5 py-2 backdrop-blur-sm">
+              <p className="text-base font-extrabold text-emerald-400 tabular-nums">{activeFacilitiesCount}</p>
+              <p className="text-[11px] text-slate-300">Cơ sở mở</p>
+            </div>
+            {isManager ? (
+              <div className="rounded-xl border border-white/10 bg-slate-950/60 px-3.5 py-2 backdrop-blur-sm">
+                <p className="text-base font-extrabold text-amber-300 tabular-nums">{pendingProposals.length}</p>
+                <p className="text-[11px] text-slate-300">Chờ duyệt</p>
+              </div>
+            ) : null}
+            <button
+              type="button"
+              onClick={() => {
+                void loadReferences();
+                triggerRefreshAll();
+              }}
+              disabled={loadingRefs}
+              className="inline-flex items-center gap-2 rounded-xl border border-white/15 bg-white/10 px-4 py-2.5 text-xs font-semibold text-white backdrop-blur-sm transition-colors hover:bg-white/20 disabled:opacity-60"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${loadingRefs ? 'animate-spin' : ''}`} />
+              Đồng bộ dữ liệu
+            </button>
+          </div>
         </div>
-
-        <nav
-          aria-label="Phân hệ lịch lớp học"
-          className="mt-5 flex flex-wrap gap-2 border-t border-slate-100 pt-4"
-        >
-          {tabs.map((tab) => {
-            const Icon = tab.icon;
-            return (
-              <NavLink
-                key={tab.to}
-                to={tab.to}
-                end={tab.end}
-                className={({ isActive }) =>
-                  `inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-colors ${
-                    isActive
-                      ? 'bg-slate-900 text-white shadow-xs'
-                      : 'border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
-                  }`
-                }
-              >
-                <Icon className="h-4 w-4" />
-                <span>{tab.label}</span>
-                {typeof tab.badge === 'number' && tab.badge > 0 ? (
-                  <span className="rounded-full bg-amber-400 px-2 py-0.5 text-[11px] font-extrabold text-slate-950">
-                    {tab.badge}
-                  </span>
-                ) : null}
-              </NavLink>
-            );
-          })}
-        </nav>
       </div>
+
+      <nav
+        aria-label="Phân hệ lịch lớp học"
+        className="flex flex-wrap gap-2 rounded-2xl border border-slate-200 bg-white p-2 shadow-xs"
+      >
+        {tabs.map((tab) => {
+          const Icon = tab.icon;
+          return (
+            <NavLink
+              key={tab.to}
+              to={tab.to}
+              end={tab.end}
+              className={({ isActive }) =>
+                `inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-colors ${
+                  isActive
+                    ? 'bg-slate-900 text-white shadow-xs'
+                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                }`
+              }
+            >
+              <Icon className="h-4 w-4" />
+              <span>{tab.label}</span>
+              {typeof tab.badge === 'number' && tab.badge > 0 ? (
+                <span className="rounded-full bg-amber-400 px-2 py-0.5 text-[11px] font-extrabold text-slate-950">
+                  {tab.badge}
+                </span>
+              ) : null}
+            </NavLink>
+          );
+        })}
+      </nav>
 
       {refError ? <AlertBanner variant="error" title="Lỗi tải danh mục" message={refError} /> : null}
       {bannerSuccess ? <AlertBanner variant="success" title="Cập nhật thành công" message={bannerSuccess} /> : null}
@@ -219,6 +244,16 @@ export function SchedulingModulePage() {
             <Route
               index
               element={
+                <CoachSchedulePanel
+                  coachId={coachId}
+                  refreshSignal={refreshSignal}
+                  onSelectDetail={setDetailClassId}
+                />
+              }
+            />
+            <Route
+              path="proposals"
+              element={
                 <MyProposalsPanel
                   refreshSignal={refreshSignal}
                   onSelectDetail={setDetailClassId}
@@ -240,6 +275,12 @@ export function SchedulingModulePage() {
                     )
                   }
                 />
+              }
+            />
+            <Route
+              path="members"
+              element={
+                <CoachMembersPanel coachId={coachId} refreshSignal={refreshSignal} />
               }
             />
             <Route
