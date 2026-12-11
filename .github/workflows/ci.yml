@@ -57,3 +57,76 @@ jobs:
             npm install
           fi
           npm run build
+
+  ai-skills:
+    name: AI Skills Validation
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Validate skill discovery & licenses
+        run: |
+          test -f .agents/skills/THIRD_PARTY_LICENSES.md
+          node -e "
+            const fs = require('fs');
+            const path = require('path');
+            const root = '.agents/skills';
+            const dirs = fs.readdirSync(root, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name);
+            const errors = [];
+            for (const dir of dirs) {
+              const skillPath = path.join(root, dir, 'SKILL.md');
+              if (!fs.existsSync(skillPath)) {
+                errors.push(dir + ': missing SKILL.md');
+                continue;
+              }
+              const text = fs.readFileSync(skillPath, 'utf8');
+              const match = text.match(/^---\r?\n([\s\S]*?)\r?\n---/);
+              if (!match || !/^name:\s*\S/m.test(match[1]) || !/^description:\s*\S/m.test(match[1])) {
+                errors.push(dir + ': invalid frontmatter (requires name and description)');
+              }
+            }
+            if (errors.length > 0) {
+              console.error(errors.join('\n'));
+              process.exit(1);
+            }
+            console.log('Skill discovery smoke test passed:', dirs.length, 'skills');
+          "
+
+      - name: Validate JS/CJS/MJS scripts
+        run: |
+          set -euo pipefail
+          while IFS= read -r -d '' file; do
+            echo "node --check $file"
+            node --check "$file"
+          done < <(find .agents/skills -type f \( -name '*.js' -o -name '*.cjs' -o -name '*.mjs' \) -print0)
+
+      - name: Validate Shell scripts
+        run: |
+          set -euo pipefail
+          while IFS= read -r -d '' file; do
+            echo "bash -n $file"
+            bash -n "$file"
+          done < <(find .agents/skills -type f -name '*.sh' -print0)
+
+      - name: Validate Python scripts & ui-ux-pro-max smoke test
+        run: |
+          set -euo pipefail
+          while IFS= read -r -d '' file; do
+            echo "python3 -m py_compile $file"
+            python3 -m py_compile "$file"
+          done < <(find .agents/skills -type f -name '*.py' -print0)
+          if [ -f .agents/skills/ui-ux-pro-max/scripts/search.py ]; then
+            python3 .agents/skills/ui-ux-pro-max/scripts/search.py "fitness gym dashboard" --design-system -p "SmartGym" > /dev/null
+            echo "ui-ux-pro-max search.py smoke test passed"
+          fi
+
+      - name: Check trailing whitespace in skills
+        run: |
+          git diff --check 4b825dc642cb6eb9a060e54bf8d69288fbee4904 HEAD -- .agents/skills

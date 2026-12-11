@@ -14,6 +14,11 @@ This directory contains project-scoped `SKILL.md` packages automatically discove
 | **Agent Skills** | `ionodeionode/agent-skills` (upstream: `addyosmani/agent-skills`, MIT) | 26 | Lifecycle & frontend quality skills including `frontend-ui-engineering`, `accessibility-engineering`, `api-and-interface-design`, `code-review-and-quality`, `code-simplification`, `performance-optimization`, `security-and-hardening`, and `test-driven-development`. |
 | **Superpowers** | `ionodeionode/superpowers` (upstream: `obra/superpowers`, MIT) | 15 | Structured agentic workflows including `brainstorming`, `writing-plans`, `executing-plans`, `systematic-debugging`, `verification-before-completion`, `requesting-code-review`, `receiving-code-review`, and `superpowers-test-driven-development`. |
 
+## Licenses & Automated Validation
+
+- **Third-Party Attribution:** Full verbatim MIT copyright and permission notices for all four upstream suites are maintained in [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md).
+- **CI Checks:** `.github/workflows/ci.yml` (`AI Skills Validation`) verifies skill discovery frontmatter (`SKILL.md`), `node --check` on JS/CJS/MJS scripts, `bash -n` on shell scripts, `python3 -m py_compile` + `ui-ux-pro-max` search smoke test, and clean diff whitespace.
+
 ## Naming & Environment Notes
 
 1. **Deduplicated TDD Skill Name:** Both `agent-skills` and `superpowers` ship a `test-driven-development` skill. To preserve both without collision:
