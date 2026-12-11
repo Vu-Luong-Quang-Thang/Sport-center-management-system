@@ -24,7 +24,7 @@ Read `context.md` for project scope, roles, and core flows, and follow `CONTRIBU
 - Use branch prefixes `feature/<short-name>`, `fix/<short-name>`, or `docs/<short-name>`.
 - Keep commits focused on a single logical change; never bundle unrelated edits.
 - Link every Pull Request to an issue (`Closes #<issue-number>`) and complete `.github/PULL_REQUEST_TEMPLATE.md`.
-- Shared team skills live in `.agents/skills/` (check there before drafting team artifacts such as GitHub Issues).
+- Shared team skills live in `.agents/skills/` (see `.agents/skills/README.md` and Section 5 below).
 
 ## 4. Verification Before Finishing
 When modifying application code (as applicable):
@@ -34,3 +34,11 @@ When modifying application code (as applicable):
 - Frontend:
   - `npm run build` (inside `Frontend/`)
 - For database changes, verify EF Core migrations; for API changes, update Swagger/endpoint docs; for UI or diagram changes, include screenshots or updated previews.
+
+## 5. Shared AI Agent Skills (`.agents/skills/`)
+Activate relevant skills from `.agents/skills/` on demand according to the task:
+- **GitHub Issues:** `github-issue-writer` before drafting or breaking down GitHub Issues.
+- **Frontend UI/UX & Accessibility:** `ui-ux-pro-max`, `frontend-ui-engineering`, and `accessibility-engineering` when designing, building, or polishing React + Tailwind CSS interfaces, dashboards, charts, forms, and responsive layouts. (If Python 3 is unavailable on Windows for `ui-ux-pro-max/scripts/search.py`, read `ui-ux-pro-max/references/*.md` and search `ui-ux-pro-max/data/*.csv` directly.)
+- **Minimalist Code & Reviews (`ponytail` & `agent-skills`):** `ponytail`, `code-simplification`, `ponytail-review`, and `code-review-and-quality` to prefer reusing existing SCMS components/utilities, avoid unnecessary abstractions or unapproved packages, and check callers outside the diff.
+- **Planning, Debugging & Verification (`superpowers` & `agent-skills`):** `brainstorming`, `writing-plans`, `systematic-debugging`, `test-driven-development` / `superpowers-test-driven-development`, and `verification-before-completion` before declaring complex tasks done.
+- **Repository Precedence:** Rules in this `AGENTS.md`, `context.md`, `Backend/ARCHITECTURE.md`, and `Frontend/ARCHITECTURE.md` always override generic stack or workflow suggestions inside third-party skills.
