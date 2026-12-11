@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { Award, CheckCircle2, Sparkles } from 'lucide-react';
 import { AlertBanner } from '@/components/ui/AlertBanner';
 import { ApiProblemAlert } from '@/components/ui/ApiProblemAlert';
 import { LoadingScreen } from '@/components/ui/LoadingScreen';
@@ -6,7 +7,7 @@ import { useAuth } from '@/features/auth';
 import { USER_ROLES } from '@/lib/roles';
 import { membershipApi, type PackageItem, type PackageWrite, type SportItem, type SubscriptionItem, type UserProfile, type UserProfileUpdate } from '../api/membershipApi';
 
-const inputClass = 'w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900';
+const inputClass = 'w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-emerald-500 focus:outline-none';
 const today = new Date().toISOString().slice(0, 10);
 const createEmptyPackageForm = () => ({ id: '', name: '', tagline: '', packageType: 'membership', monthlyPrice: '', yearlyPrice: '', description: '', featuresText: '', benefitsText: '', sportIds: [] as string[], catalogJson: '' });
 
@@ -139,15 +140,72 @@ export function MembershipsModulePage() {
 
   if (loading) return <LoadingScreen />;
 
-  return <div className="space-y-5">
+  return <div className="space-y-6">
     <header className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
-      <h1 className="mt-1 text-2xl font-bold text-slate-900">Hồ sơ và gói hội viên</h1>
+      <p className="text-[11px] font-extrabold tracking-[1.5px] text-emerald-600 uppercase">Hồ sơ & Gói tập</p>
+      <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-slate-900">Hồ sơ và gói hội viên</h1>
       <p className="mt-1 text-sm text-slate-600">Quản lý hồ sơ của bạn, đăng ký/gia hạn/hủy subscription và quản trị danh mục package nếu có quyền quản lý.</p>
     </header>
     {error !== null && <ApiProblemAlert error={error} fallback="Không thể tải hoặc lưu dữ liệu." />}{notice && <AlertBanner variant="success" message={notice} />}
 
-    {profile && <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
-      <h2 className="text-lg font-bold text-slate-900">Hồ sơ cá nhân</h2><p className="mb-4 text-xs text-slate-500">Mã hội viên: {profile.memberCode ?? '—'}</p>
+    {profile && profile.role === USER_ROLES.COACH && (
+      <section className="relative overflow-hidden rounded-2xl border border-slate-800 bg-gradient-to-r from-slate-950 via-slate-900 to-slate-800 p-6 text-white shadow-lg">
+        <div className="pointer-events-none absolute -top-12 -right-12 h-56 w-56 rounded-full bg-emerald-500/15 blur-3xl" />
+        <div className="relative z-10 flex flex-col justify-between gap-5 sm:flex-row sm:items-center">
+          <div className="flex items-start gap-4">
+            <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-emerald-500/20 text-xl font-black text-emerald-300 ring-1 ring-emerald-400/30">
+              {profile.avatarUrl ? (
+                <img src={profile.avatarUrl} alt={profile.fullName} className="h-full w-full rounded-2xl object-cover" />
+              ) : (
+                profile.fullName.trim().slice(0, 2).toUpperCase()
+              )}
+            </div>
+            <div className="space-y-1.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/30 bg-emerald-500/20 px-2.5 py-0.5 text-xs font-semibold text-emerald-300">
+                  <Sparkles className="h-3 w-3" />
+                  Huấn luyện viên
+                </span>
+                {profile.coachExperienceYears !== null && (
+                  <span className="rounded-full bg-white/10 px-2.5 py-0.5 text-xs font-semibold text-slate-200">
+                    {profile.coachExperienceYears} năm kinh nghiệm
+                  </span>
+                )}
+              </div>
+              <h2 className="text-xl font-extrabold text-white">{profile.fullName}</h2>
+              {profile.coachBio && <p className="max-w-2xl text-xs leading-relaxed text-slate-300">{profile.coachBio}</p>}
+              {(profile.coachSpecialties || profile.coachCertifications) && (
+                <div className="flex flex-wrap gap-1.5 pt-1">
+                  {(profile.coachSpecialties ?? '').split(',').map((s) => s.trim()).filter(Boolean).map((spec) => (
+                    <span key={spec} className="rounded-lg bg-slate-800 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-300 ring-1 ring-slate-700">
+                      {spec}
+                    </span>
+                  ))}
+                  {(profile.coachCertifications ?? '').split(',').map((c) => c.trim()).filter(Boolean).map((cert) => (
+                    <span key={cert} className="inline-flex items-center gap-1 rounded-lg bg-white/10 px-2.5 py-0.5 text-[11px] font-medium text-slate-200">
+                      <Award className="h-3 w-3 text-emerald-400" />
+                      {cert}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      </section>
+    )}
+
+    {profile && <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
+      <div className="mb-4 flex items-center justify-between gap-2">
+        <div>
+          <h2 className="text-lg font-bold text-slate-900">Hồ sơ cá nhân</h2>
+          <p className="text-xs text-slate-500">Mã định danh: {profile.memberCode ?? '—'}</p>
+        </div>
+        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">
+          <CheckCircle2 className="h-3.5 w-3.5" />
+          Đang hoạt động
+        </span>
+      </div>
       <form onSubmit={saveProfile} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         <label className="text-xs font-medium text-slate-600">Họ tên<input name="fullName" required defaultValue={profile.fullName} className={`${inputClass} mt-1`} /></label>
         <label className="text-xs font-medium text-slate-600">Email *<input name="email" type="email" required defaultValue={profile.email ?? ''} className={`${inputClass} mt-1`} /></label>
@@ -167,7 +225,7 @@ export function MembershipsModulePage() {
           <label className="text-xs font-medium text-slate-600">Số năm kinh nghiệm<input name="coachExperienceYears" type="number" min="0" defaultValue={profile.coachExperienceYears ?? ''} className={`${inputClass} mt-1`} /></label>
           <label className="text-xs font-medium text-slate-600 sm:col-span-2">Giới thiệu chuyên môn<textarea name="coachBio" rows={3} defaultValue={profile.coachBio ?? ''} className={`${inputClass} mt-1`} /></label>
         </>}
-        <div className="flex items-end"><button disabled={saving} className="rounded-lg bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-60">Lưu hồ sơ</button></div>
+        <div className="flex items-end"><button disabled={saving} className="rounded-xl bg-emerald-600 px-5 py-2 text-sm font-bold text-white transition-colors hover:bg-emerald-700 disabled:opacity-60">Lưu hồ sơ</button></div>
       </form>
     </section>}
 
@@ -223,7 +281,7 @@ export function MembershipsModulePage() {
         <label className="text-xs font-medium text-slate-600">Features (mỗi dòng một mục; thêm ! đầu dòng để đánh dấu nổi bật)<textarea rows={3} value={packageForm.featuresText} onChange={(e) => setPackageForm({ ...packageForm, featuresText: e.target.value })} className={`${inputClass} mt-1`} /></label>
         <label className="text-xs font-medium text-slate-600">Benefits (mỗi dòng Loại | Mô tả)<textarea rows={3} value={packageForm.benefitsText} onChange={(e) => setPackageForm({ ...packageForm, benefitsText: e.target.value })} className={`${inputClass} mt-1`} /></label>
         <label className="text-xs font-medium text-slate-600">Catalog JSON (tùy chọn)<textarea rows={3} value={packageForm.catalogJson} onChange={(e) => setPackageForm({ ...packageForm, catalogJson: e.target.value })} className={`${inputClass} mt-1 font-mono`} /></label>
-        <div className="flex items-end gap-2"><button disabled={saving} className="rounded-lg bg-teal-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">{editingPackage ? 'Lưu package' : 'Tạo package'}</button>{editingPackage && <button type="button" onClick={() => { setEditingPackage(null); setPackageForm(createEmptyPackageForm()); }} className="rounded-lg border px-4 py-2 text-sm">Hủy sửa</button>}</div>
+        <div className="flex items-end gap-2"><button disabled={saving} className="rounded-xl bg-emerald-600 px-4 py-2 text-sm font-bold text-white hover:bg-emerald-700 disabled:opacity-60">{editingPackage ? 'Lưu package' : 'Tạo package'}</button>{editingPackage && <button type="button" onClick={() => { setEditingPackage(null); setPackageForm(createEmptyPackageForm()); }} className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">Hủy sửa</button>}</div>
       </form>
     </section>}
     {selectedPackage && <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setSelectedPackage(null); }}>
