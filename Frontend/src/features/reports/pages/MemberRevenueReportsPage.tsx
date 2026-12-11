@@ -12,6 +12,8 @@ import {
 } from 'lucide-react';
 import { AlertBanner } from '@/components/ui/AlertBanner';
 import { memberRevenueReportApi } from '../api/memberRevenueReportApi';
+import { BookingReportSection } from '../components/BookingReportSection';
+import { ClassReportSection } from '../components/ClassReportSection';
 import { MemberReportSection, type MemberQueryState } from '../components/MemberReportSection';
 import { RevenueReportSection, type RevenueQueryState } from '../components/RevenueReportSection';
 import {
@@ -34,11 +36,16 @@ import type {
 const REPORT_TABS = [
   { to: '/reports', label: 'Tổng quan doanh thu', end: true },
   { to: '/reports/members', label: 'Phân tích hội viên', end: false },
+  { to: '/reports/classes', label: 'Hiệu suất lớp học', end: false },
+  { to: '/reports/bookings', label: 'Đối soát đặt lớp', end: false },
 ] as const;
 
 export function MemberRevenueReportsPage() {
   const location = useLocation();
   const isMembersTab = location.pathname.startsWith('/reports/members');
+  const isClassesTab = location.pathname.startsWith('/reports/classes');
+  const isBookingsTab = location.pathname.startsWith('/reports/bookings');
+  const showTopMemberRevenueExports = !isClassesTab && !isBookingsTab;
 
   const [packages, setPackages] = useState<ReportPackageOption[]>([]);
   const [sports, setSports] = useState<ReportSportOption[]>([]);
@@ -186,33 +193,37 @@ export function MemberRevenueReportsPage() {
         </div>
 
         <div className="flex shrink-0 flex-wrap items-center gap-2.5">
-          <button
-            type="button"
-            onClick={() => void handleTopExport('pdf')}
-            disabled={exportDisabled}
-            className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-[#e2e8f0] bg-white px-4 py-2.5 text-sm font-bold text-[#475569] transition-colors hover:bg-slate-50 hover:text-[#0f172a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 disabled:cursor-not-allowed disabled:opacity-55"
-          >
-            {exportingFormat === 'pdf' ? (
-              <Loader2 className="h-4 w-4 animate-spin text-emerald-600" aria-hidden="true" />
-            ) : (
-              <FileText className="h-4 w-4 text-rose-600" aria-hidden="true" />
-            )}
-            <span>Xuất PDF</span>
-          </button>
+          {showTopMemberRevenueExports ? (
+            <>
+              <button
+                type="button"
+                onClick={() => void handleTopExport('pdf')}
+                disabled={exportDisabled}
+                className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-[#e2e8f0] bg-white px-4 py-2.5 text-sm font-bold text-[#475569] transition-colors hover:bg-slate-50 hover:text-[#0f172a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 disabled:cursor-not-allowed disabled:opacity-55"
+              >
+                {exportingFormat === 'pdf' ? (
+                  <Loader2 className="h-4 w-4 animate-spin text-emerald-600" aria-hidden="true" />
+                ) : (
+                  <FileText className="h-4 w-4 text-rose-600" aria-hidden="true" />
+                )}
+                <span>Xuất PDF</span>
+              </button>
 
-          <button
-            type="button"
-            onClick={() => void handleTopExport('xlsx')}
-            disabled={exportDisabled}
-            className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-[#e2e8f0] bg-white px-4 py-2.5 text-sm font-bold text-[#475569] transition-colors hover:bg-slate-50 hover:text-[#0f172a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 disabled:cursor-not-allowed disabled:opacity-55"
-          >
-            {exportingFormat === 'xlsx' ? (
-              <Loader2 className="h-4 w-4 animate-spin text-emerald-600" aria-hidden="true" />
-            ) : (
-              <Download className="h-4 w-4 text-emerald-600" aria-hidden="true" />
-            )}
-            <span>Xuất báo cáo Excel</span>
-          </button>
+              <button
+                type="button"
+                onClick={() => void handleTopExport('xlsx')}
+                disabled={exportDisabled}
+                className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-[#e2e8f0] bg-white px-4 py-2.5 text-sm font-bold text-[#475569] transition-colors hover:bg-slate-50 hover:text-[#0f172a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 disabled:cursor-not-allowed disabled:opacity-55"
+              >
+                {exportingFormat === 'xlsx' ? (
+                  <Loader2 className="h-4 w-4 animate-spin text-emerald-600" aria-hidden="true" />
+                ) : (
+                  <Download className="h-4 w-4 text-emerald-600" aria-hidden="true" />
+                )}
+                <span>Xuất báo cáo Excel</span>
+              </button>
+            </>
+          ) : null}
 
           <button
             type="button"
@@ -325,8 +336,8 @@ export function MemberRevenueReportsPage() {
         </div>
       </div>
 
-      {/* Underline Tabs — Sport_Center-main style (strictly Trí's 2 assigned Flow 3 tabs) */}
-      <nav aria-label="Danh mục báo cáo" className="flex gap-6 border-b border-[#e2e8f0]">
+      {/* Underline Tabs — Sport_Center-main style */}
+      <nav aria-label="Danh mục báo cáo" className="flex flex-wrap gap-6 border-b border-[#e2e8f0]">
         {REPORT_TABS.map((tab) => (
           <NavLink
             key={tab.to}
@@ -372,6 +383,14 @@ export function MemberRevenueReportsPage() {
               onQueryStateChange={handleMemberQueryStateChange}
             />
           }
+        />
+        <Route
+          path="classes"
+          element={<ClassReportSection sports={sports} refreshKey={refreshTick} />}
+        />
+        <Route
+          path="bookings"
+          element={<BookingReportSection refreshKey={refreshTick} />}
         />
         <Route path="*" element={<Navigate to="/reports" replace />} />
       </Routes>

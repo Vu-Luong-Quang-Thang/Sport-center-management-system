@@ -1,5 +1,10 @@
 export { MemberRevenueReportsPage } from './pages/MemberRevenueReportsPage';
+export { ManagerSettingsPage } from './pages/ManagerSettingsPage';
 export { RevenueReportSection } from './components/RevenueReportSection';
 export { MemberReportSection } from './components/MemberReportSection';
+export { ClassReportSection } from './components/ClassReportSection';
+export { BookingReportSection } from './components/BookingReportSection';
 export { memberRevenueReportApi } from './api/memberRevenueReportApi';
+export { classBookingReportApi } from './api/classBookingReportApi';
 export type * from './types/memberRevenueReport';
+export type * from './types/classBookingReport';
