@@ -15,6 +15,8 @@ import {
   MembershipsModulePage,
   UsersManagementModulePage,
 } from '@/features/memberships';
+import { PaymentsModulePage } from '@/features/payments';
+import { ManagerSettingsPage, MemberRevenueReportsPage } from '@/features/reports';
 import { SchedulingModulePage } from '@/features/scheduling';
 import { FRONT_DESK_ROLES, STAFF_ROLES, USER_ROLES } from '@/lib/roles';
 import { HomePage } from '@/pages/HomePage';
@@ -45,6 +47,8 @@ export function AppRouter() {
                 element={<RoleDashboardPage expectedRole={USER_ROLES.CENTER_MANAGER} />}
               />
               <Route path="/users/*" element={<UsersManagementModulePage />} />
+              <Route path="/reports/*" element={<MemberRevenueReportsPage />} />
+              <Route path="/settings/*" element={<ManagerSettingsPage />} />
             </Route>
 
             <Route element={<ProtectedRoute allowedRoles={[USER_ROLES.RECEPTIONIST]} />}>
@@ -70,6 +74,7 @@ export function AppRouter() {
 
             <Route element={<ProtectedRoute allowedRoles={FRONT_DESK_ROLES} />}>
               <Route path="/front-desk/*" element={<FrontDeskModulePage />} />
+              <Route path="/payments/*" element={<PaymentsModulePage />} />
             </Route>
 
             <Route element={<ProtectedRoute allowedRoles={STAFF_ROLES} />}>

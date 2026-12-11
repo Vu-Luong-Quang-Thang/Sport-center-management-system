@@ -1,10 +1,13 @@
 import type { ComponentType } from 'react';
 import {
+  BarChart3,
   Building2,
   CalendarDays,
   CreditCard,
   KeyRound,
   LayoutDashboard,
+  Receipt,
+  Settings,
   ShieldCheck,
   UserCheck,
   Users,
@@ -22,7 +25,7 @@ export interface NavigationItem {
   id: string;
   label: string;
   to: string;
-  section: 'overview' | 'flow1' | 'flow2' | 'account';
+  section: 'overview' | 'flow1' | 'flow2' | 'flow3' | 'account';
   icon: ComponentType<{ className?: string }>;
   roles: readonly UserRole[];
   exact?: boolean;
@@ -32,6 +35,7 @@ export const SECTION_LABELS: Record<NavigationItem['section'], string> = {
   overview: 'Tổng quan',
   flow1: 'Hội viên & Gói tập',
   flow2: 'Bộ môn & Lớp học',
+  flow3: 'Thanh toán & Báo cáo',
   account: 'Tài khoản',
 };
 
@@ -102,6 +106,30 @@ export function getNavigationItems(role: UserRole | null): NavigationItem[] {
       roles: ALL_ROLES,
     },
     {
+      id: 'payments',
+      label: 'Thanh toán & Hóa đơn',
+      to: '/payments',
+      section: 'flow3',
+      icon: Receipt,
+      roles: FRONT_DESK_ROLES,
+    },
+    {
+      id: 'reports',
+      label: 'Báo cáo & Thống kê',
+      to: '/reports',
+      section: 'flow3',
+      icon: BarChart3,
+      roles: [USER_ROLES.CENTER_MANAGER],
+    },
+    {
+      id: 'settings',
+      label: 'Cài đặt & Nhật ký',
+      to: '/settings',
+      section: 'account',
+      icon: Settings,
+      roles: [USER_ROLES.CENTER_MANAGER],
+    },
+    {
       id: 'change-password',
       label: 'Đổi mật khẩu',
       to: '/change-password',
@@ -123,6 +151,9 @@ const ROUTE_ACCESS_RULES: ReadonlyArray<{ prefix: string; roles: readonly UserRo
   { prefix: '/catalog', roles: ALL_ROLES },
   { prefix: '/memberships', roles: ALL_ROLES },
   { prefix: '/bookings', roles: ALL_ROLES },
+  { prefix: '/payments', roles: FRONT_DESK_ROLES },
+  { prefix: '/reports', roles: [USER_ROLES.CENTER_MANAGER] },
+  { prefix: '/settings', roles: [USER_ROLES.CENTER_MANAGER] },
   { prefix: '/change-password', roles: ALL_ROLES },
 ];
 
