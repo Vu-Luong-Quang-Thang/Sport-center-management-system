@@ -18,7 +18,7 @@ const DEMO_ACCOUNTS = [
   { label: 'Lễ tân', email: 'receptionist01@smartgym.com' },
   { label: 'HLV', email: 'coach01@smartgym.com' },
   { label: 'Hội viên', email: 'member01@smartgym.com' },
-];
+] as const;
 
 export function LoginPage() {
   const { login } = useAuth();
@@ -71,13 +71,19 @@ export function LoginPage() {
         <div className="space-y-2">
           <p>
             Chưa có tài khoản hội viên?{' '}
-            <Link to="/register" className="font-semibold text-teal-700 hover:text-teal-800">
+            <Link
+              to="/register"
+              className="font-semibold text-emerald-700 transition-colors hover:text-emerald-800 focus-visible:underline focus-visible:outline-none"
+            >
               Đăng ký ngay
             </Link>
           </p>
           <p className="text-xs text-slate-500">
             Cần xác thực email?{' '}
-            <Link to="/verify-email" className="font-medium text-slate-700 underline hover:text-teal-700">
+            <Link
+              to="/verify-email"
+              className="font-medium text-slate-700 underline transition-colors hover:text-emerald-700"
+            >
               Nhập mã OTP xác thực
             </Link>
           </p>
@@ -96,11 +102,12 @@ export function LoginPage() {
             id="login-email"
             type="email"
             autoComplete="email"
+            spellCheck={false}
             required
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="ban@smartgym.com"
-            className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 focus:outline-none"
+            className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20 focus:outline-none"
           />
         </div>
 
@@ -111,7 +118,7 @@ export function LoginPage() {
             </label>
             <Link
               to="/forgot-password"
-              className="text-xs font-semibold text-teal-700 hover:text-teal-800"
+              className="text-xs font-semibold text-emerald-700 transition-colors hover:text-emerald-800"
             >
               Quên mật khẩu?
             </Link>
@@ -125,15 +132,19 @@ export function LoginPage() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="Nhập mật khẩu"
-              className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pr-10 pl-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 focus:outline-none"
+              className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pr-10 pl-3.5 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20 focus:outline-none"
             />
             <button
               type="button"
               onClick={() => setShowPassword((prev) => !prev)}
-              className="absolute top-1/2 right-3 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+              className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded-lg p-1 text-slate-400 transition-colors hover:text-slate-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
               aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
             >
-              {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              {showPassword ? (
+                <EyeOff className="h-4 w-4" aria-hidden="true" />
+              ) : (
+                <Eye className="h-4 w-4" aria-hidden="true" />
+              )}
             </button>
           </div>
         </div>
@@ -141,16 +152,20 @@ export function LoginPage() {
         <button
           type="submit"
           disabled={submitting}
-          className="flex w-full items-center justify-center gap-2 rounded-xl bg-teal-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-teal-700 disabled:cursor-not-allowed disabled:opacity-60"
+          className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-emerald-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
         >
-          {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <LogIn className="h-4 w-4" />}
-          {submitting ? 'Đang đăng nhập...' : 'Đăng nhập'}
+          {submitting ? (
+            <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+          ) : (
+            <LogIn className="h-4 w-4" aria-hidden="true" />
+          )}
+          {submitting ? 'Đang đăng nhập…' : 'Đăng nhập'}
         </button>
 
         {import.meta.env.DEV ? (
           <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
             <p className="text-[11px] font-semibold tracking-wide text-slate-500 uppercase">
-              Điền nhanh email demo (Dev)
+              Điền nhanh email mẫu (Dev)
             </p>
             <div className="mt-2 grid grid-cols-2 gap-1.5">
               {DEMO_ACCOUNTS.map((acc) => (
@@ -158,7 +173,7 @@ export function LoginPage() {
                   key={acc.email}
                   type="button"
                   onClick={() => setEmail(acc.email)}
-                  className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-left text-xs font-medium text-slate-700 hover:border-teal-500 hover:text-teal-700"
+                  className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-left text-xs font-medium text-slate-700 transition-colors hover:border-emerald-500 hover:text-emerald-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                 >
                   {acc.label}
                 </button>

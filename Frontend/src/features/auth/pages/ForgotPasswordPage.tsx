@@ -1,12 +1,18 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowLeft, KeyRound, Loader2, MailCheck, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, Eye, EyeOff, KeyRound, Loader2, MailCheck, ShieldCheck } from 'lucide-react';
 import { AlertBanner } from '@/components/ui/AlertBanner';
 import { ApiError } from '@/lib/apiClient';
 import { authApi } from '../api/authApi';
 import { AuthShell } from '../components/AuthShell';
 
 type RecoveryStep = 'request' | 'verify' | 'reset';
+
+const STEPS = [
+  { num: 1, label: 'Gửi OTP' },
+  { num: 2, label: 'Xác nhận' },
+  { num: 3, label: 'Mật khẩu mới' },
+] as const;
 
 export function ForgotPasswordPage() {
   const navigate = useNavigate();
@@ -16,6 +22,7 @@ export function ForgotPasswordPage() {
   const [token, setToken] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
@@ -107,7 +114,9 @@ export function ForgotPasswordPage() {
       });
       navigate('/login', {
         replace: true,
-        state: { notice: response.message || 'Đặt lại mật khẩu thành công. Vui lòng đăng nhập lại.' },
+        state: {
+          notice: response.message || 'Đặt lại mật khẩu thành công. Vui lòng đăng nhập lại.',
+        },
       });
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Không thể đặt lại mật khẩu.');
@@ -121,37 +130,34 @@ export function ForgotPasswordPage() {
   return (
     <AuthShell
       title="Khôi phục mật khẩu"
-      subtitle="Xác thực qua mã OTP một lần (hiệu lực 15 phút) để đặt lại mật khẩu."
+      subtitle="Xác thực qua mã OTP một lần (hiệu lực 15 phút) để đặt lại mật khẩu mới."
       footer={
         <Link
           to="/login"
-          className="inline-flex items-center gap-1.5 font-semibold text-teal-700 hover:text-teal-800"
+          className="inline-flex items-center gap-1.5 font-semibold text-emerald-700 transition-colors hover:text-emerald-800"
         >
-          <ArrowLeft className="h-4 w-4" />
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
           Quay lại đăng nhập
         </Link>
       }
     >
-      <div className="mb-5 flex items-center gap-2 text-xs font-semibold">
-        {[
-          { num: 1, label: 'Gửi OTP' },
-          { num: 2, label: 'Xác nhận OTP' },
-          { num: 3, label: 'Mật khẩu mới' },
-        ].map((item) => (
-          <div
+      <ol aria-label="Các bước khôi phục mật khẩu" className="mb-5 flex items-center gap-2 text-xs font-semibold">
+        {STEPS.map((item) => (
+          <li
             key={item.num}
-            className={`flex-1 rounded-lg px-2 py-1.5 text-center ${
+            aria-current={stepIndex === item.num ? 'step' : undefined}
+            className={`flex-1 rounded-lg px-2 py-1.5 text-center transition-colors ${
               stepIndex === item.num
-                ? 'bg-teal-600 text-white'
+                ? 'bg-emerald-600 text-white shadow-xs'
                 : stepIndex > item.num
-                  ? 'bg-teal-50 text-teal-700'
+                  ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200/80'
                   : 'bg-slate-100 text-slate-500'
             }`}
           >
             {item.num}. {item.label}
-          </div>
+          </li>
         ))}
-      </div>
+      </ol>
 
       <div className="space-y-4">
         {error ? <AlertBanner variant="error" message={error} /> : null}
@@ -166,21 +172,27 @@ export function ForgotPasswordPage() {
               <input
                 id="forgot-email"
                 type="email"
+                autoComplete="email"
+                spellCheck={false}
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="ban@smartgym.com"
-                className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 focus:outline-none"
+                className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20 focus:outline-none"
               />
             </div>
 
             <button
               type="submit"
               disabled={submitting}
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-teal-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-teal-700 disabled:opacity-60"
+              className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-emerald-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
             >
-              {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <MailCheck className="h-4 w-4" />}
-              {submitting ? 'Đang gửi mã OTP...' : 'Gửi mã OTP'}
+              {submitting ? (
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+              ) : (
+                <MailCheck className="h-4 w-4" aria-hidden="true" />
+              )}
+              {submitting ? 'Đang gửi mã OTP…' : 'Gửi mã OTP'}
             </button>
           </form>
         ) : null}
@@ -189,7 +201,7 @@ export function ForgotPasswordPage() {
           <form onSubmit={handleVerifyOtp} className="space-y-4" noValidate>
             <AlertBanner
               variant="info"
-              message={`Nhập mã OTP đã gửi tới ${email.trim()}. Trong môi trường phát triển cục bộ, mã OTP được in trên log của Backend.`}
+              message={`Vui lòng kiểm tra hộp thư đến của ${email.trim()} và nhập mã OTP gồm 6 chữ số để tiếp tục.`}
             />
 
             <div className="space-y-1.5">
@@ -200,11 +212,13 @@ export function ForgotPasswordPage() {
                 id="forgot-otp"
                 type="text"
                 inputMode="numeric"
+                autoComplete="one-time-code"
+                spellCheck={false}
                 required
                 value={token}
                 onChange={(e) => setToken(e.target.value)}
                 placeholder="Nhập mã OTP 6 chữ số"
-                className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 font-mono text-sm tracking-widest text-slate-900 placeholder:font-sans placeholder:tracking-normal placeholder:text-slate-400 focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 focus:outline-none"
+                className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 font-mono text-sm tracking-widest text-slate-900 placeholder:font-sans placeholder:tracking-normal placeholder:text-slate-400 transition-colors focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20 focus:outline-none"
               />
             </div>
 
@@ -217,7 +231,7 @@ export function ForgotPasswordPage() {
                   setInfo(null);
                   setStep('request');
                 }}
-                className="rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-60"
+                className="rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 disabled:opacity-60"
               >
                 Đổi email
               </button>
@@ -225,17 +239,21 @@ export function ForgotPasswordPage() {
                 type="button"
                 disabled={submitting}
                 onClick={handleResendOtp}
-                className="rounded-xl border border-teal-200 bg-teal-50 px-3.5 py-2.5 text-sm font-medium text-teal-700 hover:bg-teal-100 disabled:opacity-60"
+                className="rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-sm font-medium text-emerald-700 transition-colors hover:bg-emerald-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 disabled:opacity-60"
               >
                 Gửi lại OTP
               </button>
               <button
                 type="submit"
                 disabled={submitting}
-                className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-teal-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-teal-700 disabled:opacity-60"
+                className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-emerald-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 disabled:opacity-60"
               >
-                {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />}
-                {submitting ? 'Đang kiểm tra...' : 'Xác nhận mã OTP'}
+                {submitting ? (
+                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                ) : (
+                  <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+                )}
+                {submitting ? 'Đang kiểm tra…' : 'Xác nhận OTP'}
               </button>
             </div>
           </form>
@@ -247,16 +265,30 @@ export function ForgotPasswordPage() {
               <label htmlFor="reset-new-password" className="block text-sm font-medium text-slate-700">
                 Mật khẩu mới
               </label>
-              <input
-                id="reset-new-password"
-                type="password"
-                autoComplete="new-password"
-                required
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                placeholder="Từ 6 đến 128 ký tự"
-                className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 focus:outline-none"
-              />
+              <div className="relative">
+                <input
+                  id="reset-new-password"
+                  type={showPassword ? 'text' : 'password'}
+                  autoComplete="new-password"
+                  required
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  placeholder="Từ 6 đến 128 ký tự"
+                  className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pr-10 pl-3.5 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20 focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded-lg p-1 text-slate-400 transition-colors hover:text-slate-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                  aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+                >
+                  {showPassword ? (
+                    <EyeOff className="h-4 w-4" aria-hidden="true" />
+                  ) : (
+                    <Eye className="h-4 w-4" aria-hidden="true" />
+                  )}
+                </button>
+              </div>
             </div>
 
             <div className="space-y-1.5">
@@ -265,23 +297,27 @@ export function ForgotPasswordPage() {
               </label>
               <input
                 id="reset-confirm-password"
-                type="password"
+                type={showPassword ? 'text' : 'password'}
                 autoComplete="new-password"
                 required
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 placeholder="Nhập lại mật khẩu mới"
-                className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 focus:outline-none"
+                className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20 focus:outline-none"
               />
             </div>
 
             <button
               type="submit"
               disabled={submitting}
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-teal-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-teal-700 disabled:opacity-60"
+              className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-emerald-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 disabled:opacity-60"
             >
-              {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <KeyRound className="h-4 w-4" />}
-              {submitting ? 'Đang cập nhật...' : 'Đặt lại mật khẩu'}
+              {submitting ? (
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+              ) : (
+                <KeyRound className="h-4 w-4" aria-hidden="true" />
+              )}
+              {submitting ? 'Đang cập nhật…' : 'Đặt lại mật khẩu'}
             </button>
           </form>
         ) : null}
