@@ -16,6 +16,8 @@ import {
 import { authApi, useAuth } from '@/features/auth';
 import { getApiBaseUrl } from '@/lib/env';
 import { ROLE_LABELS, USER_ROLES, type UserRole } from '@/lib/roles';
+import { CoachDashboardView } from '../components/CoachDashboardView';
+import { ManagerDashboardView } from '../components/ManagerDashboardView';
 
 interface RoleDashboardPageProps {
   expectedRole: UserRole;
@@ -80,9 +82,13 @@ export function RoleDashboardPage({ expectedRole }: RoleDashboardPageProps) {
   const [apiOnline, setApiOnline] = useState<'checking' | 'online' | 'offline'>('checking');
   const [refreshing, setRefreshing] = useState(false);
 
-  const content = ROLE_SUMMARIES[expectedRole];
+  const isCustomView =
+    expectedRole === USER_ROLES.COACH || expectedRole === USER_ROLES.CENTER_MANAGER;
 
   useEffect(() => {
+    if (isCustomView) {
+      return;
+    }
     let active = true;
     authApi
       .checkHealth()
@@ -95,7 +101,17 @@ export function RoleDashboardPage({ expectedRole }: RoleDashboardPageProps) {
     return () => {
       active = false;
     };
-  }, []);
+  }, [isCustomView]);
+
+  if (expectedRole === USER_ROLES.COACH) {
+    return <CoachDashboardView />;
+  }
+
+  if (expectedRole === USER_ROLES.CENTER_MANAGER) {
+    return <ManagerDashboardView />;
+  }
+
+  const content = ROLE_SUMMARIES[expectedRole];
 
   const handleRefreshProfile = async () => {
     setRefreshing(true);
