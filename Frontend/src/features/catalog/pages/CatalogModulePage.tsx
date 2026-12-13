@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Navigate, NavLink, Route, Routes } from 'react-router-dom';
-import { Award, Building2, Dumbbell, ShieldCheck, Tag } from 'lucide-react';
+import { Award, Building2, Dumbbell, Tag } from 'lucide-react';
+import { PageHeader, StatCard, StatusBadge } from '@/components/ui';
 import { useAuth } from '@/features/auth';
 import { ROLE_LABELS, STAFF_ROLES, USER_ROLES } from '@/lib/roles';
 import { catalogApi } from '../api/catalogApi';
@@ -19,6 +20,7 @@ const CATALOG_TABS = [
 export function CatalogModulePage() {
   const { role, coachId } = useAuth();
   const isManager = role === USER_ROLES.CENTER_MANAGER;
+  const isMember = role === USER_ROLES.MEMBER;
   const isStaff = role !== null && STAFF_ROLES.includes(role);
 
   const [stats, setStats] = useState<{
@@ -54,52 +56,91 @@ export function CatalogModulePage() {
 
   return (
     <div className="space-y-6">
-      {/* Header Banner */}
-      <div className="relative overflow-hidden rounded-2xl border border-slate-800 bg-slate-900 p-6 text-white shadow-md">
-        <img
-          src="/images/hero-bg.jpg"
-          alt="SmartGym Catalog"
-          className="absolute inset-0 h-full w-full object-cover opacity-20"
-        />
-        <div className="absolute inset-0 bg-gradient-to-r from-slate-950/95 via-slate-900/90 to-slate-900/60" />
-
-        <div className="relative z-10 flex flex-col justify-between gap-5 lg:flex-row lg:items-center">
-          <div className="space-y-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-500/20 px-3 py-1 text-xs font-semibold text-emerald-300">
-              <ShieldCheck className="h-3.5 w-3.5" />
-              Flow 2 · Danh mục & Bảng giá
-            </span>
-            <h1 className="text-2xl font-extrabold tracking-tight text-white">
-              Bộ môn, Cơ sở & Chuyên môn HLV
-            </h1>
-            <p className="max-w-2xl text-sm text-slate-300">
-              {isManager
+      {isMember ? (
+        <section className="overflow-hidden rounded-[var(--scms-radius-card)] border border-[#0A0806] bg-[#0A0806] text-white">
+          <div className="grid gap-6 p-6 sm:p-8 lg:grid-cols-12 lg:items-end">
+            <div className="space-y-2.5 lg:col-span-7">
+              <span className="inline-flex items-center gap-1.5 rounded-[2px] bg-[#D6FF68] px-2.5 py-1 text-[11px] font-extrabold tracking-widest text-[#0A0806] uppercase">
+                SmartGym Catalog · Khám phá
+              </span>
+              <h1 className="font-display text-3xl font-extrabold tracking-tight text-white uppercase sm:text-5xl">
+                Bộ môn, Cơ sở & Bảng giá
+              </h1>
+              <p className="max-w-xl text-sm leading-relaxed text-neutral-300">
+                Khám phá các bộ môn đang mở, không gian phòng tập, đội ngũ huấn luyện viên chuyên môn và mức giá gói tập minh bạch.
+              </p>
+            </div>
+            <div className="grid grid-cols-3 gap-3 border-t border-neutral-800 pt-4 lg:col-span-5 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-6">
+              <div>
+                <p className="text-[11px] font-semibold tracking-wider text-neutral-400 uppercase">Bộ môn</p>
+                <p className="font-display mt-1 text-3xl font-extrabold tabular-nums text-[#D6FF68]">
+                  {stats.activeSports}
+                </p>
+              </div>
+              <div>
+                <p className="text-[11px] font-semibold tracking-wider text-neutral-400 uppercase">Cơ sở</p>
+                <p className="font-display mt-1 text-3xl font-extrabold tabular-nums text-white">
+                  {stats.activeFacilities}
+                </p>
+              </div>
+              <div>
+                <p className="text-[11px] font-semibold tracking-wider text-neutral-400 uppercase">HLV</p>
+                <p className="font-display mt-1 text-3xl font-extrabold tabular-nums text-white">
+                  {stats.activeCoaches}
+                </p>
+              </div>
+            </div>
+          </div>
+        </section>
+      ) : (
+        <>
+          <PageHeader
+            eyebrow="Flow 2 · Danh mục & Bảng giá"
+            title="Bộ môn, Cơ sở & Chuyên môn HLV"
+            description={
+              isManager
                 ? 'Toàn quyền thêm, chỉnh sửa, tạm ngừng bộ môn/cơ sở, phân công chuyên môn cho huấn luyện viên và tra cứu gói tập theo bộ môn.'
-                : `Chế độ tra cứu dành cho ${role ? ROLE_LABELS[role] : 'Thành viên'}: xem các bộ môn đang hoạt động, cơ sở tập luyện, đội ngũ HLV và bảng giá.`}
-            </p>
-          </div>
+                : `Chế độ tra cứu dành cho ${role ? ROLE_LABELS[role] : 'Thành viên'}: xem các bộ môn đang hoạt động, cơ sở tập luyện, đội ngũ HLV và bảng giá.`
+            }
+            badge={
+              <StatusBadge
+                label={isManager ? 'Toàn quyền quản trị' : role ? ROLE_LABELS[role] : 'Thành viên'}
+                tone={isManager ? 'lime' : 'sky'}
+              />
+            }
+          />
 
-          <div className="grid shrink-0 grid-cols-3 gap-2.5 sm:gap-3">
-            <div className="rounded-xl border border-white/10 bg-slate-950/60 px-3.5 py-2.5 backdrop-blur-sm">
-              <p className="text-lg font-extrabold text-emerald-400">{stats.activeSports}</p>
-              <p className="text-[11px] text-slate-300">Bộ môn mở</p>
-            </div>
-            <div className="rounded-xl border border-white/10 bg-slate-950/60 px-3.5 py-2.5 backdrop-blur-sm">
-              <p className="text-lg font-extrabold text-emerald-400">{stats.activeFacilities}</p>
-              <p className="text-[11px] text-slate-300">Cơ sở mở</p>
-            </div>
-            <div className="rounded-xl border border-white/10 bg-slate-950/60 px-3.5 py-2.5 backdrop-blur-sm">
-              <p className="text-lg font-extrabold text-emerald-400">{stats.activeCoaches}</p>
-              <p className="text-[11px] text-slate-300">HLV hoạt động</p>
-            </div>
+          {/* KPI Summary Row */}
+          <div className="grid gap-4 sm:grid-cols-3">
+            <StatCard
+              label="Bộ môn đang mở"
+              value={stats.activeSports}
+              hint="Sẵn sàng cho lịch lớp & gói tập"
+              icon={Dumbbell}
+              accent="lime"
+            />
+            <StatCard
+              label="Cơ sở & Phòng tập"
+              value={stats.activeFacilities}
+              hint="Chi nhánh đang vận hành"
+              icon={Building2}
+              accent="sky"
+            />
+            <StatCard
+              label="HLV hoạt động"
+              value={stats.activeCoaches}
+              hint="Đội ngũ huấn luyện chuyên môn"
+              icon={Award}
+              accent="orange"
+            />
           </div>
-        </div>
-      </div>
+        </>
+      )}
 
-      {/* URL-synced Tab Navigation */}
+      {/* URL-synced Segmented Tab Navigation */}
       <nav
         aria-label="Danh mục trung tâm"
-        className="flex flex-wrap gap-2 rounded-2xl border border-slate-200 bg-white p-2 shadow-xs"
+        className="inline-flex w-full flex-wrap gap-1 rounded-[var(--scms-radius-card)] border border-[var(--scms-border)] bg-[var(--scms-surface-alt)] p-1 sm:w-auto"
       >
         {CATALOG_TABS.map((tab) => {
           const Icon = tab.icon;
@@ -109,10 +150,10 @@ export function CatalogModulePage() {
               to={tab.to}
               end={tab.end}
               className={({ isActive }) =>
-                `inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-bold transition-all sm:text-sm ${
+                `inline-flex items-center gap-2 rounded-[var(--scms-radius-btn)] px-3.5 py-2 text-xs transition-all ${
                   isActive
-                    ? 'bg-slate-900 text-white shadow-xs'
-                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                    ? 'bg-[var(--scms-accent)] font-bold text-[var(--scms-accent-ink)] shadow-xs'
+                    : 'font-medium text-[var(--scms-text-secondary)] hover:bg-[var(--scms-surface)] hover:text-[var(--scms-text)]'
                 }`
               }
             >
@@ -127,11 +168,23 @@ export function CatalogModulePage() {
       <Routes>
         <Route
           index
-          element={<SportsSection isManager={isManager} onDataChanged={() => void refreshSummary()} />}
+          element={
+            <SportsSection
+              isManager={isManager}
+              isMember={isMember}
+              onDataChanged={() => void refreshSummary()}
+            />
+          }
         />
         <Route
           path="facilities"
-          element={<FacilitiesSection isManager={isManager} onDataChanged={() => void refreshSummary()} />}
+          element={
+            <FacilitiesSection
+              isManager={isManager}
+              isMember={isMember}
+              onDataChanged={() => void refreshSummary()}
+            />
+          }
         />
         <Route
           path="coaches"
@@ -143,7 +196,10 @@ export function CatalogModulePage() {
             />
           }
         />
-        <Route path="pricing" element={<SportPricingSection isManager={isManager} />} />
+        <Route
+          path="pricing"
+          element={<SportPricingSection isManager={isManager} isMember={isMember} />}
+        />
         <Route path="*" element={<Navigate to="/catalog" replace />} />
       </Routes>
     </div>

@@ -1,19 +1,92 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { AlertBanner } from '@/components/ui/AlertBanner';
-import { ApiProblemAlert } from '@/components/ui/ApiProblemAlert';
-import { LoadingScreen } from '@/components/ui/LoadingScreen';
+import {
+  Award,
+  Calendar,
+  Check,
+  CreditCard,
+  Dumbbell,
+  Edit3,
+  Eye,
+  PauseCircle,
+  PlayCircle,
+  Plus,
+  QrCode,
+  RefreshCw,
+  Save,
+  ShieldCheck,
+  Sparkles,
+  Trash2,
+  User as UserIcon,
+  XCircle,
+} from 'lucide-react';
+import {
+  AlertBanner,
+  ApiProblemAlert,
+  Button,
+  EmptyState,
+  ModalDialog,
+  PageHeader,
+  SectionCard,
+  SkeletonCard,
+  StatCard,
+  StatusBadge,
+  type StatusTone,
+} from '@/components/ui';
 import { useAuth } from '@/features/auth';
-import { USER_ROLES } from '@/lib/roles';
-import { membershipApi, type PackageItem, type PackageWrite, type SportItem, type SubscriptionItem, type UserProfile, type UserProfileUpdate } from '../api/membershipApi';
+import {
+  createVnPayQrSessionForSubscription,
+  VnPayQrModal,
+  type VnPayQrSession,
+} from '@/features/payments';
+import { ROLE_LABELS, USER_ROLES, type UserRole } from '@/lib/roles';
+import {
+  membershipApi,
+  type PackageItem,
+  type PackageWrite,
+  type SportItem,
+  type SubscriptionItem,
+  type UserProfile,
+  type UserProfileUpdate,
+} from '../api/membershipApi';
+import {
+  createEmptyPackageForm,
+  PackageFormModal,
+  type PackageFormState,
+} from '../components/PackageFormModal';
 
-const inputClass = 'w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900';
+type TabKey = 'packages' | 'subscriptions' | 'profile';
+
+const PACKAGE_TYPE_LABELS: Record<string, string> = {
+  single_sport: 'Một bộ môn',
+  multi_sport: 'Nhiều bộ môn',
+  all_access: 'Toàn quyền truy cập',
+  membership: 'Hội viên',
+  sport: 'Thể thao',
+};
+
+const SUBSCRIPTION_STATUS_META: Record<string, { label: string; tone: StatusTone }> = {
+  completed: { label: 'Đã thanh toán', tone: 'lime' },
+  pending: { label: 'Chờ thanh toán', tone: 'amber' },
+  suspended: { label: 'Đang tạm ngưng', tone: 'sky' },
+  cancelled: { label: 'Đã hủy', tone: 'rose' },
+  expired: { label: 'Hết hạn', tone: 'slate' },
+};
+
 const today = new Date().toISOString().slice(0, 10);
-const createEmptyPackageForm = () => ({ id: '', name: '', tagline: '', packageType: 'membership', monthlyPrice: '', yearlyPrice: '', description: '', featuresText: '', benefitsText: '', sportIds: [] as string[], catalogJson: '' });
+
+function getInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return 'SC';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
 
 export function MembershipsModulePage() {
   const { role } = useAuth();
   const isManager = role === USER_ROLES.CENTER_MANAGER;
   const isMember = role === USER_ROLES.MEMBER;
+
+  const [activeTab, setActiveTab] = useState<TabKey>('packages');
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [packages, setPackages] = useState<PackageItem[]>([]);
   const [sports, setSports] = useState<SportItem[]>([]);
@@ -24,20 +97,39 @@ export function MembershipsModulePage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [packageBillingPeriods, setPackageBillingPeriods] = useState<Record<string, 'monthly' | 'yearly'>>({});
+
+  const [packageBillingPeriods, setPackageBillingPeriods] = useState<
+    Record<string, 'monthly' | 'yearly'>
+  >({});
   const [renewalBillingPeriod, setRenewalBillingPeriod] = useState('monthly');
-  const [paymentMethod, setPaymentMethod] = useState('cash');
+  const [paymentMethod, setPaymentMethod] = useState('bank_transfer');
+  const [vnpaySession, setVnpaySession] = useState<VnPayQrSession | null>(null);
+  const [payingSubId, setPayingSubId] = useState<string | null>(null);
+
+  const [packageModalOpen, setPackageModalOpen] = useState(false);
   const [editingPackage, setEditingPackage] = useState<PackageItem | null>(null);
   const [selectedPackage, setSelectedPackage] = useState<PackageItem | null>(null);
   const [loadingPackageId, setLoadingPackageId] = useState<string | null>(null);
-  const [packageForm, setPackageForm] = useState(createEmptyPackageForm);
+  const [packageForm, setPackageForm] = useState<PackageFormState>(createEmptyPackageForm);
 
-  useEffect(() => {
-    membershipApi.getSports(isManager)
-      .then((items) => { setSports(items); setSportsError(null); })
-      .catch((err: unknown) => setSportsError(err instanceof Error ? err.message : 'Không tải được danh sách bộ môn.'))
+  const loadSports = useCallback(() => {
+    setSportsLoading(true);
+    setSportsError(null);
+    membershipApi
+      .getSports(isManager)
+      .then((items) => {
+        setSports(items);
+        setSportsError(null);
+      })
+      .catch((err: unknown) =>
+        setSportsError(err instanceof Error ? err.message : 'Không tải được danh sách bộ môn.'),
+      )
       .finally(() => setSportsLoading(false));
   }, [isManager]);
+
+  useEffect(() => {
+    loadSports();
+  }, [loadSports]);
 
   const getPackageBillingPeriod = (pkg: PackageItem): 'monthly' | 'yearly' => {
     const selected = packageBillingPeriods[pkg.id];
@@ -51,78 +143,185 @@ export function MembershipsModulePage() {
     setError(null);
     try {
       const [me, mySubscriptions, packageList] = await Promise.all([
-        membershipApi.getMyProfile(), membershipApi.getMySubscriptions(),
+        membershipApi.getMyProfile(),
+        membershipApi.getMySubscriptions(),
         isManager ? membershipApi.getPackagesForManagement() : membershipApi.getPackages(),
       ]);
-      setProfile(me); setSubscriptions(mySubscriptions); setPackages(packageList);
+      setProfile(me);
+      setSubscriptions(mySubscriptions);
+      setPackages(packageList);
     } catch (err) {
       setError(err instanceof Error ? err : 'Không tải được dữ liệu hội viên.');
-    } finally { setLoading(false); }
+    } finally {
+      setLoading(false);
+    }
   }, [isManager]);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    void load();
+  }, [load]);
 
   const runAction = async (action: () => Promise<unknown>, successMessage: string) => {
-    setSaving(true); setError(null); setNotice(null);
-    try { await action(); setNotice(successMessage); await load(); }
-    catch (err) { setError(err instanceof Error ? err : 'Thao tác không thành công.'); }
-    finally { setSaving(false); }
+    setSaving(true);
+    setError(null);
+    setNotice(null);
+    try {
+      await action();
+      setNotice(successMessage);
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err : 'Thao tác không thành công.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handlePaySubscriptionWithVnPay = async (subscriptionId: string) => {
+    setPayingSubId(subscriptionId);
+    setError(null);
+    try {
+      const session = await createVnPayQrSessionForSubscription(subscriptionId);
+      setVnpaySession(session);
+    } catch (err) {
+      setError(err instanceof Error ? err : 'Không tạo được mã QR thanh toán VNPay.');
+    } finally {
+      setPayingSubId(null);
+    }
+  };
+
+  const handleMemberSubscribe = async (pkg: PackageItem) => {
+    setSaving(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const created = await membershipApi.subscribe(
+        pkg.id,
+        getPackageBillingPeriod(pkg),
+        paymentMethod,
+      );
+      await load();
+      setActiveTab('subscriptions');
+      setNotice(
+        `Đã đăng ký gói ${pkg.name}. Bạn có thể quét mã VNPay QR để kích hoạt gói ngay lập tức.`,
+      );
+      if (paymentMethod === 'bank_transfer' && created.paymentStatus.toLowerCase() === 'pending') {
+        await handlePaySubscriptionWithVnPay(created.id);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err : 'Không đăng ký được gói tập.');
+    } finally {
+      setSaving(false);
+    }
   };
 
   const saveProfile = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault(); if (!profile) return;
+    event.preventDefault();
+    if (!profile) return;
     const form = new FormData(event.currentTarget);
     const nullable = (name: string) => String(form.get(name) ?? '').trim() || null;
     const request: UserProfileUpdate = {
-      fullName: String(form.get('fullName') ?? '').trim(), email: nullable('email'), phoneNumber: nullable('phoneNumber'),
-      avatarUrl: nullable('avatarUrl'), dateOfBirth: nullable('dateOfBirth'), gender: nullable('gender'),
-      emergencyContact: nullable('emergencyContact'), address: nullable('address'),
-      ...(profile.role === USER_ROLES.MEMBER ? {
-        trainingGoal: nullable('trainingGoal'), trainingLevel: nullable('trainingLevel'),
-      } : {}),
-      ...(profile.role === USER_ROLES.COACH ? {
-        coachSpecialties: nullable('coachSpecialties'), coachCertifications: nullable('coachCertifications'),
-        coachExperienceYears: String(form.get('coachExperienceYears') ?? '').trim()
-          ? Number(form.get('coachExperienceYears')) : null,
-        coachBio: nullable('coachBio'),
-      } : {}),
+      fullName: String(form.get('fullName') ?? '').trim(),
+      email: nullable('email'),
+      phoneNumber: nullable('phoneNumber'),
+      avatarUrl: nullable('avatarUrl'),
+      dateOfBirth: nullable('dateOfBirth'),
+      gender: nullable('gender'),
+      emergencyContact: nullable('emergencyContact'),
+      address: nullable('address'),
+      ...(profile.role === USER_ROLES.MEMBER
+        ? {
+            trainingGoal: nullable('trainingGoal'),
+            trainingLevel: nullable('trainingLevel'),
+          }
+        : {}),
+      ...(profile.role === USER_ROLES.COACH
+        ? {
+            coachSpecialties: nullable('coachSpecialties'),
+            coachCertifications: nullable('coachCertifications'),
+            coachExperienceYears: String(form.get('coachExperienceYears') ?? '').trim()
+              ? Number(form.get('coachExperienceYears'))
+              : null,
+            coachBio: nullable('coachBio'),
+          }
+        : {}),
     };
     void runAction(() => membershipApi.updateMyProfile(request), 'Đã cập nhật hồ sơ cá nhân.');
   };
 
   const savePackage = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault(); setSaving(true); setError(null); setNotice(null);
+    event.preventDefault();
+    setSaving(true);
+    setError(null);
+    setNotice(null);
     try {
       const request: PackageWrite = {
-        id: packageForm.id.trim(), name: packageForm.name.trim(), tagline: packageForm.tagline.trim() || null,
-        packageType: packageForm.packageType, monthlyPrice: packageForm.monthlyPrice === '' ? null : Number(packageForm.monthlyPrice),
-        yearlyPrice: packageForm.yearlyPrice === '' ? null : Number(packageForm.yearlyPrice), description: packageForm.description.trim() || null,
+        id: packageForm.id.trim(),
+        name: packageForm.name.trim(),
+        tagline: packageForm.tagline.trim() || null,
+        packageType: packageForm.packageType,
+        monthlyPrice: packageForm.monthlyPrice === '' ? null : Number(packageForm.monthlyPrice),
+        yearlyPrice: packageForm.yearlyPrice === '' ? null : Number(packageForm.yearlyPrice),
+        description: packageForm.description.trim() || null,
         catalogJson: packageForm.catalogJson.trim() || null,
-        features: packageForm.featuresText.split('\n').map((line) => line.trim()).filter(Boolean).map((line) => ({
-          text: line.startsWith('!') ? line.slice(1).trim() : line,
-          isHighlighted: line.startsWith('!'),
-        })),
-        benefits: packageForm.benefitsText.split('\n').map((line) => line.trim()).filter(Boolean).map((line) => {
-          const [type, ...description] = line.split('|'); return { type: type.trim(), description: description.join('|').trim() };
-        }),
+        features: packageForm.featuresText
+          .split('\n')
+          .map((line) => line.trim())
+          .filter(Boolean)
+          .map((line) => ({
+            text: line.startsWith('!') ? line.slice(1).trim() : line,
+            isHighlighted: line.startsWith('!'),
+          })),
+        benefits: packageForm.benefitsText
+          .split('\n')
+          .map((line) => line.trim())
+          .filter(Boolean)
+          .map((line) => {
+            const [type, ...description] = line.split('|');
+            return { type: type.trim(), description: description.join('|').trim() };
+          }),
         sportIds: packageForm.sportIds,
       };
-      if (request.benefits.some((benefit) => !benefit.type || !benefit.description)) throw new Error('Benefit nhập theo định dạng Loại | Mô tả, mỗi dòng một benefit.');
+      if (request.benefits.some((benefit) => !benefit.type || !benefit.description)) {
+        throw new Error('Benefit nhập theo định dạng Loại | Mô tả, mỗi dòng một benefit.');
+      }
       if (editingPackage) await membershipApi.updatePackage(editingPackage.id, request);
       else await membershipApi.createPackage(request);
       setNotice(editingPackage ? 'Đã cập nhật gói.' : 'Đã tạo gói mới.');
-      setEditingPackage(null); setPackageForm(createEmptyPackageForm());
+      setEditingPackage(null);
+      setPackageForm(createEmptyPackageForm());
+      setPackageModalOpen(false);
       await load();
-    } catch (err) { setError(err instanceof Error ? err : 'Không lưu được gói tập.'); }
-    finally { setSaving(false); }
+    } catch (err) {
+      setError(err instanceof Error ? err : 'Không lưu được gói tập.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const openCreatePackage = () => {
+    setEditingPackage(null);
+    setPackageForm(createEmptyPackageForm());
+    setPackageModalOpen(true);
   };
 
   const beginEdit = (pkg: PackageItem) => {
     setEditingPackage(pkg);
-    setPackageForm({ id: pkg.id, name: pkg.name, tagline: pkg.tagline ?? '', packageType: pkg.packageType,
-      monthlyPrice: pkg.monthlyPrice?.toString() ?? '', yearlyPrice: pkg.yearlyPrice?.toString() ?? '', description: pkg.description ?? '',
-      featuresText: pkg.features.map((item) => `${item.isHighlighted ? '!' : ''}${item.text}`).join('\n'), benefitsText: pkg.benefits.map((item) => `${item.type} | ${item.description}`).join('\n'),
-      sportIds: pkg.sportIds, catalogJson: pkg.catalogJson ?? '' });
+    setPackageForm({
+      id: pkg.id,
+      name: pkg.name,
+      tagline: pkg.tagline ?? '',
+      packageType: pkg.packageType,
+      monthlyPrice: pkg.monthlyPrice?.toString() ?? '',
+      yearlyPrice: pkg.yearlyPrice?.toString() ?? '',
+      description: pkg.description ?? '',
+      featuresText: pkg.features
+        .map((item) => `${item.isHighlighted ? '!' : ''}${item.text}`)
+        .join('\n'),
+      benefitsText: pkg.benefits.map((item) => `${item.type} | ${item.description}`).join('\n'),
+      sportIds: pkg.sportIds,
+      catalogJson: pkg.catalogJson ?? '',
+    });
+    setPackageModalOpen(true);
   };
 
   const showPackageDetails = async (pkg: PackageItem) => {
@@ -132,109 +331,1445 @@ export function MembershipsModulePage() {
       return;
     }
     setLoadingPackageId(pkg.id);
-    try { setSelectedPackage(await membershipApi.getPackage(pkg.id)); }
-    catch (err) { setError(err instanceof Error ? err : 'Không tải được chi tiết package.'); }
-    finally { setLoadingPackageId(null); }
+    try {
+      setSelectedPackage(await membershipApi.getPackage(pkg.id));
+    } catch (err) {
+      setError(err instanceof Error ? err : 'Không tải được chi tiết package.');
+    } finally {
+      setLoadingPackageId(null);
+    }
   };
 
-  if (loading) return <LoadingScreen />;
+  const activePackages = packages.filter((p) => p.isActive);
+  const activePackagesCount = activePackages.length;
+  const featuredPackageId =
+    activePackages.find((p) => p.packageType === 'all_access')?.id ??
+    activePackages.find((p) => {
+      const lower = p.name.toLowerCase();
+      return (
+        lower.includes('premium') ||
+        lower.includes('all-access') ||
+        lower.includes('toàn diện')
+      );
+    })?.id ??
+    activePackages[Math.floor(activePackages.length / 2)]?.id ??
+    null;
+  const memberPackagesGridClass =
+    packages.length === 1
+      ? 'mx-auto grid max-w-md grid-cols-1 gap-6'
+      : packages.length === 2
+        ? 'mx-auto grid max-w-4xl grid-cols-1 gap-6 md:grid-cols-2'
+        : 'grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-3';
+  const staffPackagesGridClass =
+    packages.length === 1
+      ? 'mx-auto grid max-w-md grid-cols-1 gap-5'
+      : packages.length === 2
+        ? 'mx-auto grid max-w-4xl grid-cols-1 gap-5 md:grid-cols-2'
+        : 'grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3';
+  const activeSubs = subscriptions.filter(
+    (s) => s.isActive && s.paymentStatus.toLowerCase() === 'completed',
+  );
+  const activeSubsCount = activeSubs.length;
+  const primaryActiveSub = activeSubs[0] ?? null;
+  const activeSportsCount = sports.filter((s) => s.isActive).length;
 
-  return <div className="space-y-5">
-    <header className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
-      <h1 className="mt-1 text-2xl font-bold text-slate-900">Hồ sơ và gói hội viên</h1>
-      <p className="mt-1 text-sm text-slate-600">Quản lý hồ sơ của bạn, đăng ký/gia hạn/hủy subscription và quản trị danh mục package nếu có quyền quản lý.</p>
-    </header>
-    {error !== null && <ApiProblemAlert error={error} fallback="Không thể tải hoặc lưu dữ liệu." />}{notice && <AlertBanner variant="success" message={notice} />}
-
-    {profile && <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
-      <h2 className="text-lg font-bold text-slate-900">Hồ sơ cá nhân</h2><p className="mb-4 text-xs text-slate-500">Mã hội viên: {profile.memberCode ?? '—'}</p>
-      <form onSubmit={saveProfile} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        <label className="text-xs font-medium text-slate-600">Họ tên<input name="fullName" required defaultValue={profile.fullName} className={`${inputClass} mt-1`} /></label>
-        <label className="text-xs font-medium text-slate-600">Email *<input name="email" type="email" required defaultValue={profile.email ?? ''} className={`${inputClass} mt-1`} /></label>
-        <label className="text-xs font-medium text-slate-600">Số điện thoại<input name="phoneNumber" defaultValue={profile.phoneNumber ?? ''} className={`${inputClass} mt-1`} /></label>
-        <label className="text-xs font-medium text-slate-600">Ngày sinh<input name="dateOfBirth" type="date" max={today} defaultValue={profile.dateOfBirth?.slice(0, 10) ?? ''} className={`${inputClass} mt-1`} /></label>
-        <label className="text-xs font-medium text-slate-600">Giới tính<input name="gender" defaultValue={profile.gender ?? ''} className={`${inputClass} mt-1`} /></label>
-        <label className="text-xs font-medium text-slate-600">Ảnh đại diện URL<input name="avatarUrl" type="url" defaultValue={profile.avatarUrl ?? ''} className={`${inputClass} mt-1`} /></label>
-        <label className="text-xs font-medium text-slate-600">Liên hệ khẩn cấp<input name="emergencyContact" defaultValue={profile.emergencyContact ?? ''} className={`${inputClass} mt-1`} /></label>
-        <label className="text-xs font-medium text-slate-600 sm:col-span-2">Địa chỉ<input name="address" defaultValue={profile.address ?? ''} className={`${inputClass} mt-1`} /></label>
-        {profile.role === USER_ROLES.MEMBER && <>
-          <label className="text-xs font-medium text-slate-600">Mục tiêu tập luyện<input name="trainingGoal" defaultValue={profile.trainingGoal ?? ''} className={`${inputClass} mt-1`} /></label>
-          <label className="text-xs font-medium text-slate-600">Trình độ<input name="trainingLevel" defaultValue={profile.trainingLevel ?? ''} className={`${inputClass} mt-1`} /></label>
-        </>}
-        {profile.role === USER_ROLES.COACH && <>
-          <label className="text-xs font-medium text-slate-600">Chuyên môn<input name="coachSpecialties" defaultValue={profile.coachSpecialties ?? ''} className={`${inputClass} mt-1`} /></label>
-          <label className="text-xs font-medium text-slate-600">Chứng chỉ<input name="coachCertifications" defaultValue={profile.coachCertifications ?? ''} className={`${inputClass} mt-1`} /></label>
-          <label className="text-xs font-medium text-slate-600">Số năm kinh nghiệm<input name="coachExperienceYears" type="number" min="0" defaultValue={profile.coachExperienceYears ?? ''} className={`${inputClass} mt-1`} /></label>
-          <label className="text-xs font-medium text-slate-600 sm:col-span-2">Giới thiệu chuyên môn<textarea name="coachBio" rows={3} defaultValue={profile.coachBio ?? ''} className={`${inputClass} mt-1`} /></label>
-        </>}
-        <div className="flex items-end"><button disabled={saving} className="rounded-lg bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-60">Lưu hồ sơ</button></div>
-      </form>
-    </section>}
-
-    <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
-      <div className="mb-4"><h2 className="text-lg font-bold text-slate-900">{isManager ? 'Danh mục package' : 'Gói đang mở bán'}</h2><p className="text-xs text-slate-500">{isManager ? 'Tạo và quản lý các gói tập đang mở bán hoặc tạm ngưng.' : 'Khám phá các gói tập phù hợp và đăng ký trực tuyến.'}</p></div>
-      {packages.length === 0 ? <p className="text-sm text-slate-500">Chưa có gói đang mở bán.</p> : <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-        {packages.map((pkg) => <article key={pkg.id} className="rounded-xl border border-slate-200 p-4">
-          <div className="flex items-start justify-between gap-2"><div><h3 className="font-bold text-slate-900">{pkg.name}</h3><p className="font-mono text-xs text-slate-500">{pkg.id}</p></div><span className={`rounded-full px-2 py-1 text-[11px] font-semibold ${pkg.isActive ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-800'}`}>{pkg.isActive ? 'Đang mở bán' : 'Đã tạm ngưng'}</span></div>
-          <p className="mt-2 text-sm text-slate-600">{pkg.description || pkg.tagline || 'Gói hội viên'}</p>
-          <ul className="mt-2 space-y-1 text-xs text-slate-600">{pkg.features.slice(0, 4).map((f) => <li key={f.id}>• {f.text}</li>)}</ul>
-          <p className="mt-3 text-sm font-semibold text-slate-800">{pkg.monthlyPrice !== null ? `${pkg.monthlyPrice.toLocaleString('vi-VN')}₫/tháng` : ''}{pkg.monthlyPrice !== null && pkg.yearlyPrice !== null ? ' · ' : ''}{pkg.yearlyPrice !== null ? `${pkg.yearlyPrice.toLocaleString('vi-VN')}₫/năm` : ''}</p>
-          <button type="button" disabled={loadingPackageId === pkg.id} onClick={() => void showPackageDetails(pkg)} className="mt-3 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50">{loadingPackageId === pkg.id ? 'Đang tải chi tiết...' : 'Xem chi tiết'}</button>
-          {isManager && <div className="mt-3 flex flex-wrap gap-2"><button onClick={() => beginEdit(pkg)} className="rounded-lg border px-3 py-1.5 text-xs font-semibold">Sửa</button>{pkg.isActive ? <button disabled={saving} onClick={() => void runAction(() => membershipApi.suspendPackage(pkg.id), `Đã tạm ngưng package ${pkg.id}.`)} className="rounded-lg border border-amber-300 px-3 py-1.5 text-xs font-semibold text-amber-800">Tạm ngưng</button> : <button disabled={saving} onClick={() => void runAction(() => membershipApi.reactivatePackage(pkg.id), `Đã kích hoạt lại package ${pkg.id}.`)} className="rounded-lg border border-emerald-300 px-3 py-1.5 text-xs font-semibold text-emerald-800">Kích hoạt lại</button>}<button disabled={saving} onClick={() => { if (window.confirm(`Xóa package ${pkg.id}? Nếu package đã được đăng ký, Backend sẽ tự soft-disable; nếu chưa dùng, có thể xóa cứng.`)) void runAction(() => membershipApi.deletePackage(pkg.id), `Đã xử lý xóa package ${pkg.id}.`); }} className="rounded-lg border border-rose-200 px-3 py-1.5 text-xs font-semibold text-rose-700">Xóa / ngưng bán</button></div>}
-          {isMember && <div className="mt-3 flex flex-wrap items-center gap-2"><select aria-label={`Chu kỳ thanh toán ${pkg.name}`} value={getPackageBillingPeriod(pkg)} onChange={(e) => setPackageBillingPeriods((current) => ({ ...current, [pkg.id]: e.target.value as 'monthly' | 'yearly' }))} className="rounded-lg border border-slate-300 px-2 py-1.5 text-xs"><option value="monthly" disabled={pkg.monthlyPrice === null}>Theo tháng</option><option value="yearly" disabled={pkg.yearlyPrice === null}>Theo năm</option></select><select aria-label="Phương thức thanh toán" value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value)} className="rounded-lg border border-slate-300 px-2 py-1.5 text-xs"><option value="cash">Tiền mặt</option><option value="bank_transfer">Chuyển khoản</option></select><button disabled={saving || (pkg.monthlyPrice === null && pkg.yearlyPrice === null)} onClick={() => void runAction(() => membershipApi.subscribe(pkg.id, getPackageBillingPeriod(pkg), paymentMethod), `Đã gửi yêu cầu đăng ký gói ${pkg.name}.`)} className="rounded-lg bg-teal-700 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50">Đăng ký</button></div>}
-        </article>)}
-      </div>}
-    </section>
-
-    <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
-      <div className="mb-4"><h2 className="text-lg font-bold text-slate-900">Subscription của tôi</h2><p className="text-xs text-slate-500">Theo dõi gói hội viên, thời hạn và trạng thái thanh toán.</p></div>
-      {subscriptions.length === 0 ? <p className="text-sm text-slate-500">Chưa có subscription.</p> : <div className="space-y-3">{subscriptions.map((sub) => {
-        const status = sub.paymentStatus.toLowerCase();
-        const canRenew = ['completed', 'expired'].includes(status);
-        const canCancel = ['pending', 'completed', 'suspended'].includes(status) && sub.endDate.slice(0, 10) >= today;
-        return <article key={sub.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 p-4">
-          <div><h3 className="font-semibold text-slate-900">{sub.packageName ?? sub.packageId ?? 'Gói đã lưu snapshot'}</h3><p className="mt-1 text-xs text-slate-600">{sub.paymentStatus} · {sub.startDate.slice(0, 10)} → {sub.endDate.slice(0, 10)} · {sub.totalAmount.toLocaleString('vi-VN')}₫</p><p className="text-xs text-slate-500">Auto renew: {sub.autoRenew ? 'Bật' : 'Tắt'} · {sub.billingPeriod ?? '—'}</p></div>
-          <div className="flex flex-wrap gap-2">{canRenew && <><select aria-label="Chu kỳ gia hạn" value={renewalBillingPeriod} onChange={(e) => setRenewalBillingPeriod(e.target.value)} className="rounded-lg border px-2 py-1.5 text-xs"><option value="monthly">Theo tháng</option><option value="yearly">Theo năm</option></select><button disabled={saving} onClick={() => void runAction(() => membershipApi.renew(sub.id, renewalBillingPeriod, paymentMethod), 'Đã gửi yêu cầu gia hạn subscription.')} className="rounded-lg border border-teal-300 px-3 py-1.5 text-xs font-semibold text-teal-800">Gia hạn</button></>}
-            {isManager && status === 'completed' && sub.isActive && <button disabled={saving} onClick={() => void runAction(() => membershipApi.suspendSubscription(sub.id), 'Đã tạm ngưng subscription.')} className="rounded-lg border border-amber-300 px-3 py-1.5 text-xs font-semibold text-amber-800">Tạm ngưng</button>}
-            {isManager && status === 'suspended' && sub.endDate.slice(0, 10) >= today && <button disabled={saving} onClick={() => void runAction(() => membershipApi.reactivateSubscription(sub.id), 'Đã kích hoạt lại subscription.')} className="rounded-lg border border-emerald-300 px-3 py-1.5 text-xs font-semibold text-emerald-800">Kích hoạt lại</button>}
-            {canCancel && !['cancelled', 'expired'].includes(status) && <button disabled={saving} onClick={() => { if (window.confirm('Bạn muốn hủy subscription này?')) void runAction(() => membershipApi.cancel(sub.id), 'Đã hủy subscription.'); }} className="rounded-lg border border-rose-200 px-3 py-1.5 text-xs font-semibold text-rose-700">Hủy</button>}
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        eyebrow={isMember ? 'Hội viên SmartGym · Gói tập' : 'Flow 1 · Hội viên & Gói tập'}
+        title={isMember ? 'Gói hội viên & Thẻ tập' : 'Hồ sơ và gói hội viên'}
+        description={
+          isMember
+            ? 'Khám phá gói tập phù hợp mục tiêu, quản lý thẻ hội viên đang hiệu lực và cập nhật hồ sơ cá nhân.'
+            : 'Quản lý hồ sơ cá nhân, khám phá và đăng ký gói tập, theo dõi gia hạn hoặc quản trị danh mục package.'
+        }
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="secondary"
+              size="sm"
+              leftIcon={<RefreshCw className="h-3.5 w-3.5" />}
+              onClick={() => void load()}
+              disabled={loading || saving}
+            >
+              Làm mới
+            </Button>
+            {isManager ? (
+              <Button
+                variant="primary"
+                size="sm"
+                leftIcon={<Plus className="h-4 w-4" />}
+                onClick={openCreatePackage}
+              >
+                Tạo gói mới
+              </Button>
+            ) : null}
           </div>
-        </article>;
-      })}</div>}
-    </section>
+        }
+      />
 
-    {isManager && <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
-      <div className="mb-4"><h2 className="text-lg font-bold text-slate-900">Quản trị danh mục package</h2><p className="text-xs text-slate-500">Tạo, chỉnh sửa, tạm ngưng hoặc mở bán lại các gói tập.</p></div>
-      <form onSubmit={savePackage} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        <label className="text-xs font-medium text-slate-600">Mã package (duy nhất)<input required disabled={!!editingPackage} value={packageForm.id} onChange={(e) => setPackageForm({ ...packageForm, id: e.target.value })} className={`${inputClass} mt-1`} /></label>
-        <label className="text-xs font-medium text-slate-600">Tên gói<input required value={packageForm.name} onChange={(e) => setPackageForm({ ...packageForm, name: e.target.value })} className={`${inputClass} mt-1`} /></label>
-        <label className="text-xs font-medium text-slate-600">Loại gói<select value={packageForm.packageType} onChange={(e) => setPackageForm({ ...packageForm, packageType: e.target.value })} className={`${inputClass} mt-1`}><option value="single_sport">Một bộ môn</option><option value="multi_sport">Nhiều bộ môn</option><option value="all_access">Toàn quyền truy cập</option><option value="membership">Hội viên</option><option value="sport">Thể thao</option></select></label>
-        <label className="text-xs font-medium text-slate-600">Giá tháng<input type="number" min="0" value={packageForm.monthlyPrice} onChange={(e) => setPackageForm({ ...packageForm, monthlyPrice: e.target.value })} className={`${inputClass} mt-1`} /></label>
-        <label className="text-xs font-medium text-slate-600">Giá năm<input type="number" min="0" value={packageForm.yearlyPrice} onChange={(e) => setPackageForm({ ...packageForm, yearlyPrice: e.target.value })} className={`${inputClass} mt-1`} /></label>
-        <label className="text-xs font-medium text-slate-600">Tagline<input value={packageForm.tagline} onChange={(e) => setPackageForm({ ...packageForm, tagline: e.target.value })} className={`${inputClass} mt-1`} /></label>
-        <label className="text-xs font-medium text-slate-600 sm:col-span-2">Mô tả<input value={packageForm.description} onChange={(e) => setPackageForm({ ...packageForm, description: e.target.value })} className={`${inputClass} mt-1`} /></label>
-        <fieldset className="rounded-lg border border-slate-200 p-3 sm:col-span-2">
-          <legend className="px-1 text-xs font-medium text-slate-600">Bộ môn áp dụng</legend>
-          {sportsLoading ? <p className="text-sm text-slate-500">Đang tải danh sách bộ môn...</p> : sportsError ? <div className="flex items-center gap-3 text-sm text-rose-700"><span>{sportsError}</span><button type="button" onClick={() => { setSportsLoading(true); setSportsError(null); void membershipApi.getSports(true).then(setSports).catch((err: unknown) => setSportsError(err instanceof Error ? err.message : 'Không tải được danh sách bộ môn.')).finally(() => setSportsLoading(false)); }} className="font-semibold underline">Thử lại</button></div> : sports.length === 0 ? <p className="text-sm text-slate-500">Chưa có bộ môn.</p> : <div className="grid gap-2 sm:grid-cols-2">{sports.map((sport) => {
-            const isSelected = packageForm.sportIds.includes(sport.id);
-            return <label key={sport.id} className="flex items-center gap-2 text-sm text-slate-700"><input type="checkbox" checked={isSelected} disabled={!sport.isActive && !isSelected} onChange={(event) => setPackageForm((current) => ({ ...current, sportIds: event.target.checked ? [...new Set([...current.sportIds, sport.id])] : current.sportIds.filter((id) => id !== sport.id) }))} /><span>{sport.name}{sport.isActive ? '' : ' (ngừng hoạt động)'}</span></label>;
-          })}</div>}
-        </fieldset>
-        <label className="text-xs font-medium text-slate-600">Features (mỗi dòng một mục; thêm ! đầu dòng để đánh dấu nổi bật)<textarea rows={3} value={packageForm.featuresText} onChange={(e) => setPackageForm({ ...packageForm, featuresText: e.target.value })} className={`${inputClass} mt-1`} /></label>
-        <label className="text-xs font-medium text-slate-600">Benefits (mỗi dòng Loại | Mô tả)<textarea rows={3} value={packageForm.benefitsText} onChange={(e) => setPackageForm({ ...packageForm, benefitsText: e.target.value })} className={`${inputClass} mt-1`} /></label>
-        <label className="text-xs font-medium text-slate-600">Catalog JSON (tùy chọn)<textarea rows={3} value={packageForm.catalogJson} onChange={(e) => setPackageForm({ ...packageForm, catalogJson: e.target.value })} className={`${inputClass} mt-1 font-mono`} /></label>
-        <div className="flex items-end gap-2"><button disabled={saving} className="rounded-lg bg-teal-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">{editingPackage ? 'Lưu package' : 'Tạo package'}</button>{editingPackage && <button type="button" onClick={() => { setEditingPackage(null); setPackageForm(createEmptyPackageForm()); }} className="rounded-lg border px-4 py-2 text-sm">Hủy sửa</button>}</div>
-      </form>
-    </section>}
-    {selectedPackage && <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setSelectedPackage(null); }}>
-      <section role="dialog" aria-modal="true" aria-labelledby="package-detail-title" className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-6 shadow-xl">
-        <div className="flex items-start justify-between gap-3"><div><p className="text-xs text-slate-500">{selectedPackage.id} · {({ single_sport: 'Một bộ môn', multi_sport: 'Nhiều bộ môn', all_access: 'Toàn quyền truy cập', membership: 'Hội viên', sport: 'Thể thao' } as Record<string, string>)[selectedPackage.packageType] ?? selectedPackage.packageType}</p><h2 id="package-detail-title" className="mt-1 text-xl font-bold text-slate-900">{selectedPackage.name}</h2></div><button type="button" onClick={() => setSelectedPackage(null)} className="rounded-lg border px-3 py-1.5 text-sm">Đóng</button></div>
-        {selectedPackage.tagline && <p className="mt-2 font-medium text-teal-800">{selectedPackage.tagline}</p>}
-        {selectedPackage.description && <p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-slate-700">{selectedPackage.description}</p>}
-        <p className="mt-3 text-sm font-semibold text-slate-900">{selectedPackage.monthlyPrice !== null ? `${selectedPackage.monthlyPrice.toLocaleString('vi-VN')}₫/tháng` : ''}{selectedPackage.monthlyPrice !== null && selectedPackage.yearlyPrice !== null ? ' · ' : ''}{selectedPackage.yearlyPrice !== null ? `${selectedPackage.yearlyPrice.toLocaleString('vi-VN')}₫/năm` : ''}</p>
-        <div className="mt-5 grid gap-4 sm:grid-cols-2"><div><h3 className="font-semibold text-slate-900">Quyền lợi / tính năng</h3>{selectedPackage.features.length ? <ul className="mt-2 space-y-1 text-sm text-slate-700">{selectedPackage.features.map((feature) => <li key={feature.id}>{feature.isHighlighted ? '★ ' : '• '}{feature.text}</li>)}</ul> : <p className="mt-2 text-sm text-slate-500">Chưa có thông tin.</p>}</div><div><h3 className="font-semibold text-slate-900">Benefits</h3>{selectedPackage.benefits.length ? <ul className="mt-2 space-y-2 text-sm text-slate-700">{selectedPackage.benefits.map((benefit) => <li key={benefit.id}><strong>{benefit.type}:</strong> {benefit.description}</li>)}</ul> : <p className="mt-2 text-sm text-slate-500">Chưa có thông tin.</p>}</div></div>
-        {selectedPackage.sportIds.length > 0 && <p className="mt-4 text-xs text-slate-500">Bộ môn: {selectedPackage.sportIds.map((id) => sports.find((sport) => sport.id === id)?.name ?? 'Bộ môn không còn hoạt động').join(', ')}</p>}
-      </section>
-    </div>}
-  </div>;
+      {error !== null ? (
+        <ApiProblemAlert error={error} fallback="Không thể tải hoặc lưu dữ liệu." />
+      ) : null}
+      {notice ? <AlertBanner variant="success" message={notice} /> : null}
+
+      {loading ? (
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <SkeletonCard lines={2} />
+          <SkeletonCard lines={2} />
+          <SkeletonCard lines={2} />
+          <SkeletonCard lines={2} />
+        </div>
+      ) : (
+        <>
+          {isMember && primaryActiveSub ? (
+            <section
+              aria-label="Thẻ hội viên đang hiệu lực"
+              className="relative overflow-hidden rounded-[2px] border-2 border-[#0A0806] bg-[#0A0806] p-6 text-white"
+            >
+              <div
+                aria-hidden="true"
+                className="absolute inset-y-0 left-0 w-1.5 bg-[#D6FF68]"
+              />
+              <div className="flex flex-col justify-between gap-5 pl-2 lg:flex-row lg:items-center">
+                <div className="space-y-2">
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <span className="inline-flex items-center gap-1.5 rounded-[2px] bg-[#D6FF68] px-2.5 py-0.5 text-[11px] font-extrabold tracking-[0.14em] text-[#0A0806] uppercase">
+                      <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                      Member Pass · Đang hoạt động
+                    </span>
+                    {profile?.memberCode ? (
+                      <span className="rounded-[2px] border border-white/20 bg-[#171411] px-2.5 py-0.5 font-mono text-xs font-bold tracking-wider text-[#D6FF68]">
+                        {profile.memberCode}
+                      </span>
+                    ) : null}
+                  </div>
+                  <h2 className="font-display text-2xl font-extrabold tracking-tight text-white uppercase sm:text-3xl">
+                    {primaryActiveSub.packageName ?? primaryActiveSub.packageId ?? 'Gói hội viên'}
+                  </h2>
+                  <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-xs text-white/75">
+                    <span className="inline-flex items-center gap-1.5 tabular-nums">
+                      <Calendar className="h-3.5 w-3.5 text-[#D6FF68]" aria-hidden="true" />
+                      Hiệu lực: {primaryActiveSub.startDate.slice(0, 10)} →{' '}
+                      {primaryActiveSub.endDate.slice(0, 10)}
+                    </span>
+                    <span>
+                      Chu kỳ:{' '}
+                      <strong className="text-white">
+                        {primaryActiveSub.billingPeriod === 'yearly'
+                          ? 'Hàng năm'
+                          : primaryActiveSub.billingPeriod === 'monthly'
+                            ? 'Hàng tháng'
+                            : (primaryActiveSub.billingPeriod ?? '—')}
+                      </strong>
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-4">
+                  <div className="text-left lg:text-right">
+                    <p className="text-[10px] font-bold tracking-[0.16em] text-white/60 uppercase">
+                      Giá trị gói
+                    </p>
+                    <p className="font-display text-3xl font-extrabold text-[#D6FF68] tabular-nums">
+                      {primaryActiveSub.totalAmount.toLocaleString('vi-VN')}₫
+                    </p>
+                  </div>
+                  {activeTab !== 'subscriptions' ? (
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('subscriptions')}
+                      className="inline-flex h-10 items-center justify-center rounded-[2px] bg-[#D6FF68] px-4 text-xs font-extrabold tracking-wider text-[#0A0806] uppercase transition-colors hover:bg-[#C4F248]"
+                    >
+                      Quản lý thẻ tập
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+            </section>
+          ) : null}
+
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <StatCard
+              label={isManager ? 'Gói đang mở bán' : 'Gói khả dụng'}
+              value={activePackagesCount}
+              hint={`Tổng ${packages.length} gói trong danh mục`}
+              icon={Award}
+              accent="lime"
+            />
+            <StatCard
+              label="Subscription hiệu lực"
+              value={activeSubsCount}
+              hint={`Tổng ${subscriptions.length} lượt đăng ký`}
+              icon={CreditCard}
+              accent="sky"
+            />
+            <StatCard
+              label="Bộ môn hoạt động"
+              value={activeSportsCount}
+              hint="Đa dạng bộ môn trong trung tâm"
+              icon={Dumbbell}
+              accent="orange"
+            />
+            <StatCard
+              label="Mã hội viên"
+              value={profile?.memberCode ?? '—'}
+              hint={profile ? (ROLE_LABELS[profile.role as UserRole] ?? profile.role) : 'Tài khoản'}
+              icon={UserIcon}
+              accent="slate"
+            />
+          </div>
+
+          <div
+            role="tablist"
+            aria-label="Phân mục hội viên"
+            className="inline-flex flex-wrap gap-1 rounded-[var(--scms-radius-card)] border border-[var(--scms-border)] bg-[var(--scms-surface-alt)] p-1"
+          >
+            {[
+              {
+                key: 'packages' as const,
+                label: isManager ? 'Danh mục gói tập' : 'Gói đang mở bán',
+                count: packages.length,
+              },
+              {
+                key: 'subscriptions' as const,
+                label: 'Subscription của tôi',
+                count: subscriptions.length,
+              },
+              { key: 'profile' as const, label: 'Hồ sơ cá nhân' },
+            ].map((tab) => {
+              const active = activeTab === tab.key;
+              return (
+                <button
+                  key={tab.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setActiveTab(tab.key)}
+                  className={
+                    active
+                      ? 'inline-flex items-center gap-2 rounded-[var(--scms-radius-btn)] bg-[var(--scms-accent)] px-3.5 py-2 text-xs font-bold text-[var(--scms-accent-ink)] shadow-xs transition-colors'
+                      : 'inline-flex items-center gap-2 rounded-[var(--scms-radius-btn)] px-3.5 py-2 text-xs font-medium text-[var(--scms-text-secondary)] transition-colors hover:bg-[var(--scms-surface)] hover:text-[var(--scms-text)]'
+                  }
+                >
+                  <span>{tab.label}</span>
+                  {tab.count !== undefined ? (
+                    <span
+                      className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${
+                        active
+                          ? 'bg-black/15 text-[var(--scms-accent-ink)]'
+                          : 'border border-[var(--scms-border)] bg-[var(--scms-surface)] text-[var(--scms-text-muted)]'
+                      }`}
+                    >
+                      {tab.count}
+                    </span>
+                  ) : null}
+                </button>
+              );
+            })}
+          </div>
+
+          {activeTab === 'packages' ? (
+            <SectionCard
+              title={isManager ? 'Danh mục gói tập' : 'Các gói tập đang mở bán'}
+              subtitle={
+                isManager
+                  ? 'Tạo mới, chỉnh sửa, tạm ngưng hoặc mở bán lại các gói tập của trung tâm.'
+                  : 'Chọn gói tập phù hợp với mục tiêu rèn luyện và đăng ký trực tuyến.'
+              }
+              actions={
+                isMember ? (
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-semibold text-[var(--scms-text-muted)]">
+                      Thanh toán:
+                    </span>
+                    <select
+                      aria-label="Phương thức thanh toán mặc định"
+                      value={paymentMethod}
+                      onChange={(e) => setPaymentMethod(e.target.value)}
+                      className="scms-select w-auto py-1.5 text-xs"
+                    >
+                      <option value="bank_transfer">VNPay QR / Chuyển khoản</option>
+                      <option value="cash">Tiền mặt tại quầy</option>
+                    </select>
+                  </div>
+                ) : undefined
+              }
+            >
+              {packages.length === 0 ? (
+                <EmptyState
+                  icon={Award}
+                  title="Chưa có gói tập nào"
+                  description={
+                    isManager
+                      ? 'Hãy tạo gói hội viên đầu tiên để mở bán cho khách hàng.'
+                      : 'Hiện chưa có gói tập nào đang mở bán. Vui lòng quay lại sau.'
+                  }
+                  action={
+                    isManager ? (
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        leftIcon={<Plus className="h-4 w-4" />}
+                        onClick={openCreatePackage}
+                      >
+                        Tạo gói đầu tiên
+                      </Button>
+                    ) : undefined
+                  }
+                />
+              ) : isMember ? (
+                /* Gymaxx Editorial Pricing Grid for Members (dynamic columns, strictly 1 featured card) */
+                <div className={memberPackagesGridClass}>
+                  {packages.map((pkg) => {
+                    const billing = getPackageBillingPeriod(pkg);
+                    const displayedPrice =
+                      billing === 'yearly' ? pkg.yearlyPrice : pkg.monthlyPrice;
+                    const isFeatured = featuredPackageId !== null && pkg.id === featuredPackageId;
+
+                    if (isFeatured) {
+                      return (
+                        <article
+                          key={pkg.id}
+                          className="relative flex flex-col justify-between rounded-[2px] border-2 border-[#0A0806] bg-[#0A0806] p-6 text-white shadow-md transition-transform duration-150 hover:-translate-y-0.5"
+                        >
+                          <div>
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="inline-flex items-center gap-1 rounded-[2px] bg-[#D6FF68] px-2.5 py-0.5 text-[10px] font-extrabold tracking-[0.14em] text-[#0A0806] uppercase">
+                                <Sparkles className="h-3 w-3" aria-hidden="true" />
+                                Phổ biến nhất
+                              </span>
+                              <span className="font-mono text-[11px] text-white/55">#{pkg.id}</span>
+                            </div>
+
+                            <p className="mt-4 text-[11px] font-bold tracking-[0.14em] text-[#D6FF68] uppercase">
+                              {PACKAGE_TYPE_LABELS[pkg.packageType] ?? pkg.packageType}
+                            </p>
+                            <h3 className="mt-1 font-display text-3xl font-extrabold tracking-tight text-white uppercase">
+                              {pkg.name}
+                            </h3>
+                            <p className="mt-2 text-sm leading-relaxed text-white/75">
+                              {pkg.tagline ||
+                                pkg.description ||
+                                'Gói hội viên toàn diện tại SmartGym.'}
+                            </p>
+
+                            <div className="mt-5 rounded-[2px] border border-white/15 bg-[#171411] p-4">
+                              <div className="flex items-baseline justify-between gap-2">
+                                <div>
+                                  {displayedPrice !== null ? (
+                                    <div className="flex items-baseline gap-1.5">
+                                      <span className="font-display text-4xl font-extrabold tracking-tight text-white tabular-nums">
+                                        {displayedPrice.toLocaleString('vi-VN')}₫
+                                      </span>
+                                      <span className="text-xs font-medium text-white/70">
+                                        /{billing === 'yearly' ? 'năm' : 'tháng'}
+                                      </span>
+                                    </div>
+                                  ) : (
+                                    <span className="text-sm font-semibold text-white/70">
+                                      Liên hệ báo giá
+                                    </span>
+                                  )}
+                                </div>
+
+                                {pkg.monthlyPrice !== null && pkg.yearlyPrice !== null ? (
+                                  <div className="inline-flex rounded-[2px] border border-white/20 bg-black/40 p-0.5 text-[11px] font-bold">
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setPackageBillingPeriods((cur) => ({
+                                          ...cur,
+                                          [pkg.id]: 'monthly',
+                                        }))
+                                      }
+                                      className={`rounded-[2px] px-2 py-1 transition-colors ${
+                                        billing === 'monthly'
+                                          ? 'bg-[#D6FF68] text-[#0A0806]'
+                                          : 'text-white/70 hover:text-white'
+                                      }`}
+                                    >
+                                      Tháng
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setPackageBillingPeriods((cur) => ({
+                                          ...cur,
+                                          [pkg.id]: 'yearly',
+                                        }))
+                                      }
+                                      className={`rounded-[2px] px-2 py-1 transition-colors ${
+                                        billing === 'yearly'
+                                          ? 'bg-[#D6FF68] text-[#0A0806]'
+                                          : 'text-white/70 hover:text-white'
+                                      }`}
+                                    >
+                                      Năm
+                                    </button>
+                                  </div>
+                                ) : null}
+                              </div>
+                            </div>
+
+                            {pkg.features.length > 0 ? (
+                              <ul className="mt-5 space-y-2.5 text-xs text-white/85">
+                                {pkg.features.slice(0, 5).map((f) => (
+                                  <li key={f.id} className="flex items-start gap-2.5">
+                                    {f.isHighlighted ? (
+                                      <Sparkles
+                                        className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#D6FF68]"
+                                        aria-hidden="true"
+                                      />
+                                    ) : (
+                                      <Check
+                                        className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#D6FF68]"
+                                        aria-hidden="true"
+                                      />
+                                    )}
+                                    <span className={f.isHighlighted ? 'font-bold text-white' : ''}>
+                                      {f.text}
+                                    </span>
+                                  </li>
+                                ))}
+                              </ul>
+                            ) : null}
+                          </div>
+
+                          <div className="mt-6 space-y-2.5 border-t border-white/15 pt-5">
+                            <button
+                              type="button"
+                              disabled={
+                                saving || (pkg.monthlyPrice === null && pkg.yearlyPrice === null)
+                              }
+                              onClick={() => void handleMemberSubscribe(pkg)}
+                              className="inline-flex h-11 w-full items-center justify-center rounded-[2px] bg-[#D6FF68] px-4 text-xs font-extrabold tracking-[0.1em] text-[#0A0806] uppercase transition-colors hover:bg-[#C4F248] disabled:cursor-not-allowed disabled:opacity-55"
+                            >
+                              {saving ? 'Đang xử lý...' : 'Đăng ký ngay'}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={loadingPackageId === pkg.id}
+                              onClick={() => void showPackageDetails(pkg)}
+                              className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-[2px] border border-white/25 bg-transparent px-3 text-xs font-bold text-white transition-colors hover:border-[#D6FF68] hover:text-[#D6FF68] disabled:opacity-55"
+                            >
+                              <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                              {loadingPackageId === pkg.id ? 'Đang tải...' : 'Xem chi tiết gói'}
+                            </button>
+                          </div>
+                        </article>
+                      );
+                    }
+
+                    return (
+                      <article
+                        key={pkg.id}
+                        className="relative flex flex-col justify-between rounded-[2px] border border-[var(--scms-border)] bg-[var(--scms-surface)] p-6 text-[var(--scms-text)] transition-all duration-150 hover:-translate-y-0.5 hover:border-[#0A0806]"
+                      >
+                        <div>
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[11px] font-bold tracking-[0.14em] text-[var(--scms-accent-text)] uppercase">
+                              {PACKAGE_TYPE_LABELS[pkg.packageType] ?? pkg.packageType}
+                            </span>
+                            <span className="font-mono text-[11px] text-[var(--scms-text-muted)]">
+                              #{pkg.id}
+                            </span>
+                          </div>
+
+                          <h3 className="mt-2 font-display text-3xl font-extrabold tracking-tight text-[#0A0806] uppercase">
+                            {pkg.name}
+                          </h3>
+                          <p className="mt-2 text-sm leading-relaxed text-[var(--scms-text-secondary)]">
+                            {pkg.tagline || pkg.description || 'Gói hội viên tiêu chuẩn tại SmartGym.'}
+                          </p>
+
+                          <div className="mt-5 rounded-[2px] border border-[var(--scms-border)] bg-[var(--scms-surface-alt)] p-4">
+                            <div className="flex items-baseline justify-between gap-2">
+                              <div>
+                                {displayedPrice !== null ? (
+                                  <div className="flex items-baseline gap-1.5">
+                                    <span className="font-display text-4xl font-extrabold tracking-tight text-[#0A0806] tabular-nums">
+                                      {displayedPrice.toLocaleString('vi-VN')}₫
+                                    </span>
+                                    <span className="text-xs font-medium text-[var(--scms-text-muted)]">
+                                      /{billing === 'yearly' ? 'năm' : 'tháng'}
+                                    </span>
+                                  </div>
+                                ) : (
+                                  <span className="text-sm font-semibold text-[var(--scms-text-muted)]">
+                                    Liên hệ báo giá
+                                  </span>
+                                )}
+                              </div>
+
+                              {pkg.monthlyPrice !== null && pkg.yearlyPrice !== null ? (
+                                <div className="inline-flex rounded-[2px] border border-[var(--scms-border)] bg-[var(--scms-surface)] p-0.5 text-[11px] font-bold">
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setPackageBillingPeriods((cur) => ({
+                                        ...cur,
+                                        [pkg.id]: 'monthly',
+                                      }))
+                                    }
+                                    className={`rounded-[2px] px-2 py-1 transition-colors ${
+                                      billing === 'monthly'
+                                        ? 'bg-[#0A0806] text-[#D6FF68]'
+                                        : 'text-[var(--scms-text-muted)] hover:text-[#0A0806]'
+                                    }`}
+                                  >
+                                    Tháng
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setPackageBillingPeriods((cur) => ({
+                                        ...cur,
+                                        [pkg.id]: 'yearly',
+                                      }))
+                                    }
+                                    className={`rounded-[2px] px-2 py-1 transition-colors ${
+                                      billing === 'yearly'
+                                        ? 'bg-[#0A0806] text-[#D6FF68]'
+                                        : 'text-[var(--scms-text-muted)] hover:text-[#0A0806]'
+                                    }`}
+                                  >
+                                    Năm
+                                  </button>
+                                </div>
+                              ) : null}
+                            </div>
+                          </div>
+
+                          {pkg.features.length > 0 ? (
+                            <ul className="mt-5 space-y-2.5 text-xs text-[var(--scms-text-secondary)]">
+                              {pkg.features.slice(0, 5).map((f) => (
+                                <li key={f.id} className="flex items-start gap-2.5">
+                                  <Check
+                                    className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--scms-accent-text)]"
+                                    aria-hidden="true"
+                                  />
+                                  <span
+                                    className={f.isHighlighted ? 'font-bold text-[#0A0806]' : ''}
+                                  >
+                                    {f.text}
+                                  </span>
+                                </li>
+                              ))}
+                            </ul>
+                          ) : null}
+                        </div>
+
+                        <div className="mt-6 space-y-2.5 border-t border-[var(--scms-border)] pt-5">
+                          <button
+                            type="button"
+                            disabled={
+                              saving || (pkg.monthlyPrice === null && pkg.yearlyPrice === null)
+                            }
+                            onClick={() => void handleMemberSubscribe(pkg)}
+                            className="inline-flex h-11 w-full items-center justify-center rounded-[2px] border border-[#0A0806] bg-[#D6FF68] px-4 text-xs font-extrabold tracking-[0.1em] text-[#0A0806] uppercase transition-colors hover:bg-[#C4F248] disabled:cursor-not-allowed disabled:opacity-55"
+                          >
+                            {saving ? 'Đang xử lý...' : 'Đăng ký ngay'}
+                          </button>
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            fullWidth
+                            leftIcon={<Eye className="h-3.5 w-3.5" />}
+                            loading={loadingPackageId === pkg.id}
+                            onClick={() => void showPackageDetails(pkg)}
+                          >
+                            Xem chi tiết gói
+                          </Button>
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              ) : (
+                /* TailAdmin Light/Dark Management Cards for Staff */
+                <div className={staffPackagesGridClass}>
+                  {packages.map((pkg) => {
+                    const billing = getPackageBillingPeriod(pkg);
+                    const displayedPrice =
+                      billing === 'yearly' ? pkg.yearlyPrice : pkg.monthlyPrice;
+                    const isFeatured = featuredPackageId !== null && pkg.id === featuredPackageId;
+
+                    return (
+                      <article
+                        key={pkg.id}
+                        className={`relative flex flex-col justify-between rounded-[var(--scms-radius-card)] border p-5 transition-all ${
+                          isFeatured
+                            ? 'border-[var(--scms-accent-border)] bg-[var(--scms-surface)] shadow-[var(--scms-shadow-card)] ring-1 ring-[var(--scms-accent-border)]'
+                            : 'border-[var(--scms-border)] bg-[var(--scms-surface)] hover:border-[var(--scms-border-strong)]'
+                        }`}
+                      >
+                        {isFeatured ? (
+                          <div
+                            aria-hidden="true"
+                            className="absolute inset-x-0 top-0 h-[3px] rounded-t-[var(--scms-radius-card)] bg-[var(--scms-accent-hover)]"
+                          />
+                        ) : null}
+
+                        <div>
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="min-w-0">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="text-[11px] font-bold tracking-wider text-[var(--scms-accent-text)] uppercase">
+                                  {PACKAGE_TYPE_LABELS[pkg.packageType] ?? pkg.packageType}
+                                </span>
+                                <span className="font-mono text-[11px] text-[var(--scms-text-muted)]">
+                                  #{pkg.id}
+                                </span>
+                              </div>
+                              <h3 className="mt-1 text-lg font-extrabold tracking-tight text-[var(--scms-text)]">
+                                {pkg.name}
+                              </h3>
+                            </div>
+                            <StatusBadge
+                              label={pkg.isActive ? 'Đang mở bán' : 'Tạm ngưng'}
+                              tone={pkg.isActive ? 'lime' : 'amber'}
+                            />
+                          </div>
+
+                          <p className="mt-2.5 text-sm leading-relaxed text-[var(--scms-text-secondary)]">
+                            {pkg.tagline || pkg.description || 'Gói hội viên tiêu chuẩn tại SmartGym.'}
+                          </p>
+
+                          <div className="mt-4 rounded-[var(--scms-radius-card)] border border-[var(--scms-border)] bg-[var(--scms-surface-alt)] p-3.5">
+                            <div className="flex items-baseline justify-between gap-2">
+                              <div>
+                                {displayedPrice !== null ? (
+                                  <div className="flex items-baseline gap-1">
+                                    <span className="font-display text-3xl font-extrabold tracking-tight text-[var(--scms-text)] tabular-nums">
+                                      {displayedPrice.toLocaleString('vi-VN')}₫
+                                    </span>
+                                    <span className="text-xs font-medium text-[var(--scms-text-muted)]">
+                                      /{billing === 'yearly' ? 'năm' : 'tháng'}
+                                    </span>
+                                  </div>
+                                ) : (
+                                  <span className="text-sm font-semibold text-[var(--scms-text-muted)]">
+                                    Liên hệ báo giá
+                                  </span>
+                                )}
+                              </div>
+
+                              {pkg.monthlyPrice !== null && pkg.yearlyPrice !== null ? (
+                                <div className="inline-flex rounded-[var(--scms-radius-btn)] border border-[var(--scms-border)] bg-[var(--scms-surface)] p-0.5 text-[11px] font-semibold">
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setPackageBillingPeriods((cur) => ({
+                                        ...cur,
+                                        [pkg.id]: 'monthly',
+                                      }))
+                                    }
+                                    className={`rounded-[calc(var(--scms-radius-btn)-2px)] px-2 py-1 transition-colors ${
+                                      billing === 'monthly'
+                                        ? 'bg-[var(--scms-accent)] font-bold text-[var(--scms-accent-ink)]'
+                                        : 'text-[var(--scms-text-muted)] hover:text-[var(--scms-text)]'
+                                    }`}
+                                  >
+                                    Tháng
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setPackageBillingPeriods((cur) => ({
+                                        ...cur,
+                                        [pkg.id]: 'yearly',
+                                      }))
+                                    }
+                                    className={`rounded-[calc(var(--scms-radius-btn)-2px)] px-2 py-1 transition-colors ${
+                                      billing === 'yearly'
+                                        ? 'bg-[var(--scms-accent)] font-bold text-[var(--scms-accent-ink)]'
+                                        : 'text-[var(--scms-text-muted)] hover:text-[var(--scms-text)]'
+                                    }`}
+                                  >
+                                    Năm
+                                  </button>
+                                </div>
+                              ) : null}
+                            </div>
+                          </div>
+
+                          {pkg.features.length > 0 ? (
+                            <ul className="mt-4 space-y-2 text-xs text-[var(--scms-text-secondary)]">
+                              {pkg.features.slice(0, 5).map((f) => (
+                                <li key={f.id} className="flex items-start gap-2">
+                                  {f.isHighlighted ? (
+                                    <Sparkles
+                                      className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--scms-accent-text)]"
+                                      aria-hidden="true"
+                                    />
+                                  ) : (
+                                    <Check
+                                      className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--scms-accent-text)]"
+                                      aria-hidden="true"
+                                    />
+                                  )}
+                                  <span
+                                    className={
+                                      f.isHighlighted ? 'font-semibold text-[var(--scms-text)]' : ''
+                                    }
+                                  >
+                                    {f.text}
+                                  </span>
+                                </li>
+                              ))}
+                            </ul>
+                          ) : null}
+                        </div>
+
+                        <div className="mt-5 space-y-2.5 border-t border-[var(--scms-border)] pt-4">
+                          <div className="flex flex-wrap gap-2">
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              leftIcon={<Eye className="h-3.5 w-3.5" />}
+                              loading={loadingPackageId === pkg.id}
+                              onClick={() => void showPackageDetails(pkg)}
+                              className="flex-1"
+                            >
+                              Chi tiết
+                            </Button>
+                          </div>
+
+                          {isManager ? (
+                            <div className="flex flex-wrap gap-2">
+                              <Button
+                                variant="secondary"
+                                size="sm"
+                                leftIcon={<Edit3 className="h-3.5 w-3.5" />}
+                                onClick={() => beginEdit(pkg)}
+                              >
+                                Sửa
+                              </Button>
+                              {pkg.isActive ? (
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  disabled={saving}
+                                  leftIcon={<PauseCircle className="h-3.5 w-3.5" />}
+                                  className="border border-[var(--scms-warn-border)] bg-[var(--scms-warn-bg)] font-semibold text-[var(--scms-warn-text)] hover:opacity-90"
+                                  onClick={() =>
+                                    void runAction(
+                                      () => membershipApi.suspendPackage(pkg.id),
+                                      `Đã tạm ngưng package ${pkg.id}.`,
+                                    )
+                                  }
+                                >
+                                  Tạm ngưng
+                                </Button>
+                              ) : (
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  disabled={saving}
+                                  leftIcon={<PlayCircle className="h-3.5 w-3.5" />}
+                                  className="border border-[var(--scms-success-border)] bg-[var(--scms-success-bg)] font-semibold text-[var(--scms-success-text)] hover:opacity-90"
+                                  onClick={() =>
+                                    void runAction(
+                                      () => membershipApi.reactivatePackage(pkg.id),
+                                      `Đã kích hoạt lại package ${pkg.id}.`,
+                                    )
+                                  }
+                                >
+                                  Mở bán lại
+                                </Button>
+                              )}
+                              <Button
+                                variant="danger"
+                                size="sm"
+                                disabled={saving}
+                                leftIcon={<Trash2 className="h-3.5 w-3.5" />}
+                                onClick={() => {
+                                  if (
+                                    window.confirm(
+                                      `Xóa package ${pkg.id}? Nếu package đã được đăng ký, Backend sẽ tự soft-disable; nếu chưa dùng, có thể xóa cứng.`,
+                                    )
+                                  ) {
+                                    void runAction(
+                                      () => membershipApi.deletePackage(pkg.id),
+                                      `Đã xử lý xóa package ${pkg.id}.`,
+                                    );
+                                  }
+                                }}
+                              >
+                                Xóa
+                              </Button>
+                            </div>
+                          ) : null}
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              )}
+            </SectionCard>
+          ) : null}
+
+          {activeTab === 'subscriptions' ? (
+            <SectionCard
+              title="Subscription của tôi"
+              subtitle="Theo dõi thời hạn hiệu lực, trạng thái thanh toán và thao tác gia hạn hoặc hủy gói."
+            >
+              {subscriptions.length === 0 ? (
+                <EmptyState
+                  icon={CreditCard}
+                  title="Chưa có subscription nào"
+                  description="Bạn chưa đăng ký gói hội viên nào. Hãy khám phá danh mục gói đang mở bán."
+                  action={
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      onClick={() => setActiveTab('packages')}
+                    >
+                      Xem gói đang mở bán
+                    </Button>
+                  }
+                />
+              ) : (
+                <div className="space-y-3">
+                  {subscriptions.map((sub) => {
+                    const status = sub.paymentStatus.toLowerCase();
+                    const statusMeta = SUBSCRIPTION_STATUS_META[status] ?? {
+                      label: sub.paymentStatus,
+                      tone: 'slate' as StatusTone,
+                    };
+                    const canRenew = ['completed', 'expired'].includes(status);
+                    const canCancel =
+                      ['pending', 'completed', 'suspended'].includes(status) &&
+                      sub.endDate.slice(0, 10) >= today;
+                    const isMemberActivePass = isMember && sub.isActive && status === 'completed';
+
+                    if (isMemberActivePass) {
+                      return (
+                        <article
+                          key={sub.id}
+                          className="relative flex flex-col justify-between gap-4 overflow-hidden rounded-[2px] border-2 border-[#0A0806] bg-[#0A0806] p-5 text-white sm:flex-row sm:items-center"
+                        >
+                          <div
+                            aria-hidden="true"
+                            className="absolute inset-y-0 left-0 w-1.5 bg-[#D6FF68]"
+                          />
+                          <div className="space-y-2 pl-2">
+                            <div className="flex flex-wrap items-center gap-2.5">
+                              <h3 className="font-display text-xl font-extrabold tracking-tight text-white uppercase">
+                                {sub.packageName ?? sub.packageId ?? 'Gói đã lưu snapshot'}
+                              </h3>
+                              <span className="inline-flex items-center gap-1.5 rounded-[2px] bg-[#D6FF68] px-2.5 py-0.5 text-[11px] font-extrabold tracking-wider text-[#0A0806] uppercase">
+                                <span
+                                  aria-hidden="true"
+                                  className="h-1.5 w-1.5 rounded-full bg-[#0A0806]"
+                                />
+                                {statusMeta.label}
+                              </span>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-white/75">
+                              <span className="inline-flex items-center gap-1.5 tabular-nums">
+                                <Calendar className="h-3.5 w-3.5 text-[#D6FF68]" aria-hidden="true" />
+                                {sub.startDate.slice(0, 10)} → {sub.endDate.slice(0, 10)}
+                              </span>
+                              <span className="font-bold text-[#D6FF68] tabular-nums">
+                                {sub.totalAmount.toLocaleString('vi-VN')}₫
+                              </span>
+                              <span>
+                                Chu kỳ:{' '}
+                                {sub.billingPeriod === 'yearly'
+                                  ? 'Hàng năm'
+                                  : sub.billingPeriod === 'monthly'
+                                    ? 'Hàng tháng'
+                                    : (sub.billingPeriod ?? '—')}
+                              </span>
+                              <span>Tự gia hạn: {sub.autoRenew ? 'Bật' : 'Tắt'}</span>
+                            </div>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-2 pl-2 sm:pl-0">
+                            {canRenew ? (
+                              <>
+                                <select
+                                  aria-label="Chu kỳ gia hạn"
+                                  value={renewalBillingPeriod}
+                                  onChange={(e) => setRenewalBillingPeriod(e.target.value)}
+                                  className="h-8 rounded-[2px] border border-white/25 bg-white/10 px-2.5 text-xs font-semibold text-white focus:border-[#D6FF68] focus:outline-none"
+                                >
+                                  <option value="monthly" className="bg-[#0A0806] text-white">
+                                    Theo tháng
+                                  </option>
+                                  <option value="yearly" className="bg-[#0A0806] text-white">
+                                    Theo năm
+                                  </option>
+                                </select>
+                                <button
+                                  type="button"
+                                  disabled={saving}
+                                  onClick={() =>
+                                    void runAction(
+                                      () =>
+                                        membershipApi.renew(
+                                          sub.id,
+                                          renewalBillingPeriod,
+                                          paymentMethod,
+                                        ),
+                                      'Đã gửi yêu cầu gia hạn subscription.',
+                                    )
+                                  }
+                                  className="inline-flex h-8 items-center justify-center rounded-[2px] bg-[#D6FF68] px-3.5 text-xs font-extrabold tracking-wider text-[#0A0806] uppercase transition-colors hover:bg-[#C4F248] disabled:opacity-55"
+                                >
+                                  Gia hạn
+                                </button>
+                              </>
+                            ) : null}
+
+                            {canCancel ? (
+                              <button
+                                type="button"
+                                disabled={saving}
+                                onClick={() => {
+                                  if (window.confirm('Bạn muốn hủy subscription này?')) {
+                                    void runAction(
+                                      () => membershipApi.cancel(sub.id),
+                                      'Đã hủy subscription.',
+                                    );
+                                  }
+                                }}
+                                className="inline-flex h-8 items-center gap-1.5 rounded-[2px] border border-red-400/50 bg-red-500/15 px-3 text-xs font-bold text-red-200 transition-colors hover:bg-red-500/25 disabled:opacity-55"
+                              >
+                                <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                                Hủy
+                              </button>
+                            ) : null}
+                          </div>
+                        </article>
+                      );
+                    }
+
+                    return (
+                      <article
+                        key={sub.id}
+                        className="flex flex-col justify-between gap-4 rounded-[var(--scms-radius-card)] border border-[var(--scms-border)] bg-[var(--scms-surface-alt)] p-4 sm:flex-row sm:items-center"
+                      >
+                        <div className="space-y-1.5">
+                          <div className="flex flex-wrap items-center gap-2.5">
+                            <h3 className="text-base font-bold text-[var(--scms-text)]">
+                              {sub.packageName ?? sub.packageId ?? 'Gói đã lưu snapshot'}
+                            </h3>
+                            <StatusBadge label={statusMeta.label} tone={statusMeta.tone} />
+                          </div>
+                          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[var(--scms-text-muted)]">
+                            <span className="inline-flex items-center gap-1.5 tabular-nums">
+                              <Calendar
+                                className="h-3.5 w-3.5 text-[var(--scms-accent-text)]"
+                                aria-hidden="true"
+                              />
+                              {sub.startDate.slice(0, 10)} → {sub.endDate.slice(0, 10)}
+                            </span>
+                            <span className="font-bold text-[var(--scms-accent-text)] tabular-nums">
+                              {sub.totalAmount.toLocaleString('vi-VN')}₫
+                            </span>
+                            <span>
+                              Chu kỳ:{' '}
+                              {sub.billingPeriod === 'yearly'
+                                ? 'Hàng năm'
+                                : sub.billingPeriod === 'monthly'
+                                  ? 'Hàng tháng'
+                                  : (sub.billingPeriod ?? '—')}
+                            </span>
+                            <span>Tự gia hạn: {sub.autoRenew ? 'Bật' : 'Tắt'}</span>
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2">
+                          {status === 'pending' ? (
+                            <Button
+                              variant="primary"
+                              size="sm"
+                              disabled={saving}
+                              loading={payingSubId === sub.id}
+                              leftIcon={<QrCode className="h-3.5 w-3.5" />}
+                              onClick={() => void handlePaySubscriptionWithVnPay(sub.id)}
+                            >
+                              Thanh toán VNPay (QR)
+                            </Button>
+                          ) : null}
+
+                          {canRenew ? (
+                            <>
+                              <select
+                                aria-label="Chu kỳ gia hạn"
+                                value={renewalBillingPeriod}
+                                onChange={(e) => setRenewalBillingPeriod(e.target.value)}
+                                className="scms-select w-auto py-1.5 text-xs"
+                              >
+                                <option value="monthly">Theo tháng</option>
+                                <option value="yearly">Theo năm</option>
+                              </select>
+                              <Button
+                                variant="primary"
+                                size="sm"
+                                disabled={saving}
+                                onClick={() =>
+                                  void runAction(
+                                    () =>
+                                      membershipApi.renew(
+                                        sub.id,
+                                        renewalBillingPeriod,
+                                        paymentMethod,
+                                      ),
+                                    'Đã gửi yêu cầu gia hạn subscription.',
+                                  )
+                                }
+                              >
+                                Gia hạn
+                              </Button>
+                            </>
+                          ) : null}
+
+                          {isManager && status === 'completed' && sub.isActive ? (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              disabled={saving}
+                              className="border border-[var(--scms-warn-border)] bg-[var(--scms-warn-bg)] font-semibold text-[var(--scms-warn-text)] hover:opacity-90"
+                              onClick={() =>
+                                void runAction(
+                                  () => membershipApi.suspendSubscription(sub.id),
+                                  'Đã tạm ngưng subscription.',
+                                )
+                              }
+                            >
+                              Tạm ngưng
+                            </Button>
+                          ) : null}
+
+                          {isManager &&
+                          status === 'suspended' &&
+                          sub.endDate.slice(0, 10) >= today ? (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              disabled={saving}
+                              className="border border-[var(--scms-success-border)] bg-[var(--scms-success-bg)] font-semibold text-[var(--scms-success-text)] hover:opacity-90"
+                              onClick={() =>
+                                void runAction(
+                                  () => membershipApi.reactivateSubscription(sub.id),
+                                  'Đã kích hoạt lại subscription.',
+                                )
+                              }
+                            >
+                              Kích hoạt lại
+                            </Button>
+                          ) : null}
+
+                          {canCancel && !['cancelled', 'expired'].includes(status) ? (
+                            <Button
+                              variant="danger"
+                              size="sm"
+                              disabled={saving}
+                              leftIcon={<XCircle className="h-3.5 w-3.5" />}
+                              onClick={() => {
+                                if (window.confirm('Bạn muốn hủy subscription này?')) {
+                                  void runAction(
+                                    () => membershipApi.cancel(sub.id),
+                                    'Đã hủy subscription.',
+                                  );
+                                }
+                              }}
+                            >
+                              Hủy
+                            </Button>
+                          ) : null}
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              )}
+            </SectionCard>
+          ) : null}
+
+          {activeTab === 'profile' && profile ? (
+            <SectionCard
+              title="Hồ sơ cá nhân"
+              subtitle="Cập nhật thông tin liên hệ và hồ sơ tập luyện của bạn."
+              actions={
+                <div className="flex items-center gap-2">
+                  <StatusBadge
+                    label={ROLE_LABELS[profile.role as UserRole] ?? profile.role}
+                    tone="lime"
+                  />
+                  {profile.memberCode ? (
+                    <span className="rounded-[var(--scms-radius-btn)] border border-[var(--scms-border)] bg-[var(--scms-surface-alt)] px-2.5 py-1 font-mono text-xs font-semibold text-[var(--scms-accent-text)]">
+                      {profile.memberCode}
+                    </span>
+                  ) : null}
+                </div>
+              }
+            >
+              <div className="mb-6 flex items-center gap-4 rounded-[var(--scms-radius-card)] border border-[var(--scms-border)] bg-[var(--scms-surface-alt)] p-4">
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-[var(--scms-radius-btn)] bg-[var(--scms-accent)] text-base font-extrabold text-[var(--scms-accent-ink)]">
+                  {getInitials(profile.fullName)}
+                </div>
+                <div className="min-w-0">
+                  <p className="truncate text-base font-bold text-[var(--scms-text)]">
+                    {profile.fullName}
+                  </p>
+                  <p className="truncate text-xs text-[var(--scms-text-muted)]">
+                    {profile.email ?? 'Chưa cập nhật email'} ·{' '}
+                    {profile.phoneNumber ?? 'Chưa có SĐT'}
+                  </p>
+                </div>
+              </div>
+
+              <form onSubmit={saveProfile} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                <div className="space-y-1.5">
+                  <label htmlFor="prof-fullname" className="scms-label">
+                    Họ tên <span className="text-[var(--scms-danger)]">*</span>
+                  </label>
+                  <input
+                    id="prof-fullname"
+                    name="fullName"
+                    required
+                    defaultValue={profile.fullName}
+                    className="scms-input"
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <label htmlFor="prof-email" className="scms-label">
+                    Email <span className="text-[var(--scms-danger)]">*</span>
+                  </label>
+                  <input
+                    id="prof-email"
+                    name="email"
+                    type="email"
+                    required
+                    defaultValue={profile.email ?? ''}
+                    className="scms-input"
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <label htmlFor="prof-phone" className="scms-label">
+                    Số điện thoại
+                  </label>
+                  <input
+                    id="prof-phone"
+                    name="phoneNumber"
+                    defaultValue={profile.phoneNumber ?? ''}
+                    className="scms-input"
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <label htmlFor="prof-dob" className="scms-label">
+                    Ngày sinh
+                  </label>
+                  <input
+                    id="prof-dob"
+                    name="dateOfBirth"
+                    type="date"
+                    max={today}
+                    defaultValue={profile.dateOfBirth?.slice(0, 10) ?? ''}
+                    className="scms-input"
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <label htmlFor="prof-gender" className="scms-label">
+                    Giới tính
+                  </label>
+                  <input
+                    id="prof-gender"
+                    name="gender"
+                    defaultValue={profile.gender ?? ''}
+                    className="scms-input"
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <label htmlFor="prof-avatar" className="scms-label">
+                    Ảnh đại diện URL
+                  </label>
+                  <input
+                    id="prof-avatar"
+                    name="avatarUrl"
+                    type="url"
+                    defaultValue={profile.avatarUrl ?? ''}
+                    className="scms-input"
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <label htmlFor="prof-emergency" className="scms-label">
+                    Liên hệ khẩn cấp
+                  </label>
+                  <input
+                    id="prof-emergency"
+                    name="emergencyContact"
+                    defaultValue={profile.emergencyContact ?? ''}
+                    className="scms-input"
+                  />
+                </div>
+
+                <div className="space-y-1.5 sm:col-span-2">
+                  <label htmlFor="prof-address" className="scms-label">
+                    Địa chỉ
+                  </label>
+                  <input
+                    id="prof-address"
+                    name="address"
+                    defaultValue={profile.address ?? ''}
+                    className="scms-input"
+                  />
+                </div>
+
+                {profile.role === USER_ROLES.MEMBER ? (
+                  <>
+                    <div className="space-y-1.5">
+                      <label htmlFor="prof-goal" className="scms-label">
+                        Mục tiêu tập luyện
+                      </label>
+                      <input
+                        id="prof-goal"
+                        name="trainingGoal"
+                        defaultValue={profile.trainingGoal ?? ''}
+                        className="scms-input"
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <label htmlFor="prof-level" className="scms-label">
+                        Trình độ
+                      </label>
+                      <input
+                        id="prof-level"
+                        name="trainingLevel"
+                        defaultValue={profile.trainingLevel ?? ''}
+                        className="scms-input"
+                      />
+                    </div>
+                  </>
+                ) : null}
+
+                {profile.role === USER_ROLES.COACH ? (
+                  <>
+                    <div className="space-y-1.5">
+                      <label htmlFor="prof-spec" className="scms-label">
+                        Chuyên môn
+                      </label>
+                      <input
+                        id="prof-spec"
+                        name="coachSpecialties"
+                        defaultValue={profile.coachSpecialties ?? ''}
+                        className="scms-input"
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <label htmlFor="prof-cert" className="scms-label">
+                        Chứng chỉ
+                      </label>
+                      <input
+                        id="prof-cert"
+                        name="coachCertifications"
+                        defaultValue={profile.coachCertifications ?? ''}
+                        className="scms-input"
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <label htmlFor="prof-exp" className="scms-label">
+                        Số năm kinh nghiệm
+                      </label>
+                      <input
+                        id="prof-exp"
+                        name="coachExperienceYears"
+                        type="number"
+                        min="0"
+                        defaultValue={profile.coachExperienceYears ?? ''}
+                        className="scms-input tabular-nums"
+                      />
+                    </div>
+                    <div className="space-y-1.5 sm:col-span-2 lg:col-span-3">
+                      <label htmlFor="prof-bio" className="scms-label">
+                        Giới thiệu chuyên môn
+                      </label>
+                      <textarea
+                        id="prof-bio"
+                        name="coachBio"
+                        rows={3}
+                        defaultValue={profile.coachBio ?? ''}
+                        className="scms-textarea"
+                      />
+                    </div>
+                  </>
+                ) : null}
+
+                <div className="flex justify-end border-t border-[var(--scms-border)] pt-4 sm:col-span-2 lg:col-span-3">
+                  <Button
+                    type="submit"
+                    variant="primary"
+                    loading={saving}
+                    leftIcon={<Save className="h-4 w-4" />}
+                  >
+                    Lưu hồ sơ
+                  </Button>
+                </div>
+              </form>
+            </SectionCard>
+          ) : null}
+        </>
+      )}
+
+      {isManager ? (
+        <PackageFormModal
+          open={packageModalOpen}
+          onClose={() => {
+            setPackageModalOpen(false);
+            setEditingPackage(null);
+            setPackageForm(createEmptyPackageForm());
+          }}
+          editingPackage={editingPackage}
+          packageForm={packageForm}
+          setPackageForm={setPackageForm}
+          sports={sports}
+          sportsLoading={sportsLoading}
+          sportsError={sportsError}
+          onRetrySports={loadSports}
+          saving={saving}
+          onSubmit={savePackage}
+        />
+      ) : null}
+
+      <ModalDialog
+        open={selectedPackage !== null}
+        onClose={() => setSelectedPackage(null)}
+        title={selectedPackage?.name ?? ''}
+        subtitle={
+          selectedPackage
+            ? `${selectedPackage.id} · ${PACKAGE_TYPE_LABELS[selectedPackage.packageType] ?? selectedPackage.packageType}`
+            : undefined
+        }
+        maxWidth="xl"
+        footer={
+          <Button variant="secondary" onClick={() => setSelectedPackage(null)}>
+            Đóng
+          </Button>
+        }
+      >
+        {selectedPackage ? (
+          <div className="space-y-5">
+            {selectedPackage.tagline ? (
+              <p className="text-sm font-semibold text-[var(--scms-accent-text)]">
+                {selectedPackage.tagline}
+              </p>
+            ) : null}
+            {selectedPackage.description ? (
+              <p className="whitespace-pre-wrap text-sm leading-relaxed text-[var(--scms-text-secondary)]">
+                {selectedPackage.description}
+              </p>
+            ) : null}
+
+            <div className="flex flex-wrap gap-3 rounded-[var(--scms-radius-card)] border border-[var(--scms-border)] bg-[var(--scms-surface-alt)] p-4">
+              {selectedPackage.monthlyPrice !== null ? (
+                <div>
+                  <p className="text-[11px] font-bold tracking-wider text-[var(--scms-text-muted)] uppercase">
+                    Theo tháng
+                  </p>
+                  <p className="font-display text-2xl font-extrabold text-[var(--scms-text)] tabular-nums">
+                    {selectedPackage.monthlyPrice.toLocaleString('vi-VN')}₫
+                  </p>
+                </div>
+              ) : null}
+              {selectedPackage.yearlyPrice !== null ? (
+                <div className="sm:border-l sm:border-[var(--scms-border)] sm:pl-4">
+                  <p className="text-[11px] font-bold tracking-wider text-[var(--scms-text-muted)] uppercase">
+                    Theo năm
+                  </p>
+                  <p className="font-display text-2xl font-extrabold text-[var(--scms-accent-text)] tabular-nums">
+                    {selectedPackage.yearlyPrice.toLocaleString('vi-VN')}₫
+                  </p>
+                </div>
+              ) : null}
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="rounded-[var(--scms-radius-card)] border border-[var(--scms-border)] bg-[var(--scms-surface-alt)] p-4">
+                <h3 className="text-xs font-bold tracking-wider text-[var(--scms-text)] uppercase">
+                  Quyền lợi & tính năng
+                </h3>
+                {selectedPackage.features.length > 0 ? (
+                  <ul className="mt-3 space-y-2 text-sm text-[var(--scms-text-secondary)]">
+                    {selectedPackage.features.map((feature) => (
+                      <li key={feature.id} className="flex items-start gap-2">
+                        {feature.isHighlighted ? (
+                          <Sparkles
+                            className="mt-0.5 h-4 w-4 shrink-0 text-[var(--scms-accent-text)]"
+                            aria-hidden="true"
+                          />
+                        ) : (
+                          <Check
+                            className="mt-0.5 h-4 w-4 shrink-0 text-[var(--scms-accent-text)]"
+                            aria-hidden="true"
+                          />
+                        )}
+                        <span
+                          className={
+                            feature.isHighlighted ? 'font-semibold text-[var(--scms-text)]' : ''
+                          }
+                        >
+                          {feature.text}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="mt-2 text-xs text-[var(--scms-text-muted)]">Chưa có thông tin.</p>
+                )}
+              </div>
+
+              <div className="rounded-[var(--scms-radius-card)] border border-[var(--scms-border)] bg-[var(--scms-surface-alt)] p-4">
+                <h3 className="text-xs font-bold tracking-wider text-[var(--scms-text)] uppercase">
+                  Benefits
+                </h3>
+                {selectedPackage.benefits.length > 0 ? (
+                  <ul className="mt-3 space-y-2.5 text-sm text-[var(--scms-text-secondary)]">
+                    {selectedPackage.benefits.map((benefit) => (
+                      <li key={benefit.id}>
+                        <span className="font-semibold text-[var(--scms-accent-text)]">
+                          {benefit.type}:
+                        </span>{' '}
+                        {benefit.description}
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="mt-2 text-xs text-[var(--scms-text-muted)]">Chưa có thông tin.</p>
+                )}
+              </div>
+            </div>
+
+            {selectedPackage.sportIds.length > 0 ? (
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-semibold text-[var(--scms-text-muted)]">
+                  Bộ môn áp dụng:
+                </span>
+                {selectedPackage.sportIds.map((id) => (
+                  <span
+                    key={id}
+                    className="rounded-full border border-[var(--scms-accent-border)] bg-[var(--scms-accent-bg)] px-2.5 py-0.5 text-xs font-semibold text-[var(--scms-accent-text)]"
+                  >
+                    {sports.find((sport) => sport.id === id)?.name ?? 'Bộ môn không còn hoạt động'}
+                  </span>
+                ))}
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+      </ModalDialog>
+
+      <VnPayQrModal session={vnpaySession} onClose={() => setVnpaySession(null)} />
+    </div>
+  );
 }

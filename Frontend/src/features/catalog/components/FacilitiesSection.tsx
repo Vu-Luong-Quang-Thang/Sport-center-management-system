@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   Building2,
-  Loader2,
   MapPin,
   Pencil,
   Phone,
@@ -10,15 +9,22 @@ import {
   RefreshCw,
   Search,
   Trash2,
-  X,
 } from 'lucide-react';
-import { AlertBanner } from '@/components/ui/AlertBanner';
+import {
+  AlertBanner,
+  Button,
+  EmptyState,
+  ModalDialog,
+  SkeletonCard,
+  StatusBadge,
+} from '@/components/ui';
 import { catalogApi } from '../api/catalogApi';
 import type { FacilityItem, FacilityWritePayload } from '../types/catalog';
 import { getErrorMessage } from './catalogFormatters';
 
 interface FacilitiesSectionProps {
   isManager: boolean;
+  isMember?: boolean;
   onDataChanged: () => void;
 }
 
@@ -38,7 +44,11 @@ const EMPTY_FORM: FacilityFormState = {
   isActive: true,
 };
 
-export function FacilitiesSection({ isManager, onDataChanged }: FacilitiesSectionProps) {
+export function FacilitiesSection({
+  isManager,
+  isMember = false,
+  onDataChanged,
+}: FacilitiesSectionProps) {
   const [facilities, setFacilities] = useState<FacilityItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [includeInactive, setIncludeInactive] = useState(false);
@@ -200,26 +210,28 @@ export function FacilitiesSection({ isManager, onDataChanged }: FacilitiesSectio
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+      {/* Toolbar */}
+      <div className="scms-card flex flex-wrap items-center justify-between gap-3 p-4">
         <div className="flex flex-1 flex-wrap items-center gap-3">
           <div className="relative min-w-[220px] flex-1 sm:max-w-xs">
-            <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[var(--scms-text-muted)]" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Tìm tên, địa chỉ, hotline cơ sở..."
-              className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2 pr-3 pl-9 text-sm text-slate-900 placeholder:text-slate-400 focus:border-emerald-500 focus:bg-white focus:outline-none"
+              aria-label="Tìm kiếm cơ sở"
+              className="scms-input pl-10"
             />
           </div>
 
           {isManager ? (
-            <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100">
+            <label className="inline-flex cursor-pointer items-center gap-2 rounded-[var(--scms-radius-btn)] border border-[var(--scms-border)] bg-[var(--scms-surface-alt)] px-3.5 py-2.5 text-xs font-medium text-[var(--scms-text-secondary)] transition-colors hover:border-[var(--scms-border-strong)] hover:text-[var(--scms-text)]">
               <input
                 type="checkbox"
                 checked={includeInactive}
                 onChange={(e) => setIncludeInactive(e.target.checked)}
-                className="h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                className="h-4 w-4 rounded accent-[var(--scms-accent-hover)]"
               />
               Hiện cơ sở ngừng hoạt động
             </label>
@@ -227,25 +239,25 @@ export function FacilitiesSection({ isManager, onDataChanged }: FacilitiesSectio
         </div>
 
         <div className="flex items-center gap-2">
-          <button
-            type="button"
+          <Button
+            variant="secondary"
+            size="sm"
             onClick={() => void loadFacilities()}
             disabled={loading}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-50"
+            leftIcon={<RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />}
           >
-            <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
             Tải lại
-          </button>
+          </Button>
 
           {isManager ? (
-            <button
-              type="button"
+            <Button
+              variant="primary"
+              size="sm"
               onClick={openCreateModal}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white shadow-xs transition-colors hover:bg-emerald-500"
+              leftIcon={<Plus className="h-4 w-4" />}
             >
-              <Plus className="h-4 w-4" />
               Thêm cơ sở
-            </button>
+            </Button>
           ) : null}
         </div>
       </div>
@@ -253,18 +265,23 @@ export function FacilitiesSection({ isManager, onDataChanged }: FacilitiesSectio
       {feedback ? <AlertBanner variant={feedback.variant} message={feedback.message} /> : null}
 
       {loading ? (
-        <div className="flex items-center justify-center rounded-2xl border border-slate-200 bg-white py-16 text-sm text-slate-500">
-          <Loader2 className="mr-2 h-5 w-5 animate-spin text-emerald-600" />
-          Đang tải danh sách cơ sở...
+        <div className="grid gap-5 md:grid-cols-2">
+          <SkeletonCard lines={3} />
+          <SkeletonCard lines={3} />
         </div>
       ) : filteredFacilities.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-12 text-center">
-          <Building2 className="mx-auto h-10 w-10 text-slate-300" />
-          <p className="mt-3 text-sm font-semibold text-slate-800">Không tìm thấy cơ sở phù hợp</p>
-          <p className="mt-1 text-xs text-slate-500">
-            Thử đổi từ khóa tìm kiếm hoặc tạo mới một chi nhánh/phòng tập.
-          </p>
-        </div>
+        <EmptyState
+          icon={Building2}
+          title="Không tìm thấy cơ sở phù hợp"
+          description="Thử đổi từ khóa tìm kiếm hoặc tạo mới một chi nhánh/phòng tập."
+          action={
+            isManager ? (
+              <Button variant="primary" size="sm" onClick={openCreateModal} leftIcon={<Plus className="h-4 w-4" />}>
+                Thêm cơ sở mới
+              </Button>
+            ) : undefined
+          }
+        />
       ) : (
         <div className="grid gap-5 md:grid-cols-2">
           {filteredFacilities.map((facility) => {
@@ -272,41 +289,47 @@ export function FacilitiesSection({ isManager, onDataChanged }: FacilitiesSectio
             return (
               <article
                 key={facility.id}
-                className={`flex flex-col justify-between overflow-hidden rounded-2xl border bg-white shadow-xs transition-all hover:shadow-md ${
-                  facility.isActive ? 'border-slate-200' : 'border-amber-200 bg-amber-50/20'
+                className={`scms-card-interactive flex flex-col justify-between overflow-hidden ${
+                  facility.isActive ? '' : 'border-[var(--scms-warn-border)]'
                 }`}
               >
                 {facility.imageUrl ? (
-                  <div className="relative h-36 overflow-hidden bg-slate-900">
+                  <div className="relative h-40 overflow-hidden bg-[#0A0806]">
                     <img
                       src={facility.imageUrl}
                       alt={facility.name}
                       onError={(e) => {
                         e.currentTarget.style.display = 'none';
                       }}
-                      className="h-full w-full object-cover"
+                      className={`h-full w-full object-cover ${facility.isActive ? '' : 'opacity-60 grayscale'}`}
                     />
+                    <div className="absolute inset-0 bg-gradient-to-t from-[#0A0806]/75 via-transparent to-transparent" />
                   </div>
                 ) : null}
 
                 <div className="flex flex-1 flex-col justify-between p-5">
                   <div>
                     <div className="flex items-start justify-between gap-3">
-                      <div className="flex items-center gap-3">
-                        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
+                      <div className="flex items-center gap-3.5">
+                        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[var(--scms-radius-btn)] border border-[var(--scms-accent-border)] bg-[var(--scms-accent-bg)] text-[var(--scms-accent-text)]">
                           <Building2 className="h-5 w-5" />
                         </div>
                         <div>
-                          <h3 className="text-base font-bold text-slate-900">{facility.name}</h3>
-                          <span
-                            className={`mt-1 inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
-                              facility.isActive
-                                ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200'
-                                : 'bg-amber-50 text-amber-800 ring-1 ring-amber-200'
+                          <h3
+                            className={`text-[var(--scms-text)] ${
+                              isMember
+                                ? 'font-display text-xl font-extrabold uppercase'
+                                : 'text-base font-bold'
                             }`}
                           >
-                            {facility.isActive ? 'Đang hoạt động' : 'Ngừng hoạt động'}
-                          </span>
+                            {facility.name}
+                          </h3>
+                          <div className="mt-1">
+                            <StatusBadge
+                              label={facility.isActive ? 'Đang hoạt động' : 'Ngừng hoạt động'}
+                              tone={facility.isActive ? 'lime' : 'amber'}
+                            />
+                          </div>
                         </div>
                       </div>
 
@@ -317,7 +340,8 @@ export function FacilitiesSection({ isManager, onDataChanged }: FacilitiesSectio
                             onClick={() => openEditModal(facility)}
                             disabled={isBusy}
                             title="Chỉnh sửa"
-                            className="rounded-lg p-1.5 text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 disabled:opacity-40"
+                            aria-label={`Chỉnh sửa ${facility.name}`}
+                            className="rounded-[var(--scms-radius-btn)] p-2 text-[var(--scms-text-muted)] transition-colors hover:bg-[var(--scms-surface-alt)] hover:text-[var(--scms-text)] disabled:opacity-40"
                           >
                             <Pencil className="h-4 w-4" />
                           </button>
@@ -326,10 +350,11 @@ export function FacilitiesSection({ isManager, onDataChanged }: FacilitiesSectio
                             onClick={() => void handleToggleStatus(facility)}
                             disabled={isBusy}
                             title={facility.isActive ? 'Ngừng hoạt động' : 'Kích hoạt lại'}
-                            className={`rounded-lg p-1.5 transition-colors disabled:opacity-40 ${
+                            aria-label={facility.isActive ? `Ngừng hoạt động ${facility.name}` : `Kích hoạt lại ${facility.name}`}
+                            className={`rounded-[var(--scms-radius-btn)] p-2 transition-colors disabled:opacity-40 ${
                               facility.isActive
-                                ? 'text-amber-600 hover:bg-amber-50'
-                                : 'text-emerald-600 hover:bg-emerald-50'
+                                ? 'text-[var(--scms-warn-text)] hover:bg-[var(--scms-warn-bg)]'
+                                : 'text-[var(--scms-success-text)] hover:bg-[var(--scms-success-bg)]'
                             }`}
                           >
                             <Power className="h-4 w-4" />
@@ -339,7 +364,8 @@ export function FacilitiesSection({ isManager, onDataChanged }: FacilitiesSectio
                             onClick={() => void handleDelete(facility)}
                             disabled={isBusy}
                             title="Xóa cơ sở"
-                            className="rounded-lg p-1.5 text-rose-500 transition-colors hover:bg-rose-50 hover:text-rose-700 disabled:opacity-40"
+                            aria-label={`Xóa cơ sở ${facility.name}`}
+                            className="rounded-[var(--scms-radius-btn)] p-2 text-[var(--scms-danger-text)] transition-colors hover:bg-[var(--scms-danger-bg)] disabled:opacity-40"
                           >
                             <Trash2 className="h-4 w-4" />
                           </button>
@@ -347,14 +373,16 @@ export function FacilitiesSection({ isManager, onDataChanged }: FacilitiesSectio
                       ) : null}
                     </div>
 
-                    <div className="mt-4 space-y-2 text-xs text-slate-600">
-                      <p className="flex items-start gap-2">
-                        <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+                    <div className="mt-4 space-y-2 rounded-[var(--scms-radius-card)] border border-[var(--scms-border)] bg-[var(--scms-surface-alt)] p-3.5 text-xs text-[var(--scms-text-secondary)]">
+                      <p className="flex items-start gap-2.5">
+                        <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[var(--scms-accent-text)]" />
                         <span className="leading-relaxed">{facility.address}</span>
                       </p>
-                      <p className="flex items-center gap-2">
-                        <Phone className="h-4 w-4 shrink-0 text-emerald-600" />
-                        <span>{facility.hotline || 'Chưa cập nhật hotline'}</span>
+                      <p className="flex items-center gap-2.5">
+                        <Phone className="h-4 w-4 shrink-0 text-[var(--scms-info-text)]" />
+                        <span className="font-mono text-xs text-[var(--scms-text-secondary)]">
+                          {facility.hotline || 'Chưa cập nhật hotline'}
+                        </span>
                       </p>
                     </div>
                   </div>
@@ -366,109 +394,97 @@ export function FacilitiesSection({ isManager, onDataChanged }: FacilitiesSectio
       )}
 
       {/* Create / Edit Facility Modal */}
-      {modalOpen ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-[1px]">
-          <div className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <h2 className="text-base font-bold text-slate-900">
-                {editingFacility ? 'Chỉnh sửa cơ sở / phòng tập' : 'Thêm cơ sở / phòng tập mới'}
-              </h2>
-              <button
-                type="button"
-                onClick={() => setModalOpen(false)}
-                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
+      <ModalDialog
+        open={modalOpen}
+        onClose={() => setModalOpen(false)}
+        title={editingFacility ? 'Chỉnh sửa cơ sở / phòng tập' : 'Thêm cơ sở / phòng tập mới'}
+        subtitle="Cập nhật địa chỉ chi nhánh, hotline liên hệ và ảnh nhận diện."
+        maxWidth="lg"
+      >
+        <form onSubmit={handleSubmit} className="space-y-4">
+          {formError ? <AlertBanner variant="error" message={formError} /> : null}
 
-            <form onSubmit={handleSubmit} className="mt-4 space-y-4">
-              {formError ? <AlertBanner variant="error" message={formError} /> : null}
-
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-700">
-                  Tên cơ sở / phòng tập <span className="text-rose-500">*</span>
-                </label>
-                <input
-                  type="text"
-                  required
-                  maxLength={200}
-                  value={form.name}
-                  onChange={(e) => setForm((prev) => ({ ...prev, name: e.target.value }))}
-                  placeholder="VD: SmartGym Central — Quận 1"
-                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm text-slate-900 focus:border-emerald-500 focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-700">Địa chỉ</label>
-                <input
-                  type="text"
-                  value={form.address}
-                  onChange={(e) => setForm((prev) => ({ ...prev, address: e.target.value }))}
-                  placeholder="Số nhà, đường, quận/huyện, thành phố..."
-                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm text-slate-900 focus:border-emerald-500 focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-700">Hotline</label>
-                <input
-                  type="text"
-                  maxLength={50}
-                  value={form.hotline}
-                  onChange={(e) => setForm((prev) => ({ ...prev, hotline: e.target.value }))}
-                  placeholder="VD: 028-3822-1001"
-                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm text-slate-900 focus:border-emerald-500 focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-700">
-                  Link ảnh cơ sở (tùy chọn)
-                </label>
-                <input
-                  type="url"
-                  value={form.imageUrl}
-                  onChange={(e) => setForm((prev) => ({ ...prev, imageUrl: e.target.value }))}
-                  placeholder="https://..."
-                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm text-slate-900 focus:border-emerald-500 focus:outline-none"
-                />
-              </div>
-
-              {editingFacility ? (
-                <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-700">
-                  <input
-                    type="checkbox"
-                    checked={form.isActive}
-                    onChange={(e) => setForm((prev) => ({ ...prev, isActive: e.target.checked }))}
-                    className="h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
-                  />
-                  Cơ sở đang hoạt động
-                </label>
-              ) : null}
-
-              <div className="flex justify-end gap-2 border-t border-slate-100 pt-4">
-                <button
-                  type="button"
-                  onClick={() => setModalOpen(false)}
-                  className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-                >
-                  Hủy
-                </button>
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-500 disabled:opacity-50"
-                >
-                  {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
-                  {editingFacility ? 'Lưu thay đổi' : 'Tạo cơ sở'}
-                </button>
-              </div>
-            </form>
+          <div>
+            <label htmlFor="facility-name" className="scms-label mb-1.5">
+              Tên cơ sở / phòng tập <span className="text-[var(--scms-danger)]">*</span>
+            </label>
+            <input
+              id="facility-name"
+              type="text"
+              required
+              maxLength={200}
+              value={form.name}
+              onChange={(e) => setForm((prev) => ({ ...prev, name: e.target.value }))}
+              placeholder="VD: SmartGym Central — Quận 1"
+              className="scms-input"
+            />
           </div>
-        </div>
-      ) : null}
+
+          <div>
+            <label htmlFor="facility-address" className="scms-label mb-1.5">
+              Địa chỉ
+            </label>
+            <input
+              id="facility-address"
+              type="text"
+              value={form.address}
+              onChange={(e) => setForm((prev) => ({ ...prev, address: e.target.value }))}
+              placeholder="Số nhà, đường, quận/huyện, thành phố..."
+              className="scms-input"
+            />
+          </div>
+
+          <div>
+            <label htmlFor="facility-hotline" className="scms-label mb-1.5">
+              Hotline
+            </label>
+            <input
+              id="facility-hotline"
+              type="text"
+              maxLength={50}
+              value={form.hotline}
+              onChange={(e) => setForm((prev) => ({ ...prev, hotline: e.target.value }))}
+              placeholder="VD: 028-3822-1001"
+              className="scms-input"
+            />
+          </div>
+
+          <div>
+            <label htmlFor="facility-image" className="scms-label mb-1.5">
+              Link ảnh cơ sở (tùy chọn)
+            </label>
+            <input
+              id="facility-image"
+              type="url"
+              value={form.imageUrl}
+              onChange={(e) => setForm((prev) => ({ ...prev, imageUrl: e.target.value }))}
+              placeholder="https://..."
+              className="scms-input"
+            />
+          </div>
+
+          {editingFacility ? (
+            <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-[var(--scms-text-secondary)]">
+              <input
+                type="checkbox"
+                checked={form.isActive}
+                onChange={(e) => setForm((prev) => ({ ...prev, isActive: e.target.checked }))}
+                className="h-4 w-4 rounded accent-[var(--scms-accent-hover)]"
+              />
+              Cơ sở đang hoạt động
+            </label>
+          ) : null}
+
+          <div className="flex justify-end gap-2 border-t border-[var(--scms-border)] pt-4">
+            <Button variant="secondary" size="sm" onClick={() => setModalOpen(false)}>
+              Hủy
+            </Button>
+            <Button variant="primary" size="sm" type="submit" loading={saving}>
+              {editingFacility ? 'Lưu thay đổi' : 'Tạo cơ sở'}
+            </Button>
+          </div>
+        </form>
+      </ModalDialog>
     </div>
   );
 }
