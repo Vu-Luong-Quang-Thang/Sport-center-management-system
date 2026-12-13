@@ -457,7 +457,7 @@ export function HomePage() {
                 <>
                   <Link
                     to="/login"
-                    className="rounded-[2px] border border-white/30 bg-white/5 px-2.5 py-2 text-[11px] font-bold tracking-wider whitespace-nowrap text-white uppercase transition-colors hover:border-white hover:bg-white/10 sm:px-4 sm:py-2.5 sm:text-xs"
+                    className="hidden rounded-[2px] border border-white/30 bg-white/5 px-4 py-2.5 text-xs font-bold tracking-wider whitespace-nowrap text-white uppercase transition-colors hover:border-white hover:bg-white/10 sm:inline-flex"
                   >
                     Đăng nhập
                   </Link>
@@ -500,6 +500,15 @@ export function HomePage() {
                 >
                   Gói hội viên
                 </a>
+                {!isAuthenticated ? (
+                  <Link
+                    to="/login"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="mt-1 rounded-[2px] border border-white/25 bg-white/5 px-3 py-2.5 text-center text-white transition-colors hover:border-[#D6FF68] hover:text-[#D6FF68]"
+                  >
+                    Đăng nhập tài khoản
+                  </Link>
+                ) : null}
               </div>
             </nav>
           ) : null}

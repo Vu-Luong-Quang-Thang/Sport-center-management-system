@@ -478,9 +478,9 @@ export function RevenueReportSection({
                   Chưa có giao dịch nào được thanh toán trong kỳ này.
                 </div>
               ) : (
-                <div className="overflow-x-auto px-5 pt-9 pb-1">
-                  <div className="flex min-w-[460px] flex-col gap-2">
-                    <div className="flex h-44 items-end gap-2 border-b border-[var(--scms-border)] px-2 pb-1">
+                <div className="overflow-x-auto px-2 pt-9 pb-1">
+                  <div className="flex min-w-[360px] flex-col gap-2">
+                    <div className="flex h-44 items-end gap-1 border-b border-[var(--scms-border)] px-1 pb-1">
                       {timeline.map((pt, index) => {
                         const heightPct =
                           pt.revenue > 0
@@ -507,7 +507,7 @@ export function RevenueReportSection({
                             onMouseLeave={() => setHoveredPeriodKey(null)}
                             onFocus={() => setHoveredPeriodKey(pt.periodKey)}
                             onBlur={() => setHoveredPeriodKey(null)}
-                            className="relative flex h-full min-w-[14px] flex-1 flex-col items-center justify-end focus:outline-none"
+                            className="relative flex h-full min-w-[8px] flex-1 flex-col items-center justify-end focus:outline-none"
                             title={`${pt.label}: ${formatVndExact(pt.revenue)} (${pt.invoiceCount} hóa đơn)`}
                           >
                             {showCallout ? (
@@ -538,7 +538,7 @@ export function RevenueReportSection({
                       })}
                     </div>
 
-                    <div className="flex items-start gap-2 px-2">
+                    <div className="flex items-start gap-1 px-1">
                       {timeline.map((pt, index) => {
                         const isFirst = index === 0;
                         const isLast = index === timeline.length - 1;
@@ -561,7 +561,7 @@ export function RevenueReportSection({
                                 : 'left-1/2 -translate-x-1/2 text-center';
 
                         return (
-                          <div key={pt.periodKey} className="relative h-4 min-w-[14px] flex-1">
+                          <div key={pt.periodKey} className="relative h-4 min-w-[8px] flex-1">
                             {showLabel ? (
                               <span
                                 className={`absolute top-0 whitespace-nowrap text-[10px] leading-4 text-[var(--scms-text-muted)] tabular-nums ${alignClass}`}
