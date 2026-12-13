@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft,
   ArrowRight,
   CheckCircle2,
+  Clock,
   ExternalLink,
   Printer,
   RefreshCw,
@@ -27,6 +28,7 @@ import {
   getPaymentMethodLabel,
   type InvoiceItem,
 } from '../types/payment';
+import { resolveVnPayReturnState } from '../utils/vnpayReturnState';
 
 const VNPAY_ERROR_MESSAGES: Record<string, string> = {
   '07': 'Giao dịch bị nghi ngờ liên quan tới gian lận hoặc giao dịch bất thường.',
@@ -71,39 +73,46 @@ export function VnPayReturnPage() {
   const [printing, setPrinting] = useState(false);
   const [retrying, setRetrying] = useState(false);
 
-  useEffect(() => {
+  const loadInvoice = useCallback(async () => {
     if (!invoiceId) {
+      setInvoice(null);
       setLoading(false);
       return;
     }
 
-    let active = true;
     setLoading(true);
     setError(null);
-
-    paymentApi
-      .getInvoice(invoiceId)
-      .then((data) => {
-        if (active) setInvoice(data);
-      })
-      .catch((err) => {
-        if (active) setError(err);
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-
-    return () => {
-      active = false;
-    };
+    try {
+      const data = await paymentApi.getInvoice(invoiceId);
+      setInvoice(data);
+    } catch (err) {
+      setInvoice(null);
+      setError(err);
+    } finally {
+      setLoading(false);
+    }
   }, [invoiceId]);
 
-  const isSuccess =
-    statusParam === 'completed' ||
-    (invoice !== null && invoice.status.toLowerCase() === 'completed');
+  useEffect(() => {
+    void loadInvoice();
+  }, [loadInvoice]);
+
+  const { viewState, isVerifiedCompleted, isSpoofedOrUnconfirmedCompletedParam } =
+    resolveVnPayReturnState({
+      loading,
+      invoiceId,
+      invoiceStatus: invoice?.status ?? null,
+      statusParam,
+      errorCode,
+      hasLoadError: error !== null,
+    });
+
+  const isVerifying = viewState === 'verifying';
+  const isSuccess = isVerifiedCompleted;
+  const isPending = viewState === 'pending';
 
   const handlePrint = async () => {
-    if (!invoice) return;
+    if (!invoice || !isSuccess) return;
     setPrinting(true);
     setError(null);
     try {
@@ -128,12 +137,34 @@ export function VnPayReturnPage() {
     }
   };
 
-  const failureReason = errorCode
-    ? VNPAY_ERROR_MESSAGES[errorCode] ??
-      `Giao dịch chưa hoàn tất (mã phản hồi VNPay: ${errorCode}).`
-    : 'Hệ thống không thể xác nhận giao dịch từ cổng VNPay. Vui lòng kiểm tra thông tin thanh toán hoặc thử lại.';
+  const failureReason = isPending
+    ? isSpoofedOrUnconfirmedCompletedParam
+      ? 'Hóa đơn trên hệ thống vẫn đang ở trạng thái chờ thanh toán và chưa được VNPay xác nhận hoàn tất. Trạng thái trên đường dẫn trình duyệt không tự kích hoạt gói tập.'
+      : 'Hóa đơn vẫn đang ở trạng thái chờ thanh toán. Nếu bạn vừa hoàn tất chuyển khoản trên VNPay, hãy bấm "Kiểm tra lại trạng thái" hoặc thử thanh toán lại.'
+    : isSpoofedOrUnconfirmedCompletedParam
+      ? 'Không thể xác minh trạng thái hoàn tất của hóa đơn từ hệ thống. Trạng thái trên đường dẫn trình duyệt không đủ điều kiện xác nhận thanh toán.'
+      : errorCode
+        ? VNPAY_ERROR_MESSAGES[errorCode] ??
+          `Giao dịch chưa hoàn tất (mã phản hồi VNPay: ${errorCode}).`
+        : 'Hệ thống chưa ghi nhận giao dịch thành công từ cổng VNPay. Vui lòng kiểm tra lại hóa đơn hoặc thử thanh toán lại.';
 
   const dashboardPath = getRoleHomePath(role);
+
+  const topBarClass = isVerifying
+    ? 'bg-[var(--scms-info)]'
+    : isSuccess
+      ? 'bg-[var(--scms-accent-hover)]'
+      : isPending
+        ? 'bg-[var(--scms-warn)]'
+        : 'bg-[var(--scms-danger)]';
+
+  const iconCircleClass = isVerifying
+    ? 'border-[var(--scms-info-border)] bg-[var(--scms-info-bg)] text-[var(--scms-info-text)]'
+    : isSuccess
+      ? 'border-[var(--scms-success-border)] bg-[var(--scms-success-bg)] text-[var(--scms-success-text)]'
+      : isPending
+        ? 'border-[var(--scms-warn-border)] bg-[var(--scms-warn-bg)] text-[var(--scms-warn-text)]'
+        : 'border-[var(--scms-danger-border)] bg-[var(--scms-danger-bg)] text-[var(--scms-danger-text)]';
 
   return (
     <div className="mx-auto flex w-full max-w-[740px] flex-col gap-5 py-2">
@@ -145,22 +176,20 @@ export function VnPayReturnPage() {
         {/* Top semantic accent bar */}
         <div
           aria-hidden="true"
-          className={`pointer-events-none absolute inset-x-0 top-0 h-1.5 ${
-            isSuccess ? 'bg-[var(--scms-accent-hover)]' : 'bg-[var(--scms-danger)]'
-          }`}
+          className={`pointer-events-none absolute inset-x-0 top-0 h-1.5 ${topBarClass}`}
         />
 
         <div className="flex flex-col items-center gap-6">
           {/* Status Icon Circle */}
           <div
-            className={`flex h-20 w-20 items-center justify-center rounded-full border-2 ${
-              isSuccess
-                ? 'border-[var(--scms-success-border)] bg-[var(--scms-success-bg)] text-[var(--scms-success-text)]'
-                : 'border-[var(--scms-danger-border)] bg-[var(--scms-danger-bg)] text-[var(--scms-danger-text)]'
-            }`}
+            className={`flex h-20 w-20 items-center justify-center rounded-full border-2 ${iconCircleClass}`}
           >
-            {isSuccess ? (
+            {isVerifying ? (
+              <RefreshCw className="h-9 w-9 animate-spin" aria-hidden="true" />
+            ) : isSuccess ? (
               <CheckCircle2 className="h-10 w-10" aria-hidden="true" />
+            ) : isPending ? (
+              <Clock className="h-10 w-10" aria-hidden="true" />
             ) : (
               <XCircle className="h-10 w-10" aria-hidden="true" />
             )}
@@ -169,15 +198,31 @@ export function VnPayReturnPage() {
           {/* Title & Subtitle */}
           <div className="flex flex-col items-center gap-2 text-center">
             <StatusBadge
-              label={isSuccess ? 'Giao dịch hoàn tất' : 'Giao dịch chưa hoàn tất'}
-              tone={isSuccess ? 'lime' : 'rose'}
+              label={
+                isVerifying
+                  ? 'Đang xác minh giao dịch'
+                  : isSuccess
+                    ? 'Giao dịch hoàn tất'
+                    : isPending
+                      ? 'Chưa xác nhận thanh toán'
+                      : 'Giao dịch chưa hoàn tất'
+              }
+              tone={isVerifying ? 'sky' : isSuccess ? 'lime' : isPending ? 'amber' : 'rose'}
               size="md"
             />
             <h1 className="font-display text-3xl font-extrabold tracking-tight text-[var(--scms-text)] uppercase sm:text-4xl">
-              {isSuccess ? 'Thanh toán thành công' : 'Giao dịch thất bại'}
+              {isVerifying
+                ? 'Đang xác minh thanh toán'
+                : isSuccess
+                  ? 'Thanh toán thành công'
+                  : isPending
+                    ? 'Hóa đơn đang chờ thanh toán'
+                    : 'Giao dịch chưa thành công'}
             </h1>
             <p className="max-w-lg text-sm text-[var(--scms-text-muted)]">
-              {isSuccess ? (
+              {isVerifying ? (
+                'Hệ thống đang đối chiếu trực tiếp trạng thái hóa đơn với máy chủ. Vui lòng đợi trong giây lát...'
+              ) : isSuccess ? (
                 <>
                   Cảm ơn hội viên{' '}
                   <span className="font-bold text-[var(--scms-text)]">
@@ -185,17 +230,31 @@ export function VnPayReturnPage() {
                   </span>{' '}
                   đã hoàn tất thanh toán qua cổng VNPay. Gói tập của bạn đã được kích hoạt.
                 </>
+              ) : isPending ? (
+                'Hệ thống chưa ghi nhận xác nhận hoàn tất cho hóa đơn này. Vui lòng kiểm tra chi tiết bên dưới.'
               ) : (
-                'Hệ thống chưa thể xử lý thanh toán từ tài khoản của bạn. Vui lòng xem chi tiết bên dưới.'
+                'Hệ thống chưa thể xác nhận thanh toán cho giao dịch này. Vui lòng xem chi tiết bên dưới.'
               )}
             </p>
           </div>
 
-          {/* Error Callout (Failed state) */}
-          {!isSuccess ? (
-            <div className="flex w-full flex-col gap-1.5 rounded-[var(--scms-radius-card)] border border-[var(--scms-danger-border)] bg-[var(--scms-danger-bg)] p-4">
-              <p className="text-xs font-bold tracking-wider text-[var(--scms-danger-text)] uppercase">
-                Lý do lỗi thanh toán {errorCode ? `(Mã ${errorCode})` : ''}
+          {/* Unverified / Failed Callout */}
+          {!isVerifying && !isSuccess ? (
+            <div
+              className={`flex w-full flex-col gap-1.5 rounded-[var(--scms-radius-card)] border p-4 ${
+                isPending
+                  ? 'border-[var(--scms-warn-border)] bg-[var(--scms-warn-bg)]'
+                  : 'border-[var(--scms-danger-border)] bg-[var(--scms-danger-bg)]'
+              }`}
+            >
+              <p
+                className={`text-xs font-bold tracking-wider uppercase ${
+                  isPending ? 'text-[var(--scms-warn-text)]' : 'text-[var(--scms-danger-text)]'
+                }`}
+              >
+                {isPending
+                  ? 'Trạng thái xác minh hóa đơn'
+                  : `Lý do chưa hoàn tất ${errorCode ? `(Mã ${errorCode})` : ''}`}
               </p>
               <p className="text-sm leading-relaxed text-[var(--scms-text)]">{failureReason}</p>
             </div>
@@ -203,7 +262,7 @@ export function VnPayReturnPage() {
 
           {/* Receipt Summary Card */}
           <div className="flex w-full flex-col gap-3.5 rounded-[var(--scms-radius-card)] border border-[var(--scms-border)] bg-[var(--scms-surface-alt)] p-5 sm:p-6">
-            {loading ? (
+            {isVerifying ? (
               <SkeletonCard lines={4} className="border-0 bg-transparent p-0" />
             ) : invoice ? (
               <>
@@ -273,8 +332,8 @@ export function VnPayReturnPage() {
               </>
             ) : (
               <p className="py-4 text-center text-sm text-[var(--scms-text-muted)]">
-                Không tìm thấy mã hóa đơn trong đường dẫn trả về. Bạn có thể kiểm tra lại danh sách
-                hóa đơn trong mục{' '}
+                Không tìm thấy thông tin hóa đơn hợp lệ từ hệ thống. Bạn có thể kiểm tra lại danh
+                sách hóa đơn trong mục{' '}
                 <span className="font-semibold text-[var(--scms-text)]">
                   Thanh toán &amp; Hóa đơn
                 </span>
@@ -283,7 +342,7 @@ export function VnPayReturnPage() {
             )}
           </div>
 
-          {/* Success Verification Strip */}
+          {/* Success Verification Strip — ONLY rendered when backend invoice status === completed */}
           {isSuccess ? (
             <div className="flex w-full items-start gap-3 rounded-[var(--scms-radius-card)] border border-[var(--scms-success-border)] bg-[var(--scms-success-bg)] p-4">
               <ShieldCheck
@@ -291,10 +350,23 @@ export function VnPayReturnPage() {
                 aria-hidden="true"
               />
               <p className="text-xs leading-relaxed font-medium text-[var(--scms-success-text)]">
-                Giao dịch đã được xác minh chữ ký HMAC-SHA512. Gói tập đã chuyển sang trạng thái
-                hiệu lực và bạn có thể đặt lịch lớp ngay bây giờ.
+                Giao dịch đã được hệ thống xác minh chữ ký HMAC-SHA512 và ghi nhận hoàn tất. Gói
+                tập đã chuyển sang trạng thái hiệu lực và bạn có thể đặt lịch lớp ngay bây giờ.
               </p>
             </div>
+          ) : null}
+
+          {/* Pending re-check button */}
+          {isPending && invoiceId ? (
+            <Button
+              variant="secondary"
+              fullWidth
+              loading={loading}
+              onClick={() => void loadInvoice()}
+              leftIcon={<RefreshCw className="h-4 w-4" />}
+            >
+              Kiểm tra lại trạng thái hóa đơn
+            </Button>
           ) : null}
 
           {/* Electronic Receipt Button */}
@@ -320,7 +392,7 @@ export function VnPayReturnPage() {
               Về Thanh toán &amp; Hóa đơn
             </Link>
 
-            {!isSuccess && invoice && invoice.status.toLowerCase() === 'pending' ? (
+            {!isVerifying && isPending && invoice ? (
               <Button
                 variant="primary"
                 size="lg"
