@@ -89,27 +89,32 @@ export function getInvoiceStatusMeta(status: string): { label: string; className
     case 'completed':
       return {
         label: 'Đã thanh toán',
-        className: 'border-emerald-200 bg-emerald-50 text-emerald-700',
+        className:
+          'border-[var(--scms-accent-border)] bg-[var(--scms-accent-bg)] text-[var(--scms-accent-text)]',
       };
     case 'pending':
       return {
         label: 'Chờ thanh toán',
-        className: 'border-amber-200 bg-amber-50 text-amber-700',
+        className:
+          'border-[var(--scms-warn-border)] bg-[var(--scms-warn-bg)] text-[var(--scms-warn-text)]',
       };
     case 'cancelled':
       return {
         label: 'Đã hủy',
-        className: 'border-slate-200 bg-slate-100 text-slate-600',
+        className:
+          'border-[var(--scms-border)] bg-[var(--scms-surface-alt)] text-[var(--scms-text-muted)]',
       };
     case 'failed':
       return {
         label: 'Thất bại',
-        className: 'border-rose-200 bg-rose-50 text-rose-700',
+        className:
+          'border-[var(--scms-danger-border)] bg-[var(--scms-danger-bg)] text-[var(--scms-danger-text)]',
       };
     default:
       return {
         label: status,
-        className: 'border-slate-200 bg-slate-50 text-slate-700',
+        className:
+          'border-[var(--scms-border)] bg-[var(--scms-surface-alt)] text-[var(--scms-text-secondary)]',
       };
   }
 }

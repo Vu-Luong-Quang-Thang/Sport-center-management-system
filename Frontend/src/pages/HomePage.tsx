@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowRight,
@@ -48,6 +48,7 @@ interface PublicPackageItem {
   yearlyPrice: number | null;
   durationDays?: number | null;
   description: string | null;
+  isActive?: boolean;
   features?: Array<PublicPackageFeature | string> | null;
   benefits?: PublicPackageBenefit[] | null;
   sportIds?: string[] | null;
@@ -354,7 +355,9 @@ export function HomePage() {
     apiClient
       .get<PublicPackageItem[]>('/api/packages', { skipAuth: true })
       .then((data) => {
-        if (active && Array.isArray(data) && data.length > 0) setPackages(data.slice(0, 3));
+        if (!active || !Array.isArray(data)) return;
+        const activePackages = data.filter((item) => item.isActive !== false);
+        if (activePackages.length > 0) setPackages(activePackages.slice(0, 3));
       })
       .catch(() => undefined);
 
@@ -372,11 +375,12 @@ export function HomePage() {
 
   const dashboardPath = getRoleHomePath(role);
   const displaySports = sports.slice(0, 4);
-  const featuredPackageId = resolveFeaturedPackageId(packages);
+  const displayPackages = packages.filter((pkg) => pkg.isActive !== false).slice(0, 3);
+  const featuredPackageId = resolveFeaturedPackageId(displayPackages);
   const packagesGridClass =
-    packages.length === 1
+    displayPackages.length === 1
       ? 'mx-auto mt-12 grid max-w-md grid-cols-1 gap-6'
-      : packages.length === 2
+      : displayPackages.length === 2
         ? 'mx-auto mt-12 grid max-w-4xl grid-cols-1 gap-6 md:grid-cols-2'
         : 'mt-12 grid grid-cols-1 gap-6 md:grid-cols-3';
 
@@ -595,77 +599,70 @@ export function HomePage() {
             </p>
           </div>
 
-          <div className="mt-10 grid grid-cols-1 gap-0 border border-[#0A0806]/15 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="mt-10 grid grid-cols-1 gap-0 border border-[#0A0806]/15 lg:grid-cols-2">
             {displaySports.map((sport, idx) => {
               const numberLabel = String(idx + 1).padStart(2, '0');
               const isSecondRow = idx >= 2;
               const isCharcoal = idx === 1 || idx === 2;
               const visual = resolveSportVisual(sport.name, idx);
-              const imageUrl = sport.imageUrl || visual.image;
-
-              const photoCell = (
-                <div className="group relative h-full min-h-[280px] w-full overflow-hidden bg-[#0A0806] sm:min-h-[320px]">
-                  <img
-                    src={imageUrl}
-                    alt={sport.name}
-                    loading="lazy"
-                    className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
-                  />
-                  <div className="absolute inset-0 bg-gradient-to-t from-[#0A0806]/70 via-transparent to-transparent" />
-                  <span className="absolute bottom-3 left-3 rounded-[2px] bg-[#0A0806]/85 px-2.5 py-1 text-[10px] font-bold tracking-[0.16em] text-[#D6FF68] uppercase">
-                    {visual.tag}
-                  </span>
-                </div>
-              );
-
-              const editorialTile = (
-                <div
-                  className={`flex h-full min-h-[280px] flex-col justify-between p-6 text-white sm:min-h-[320px] lg:p-7 ${
-                    isCharcoal ? 'bg-[#443F3A]' : 'bg-[#0A0806]'
-                  }`}
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <span className="font-editorial text-outline-lime text-5xl leading-none tracking-tight select-none">
-                      {numberLabel}
-                    </span>
-                    <span className="font-mono text-[10px] font-bold tracking-[0.18em] text-white/50 uppercase">
-                      SMARTGYM
-                    </span>
-                  </div>
-
-                  <div className="mt-6 space-y-2.5">
-                    <h3 className="font-display text-2xl font-extrabold tracking-wide text-white uppercase">
-                      {sport.name}
-                    </h3>
-                    <p className="line-clamp-3 text-xs leading-relaxed text-white/75">
-                      {sport.description ||
-                        'Chương trình huấn luyện bài bản theo từng cấp độ, sẵn sàng đăng ký lớp trực tuyến.'}
-                    </p>
-                    <Link
-                      to={isAuthenticated ? '/bookings' : '/register'}
-                      className="inline-flex items-center gap-1.5 pt-2 text-[11px] font-bold tracking-[0.15em] text-[#D6FF68] uppercase transition-opacity hover:opacity-80"
-                    >
-                      <span>{isAuthenticated ? 'Xem lịch lớp' : 'Đăng ký tập thử'}</span>
-                      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                    </Link>
-                  </div>
-                </div>
-              );
+              const imageUrl = sport.imageUrl?.trim() || visual.image;
 
               return (
-                <Fragment key={sport.id}>
-                  {isSecondRow ? (
-                    <>
-                      {editorialTile}
-                      {photoCell}
-                    </>
-                  ) : (
-                    <>
-                      {photoCell}
-                      {editorialTile}
-                    </>
-                  )}
-                </Fragment>
+                <div key={sport.id} className="grid grid-cols-1 lg:grid-cols-2">
+                  <div
+                    className={`group relative aspect-[4/3] min-h-[240px] w-full overflow-hidden bg-[#0A0806] lg:aspect-auto lg:h-full lg:min-h-[300px] ${
+                      isSecondRow ? 'lg:order-2' : ''
+                    }`}
+                  >
+                    <img
+                      src={imageUrl}
+                      alt={sport.name}
+                      onError={(event) => {
+                        const img = event.currentTarget;
+                        if (img.dataset.fallbackApplied) return;
+                        img.dataset.fallbackApplied = '1';
+                        img.src = visual.image;
+                      }}
+                      className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-[#0A0806]/70 via-transparent to-transparent" />
+                    <span className="absolute bottom-3 left-3 rounded-[2px] bg-[#0A0806]/85 px-2.5 py-1 text-[10px] font-bold tracking-[0.16em] text-[#D6FF68] uppercase">
+                      {visual.tag}
+                    </span>
+                  </div>
+
+                  <div
+                    className={`flex h-full min-h-[260px] flex-col justify-between p-6 text-white lg:min-h-[300px] lg:p-7 ${
+                      isCharcoal ? 'bg-[#443F3A]' : 'bg-[#0A0806]'
+                    } ${isSecondRow ? 'lg:order-1' : ''}`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="font-editorial text-outline-lime text-5xl leading-none tracking-tight select-none">
+                        {numberLabel}
+                      </span>
+                      <span className="font-mono text-[10px] font-bold tracking-[0.18em] text-white/50 uppercase">
+                        SMARTGYM
+                      </span>
+                    </div>
+
+                    <div className="mt-6 space-y-2.5">
+                      <h3 className="font-display text-2xl font-extrabold tracking-wide text-white uppercase">
+                        {sport.name}
+                      </h3>
+                      <p className="line-clamp-3 text-xs leading-relaxed text-white/75">
+                        {sport.description ||
+                          'Chương trình huấn luyện bài bản theo từng cấp độ, sẵn sàng đăng ký lớp trực tuyến.'}
+                      </p>
+                      <Link
+                        to={isAuthenticated ? '/bookings' : '/register'}
+                        className="inline-flex items-center gap-1.5 pt-2 text-[11px] font-bold tracking-[0.15em] text-[#D6FF68] uppercase transition-opacity hover:opacity-80"
+                      >
+                        <span>{isAuthenticated ? 'Xem lịch lớp' : 'Đăng ký tập thử'}</span>
+                        <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                      </Link>
+                    </div>
+                  </div>
+                </div>
               );
             })}
           </div>
@@ -835,7 +832,7 @@ export function HomePage() {
           </div>
 
           <div className={packagesGridClass}>
-            {packages.map((pkg) => {
+            {displayPackages.map((pkg) => {
               const isRecommended = featuredPackageId !== null && pkg.id === featuredPackageId;
               const perks = resolvePackageHighlights(pkg, sports);
 
@@ -1057,7 +1054,9 @@ export function HomePage() {
 
           <div className="mt-10 flex flex-col items-center justify-between gap-3 border-t border-white/10 pt-6 text-xs text-white/50 sm:flex-row">
             <p>© {new Date().getFullYear()} SmartGym SCMS · Sports Center Management System</p>
-            <p className="font-mono text-[11px] uppercase">Flow 1–3 · RBAC 4 Vai trò</p>
+            <p className="font-mono text-[11px] uppercase">
+              SmartGym · Quản lý Trung tâm Thể thao
+            </p>
           </div>
         </div>
       </footer>

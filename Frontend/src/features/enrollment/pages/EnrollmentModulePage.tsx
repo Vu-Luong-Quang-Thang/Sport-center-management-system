@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   ArrowRight,
   CalendarCheck2,
@@ -31,7 +31,7 @@ import { ClassCard } from '../components/ClassCard';
 import { BookingOutcome, type AvailableClass, type ScheduleEntry, type UserDirectoryEntry } from '../types/booking';
 
 type Tab = 'classes' | 'schedule' | 'assisted';
-type Notice = { kind: 'success' | 'error'; message: string } | null;
+type Notice = { kind: 'success' | 'error'; message: string; scrollIntoView?: boolean } | null;
 
 const outcomeMessages: Record<BookingOutcome, string> = {
   [BookingOutcome.Confirmed]: 'Đặt lớp thành công.',
@@ -83,6 +83,8 @@ export function EnrollmentModulePage() {
   const [memberId, setMemberId] = useState('');
   const [classId, setClassId] = useState('');
   const [subscriptionId, setSubscriptionId] = useState('');
+  const noticeRef = useRef<HTMLDivElement | null>(null);
+  const hasLoadedClassesRef = useRef(false);
 
   const canBookSelf = role === USER_ROLES.MEMBER;
   const canAssist = role ? FRONT_DESK_ROLES.includes(role) : false;
@@ -92,18 +94,28 @@ export function EnrollmentModulePage() {
     setLoading(true);
     setNotice(null);
     try {
-      setClasses(
-        await bookingApi.getAvailableClasses({
-          from: from ? new Date(`${from}T00:00:00`).toISOString() : undefined,
-          to: to ? new Date(`${to}T23:59:59`).toISOString() : undefined,
-        }),
-      );
+      const available = await bookingApi.getAvailableClasses({
+        from: from ? new Date(`${from}T00:00:00`).toISOString() : undefined,
+        to: to ? new Date(`${to}T23:59:59`).toISOString() : undefined,
+      });
+      setClasses(available);
+      hasLoadedClassesRef.current = true;
     } catch (error) {
       setNotice({ kind: 'error', message: errorMessage(error) });
     } finally {
       setLoading(false);
     }
   }, [from, to]);
+
+  const loadClassesSilent = useCallback(async () => {
+    try {
+      const available = await bookingApi.getAvailableClasses();
+      setClasses(available);
+      hasLoadedClassesRef.current = true;
+    } catch {
+      // Silent background load to keep KPI cards accurate when landing on schedule tab
+    }
+  }, []);
 
   const loadSchedule = useCallback(
     async (silent = false) => {
@@ -130,15 +142,18 @@ export function EnrollmentModulePage() {
     [hasSchedule, role],
   );
 
-  const loadAssistedOptions = useCallback(async () => {
+  const loadAssistedOptions = useCallback(async (preserveNotice = false) => {
     setLoading(true);
-    setNotice(null);
+    if (!preserveNotice) {
+      setNotice(null);
+    }
     try {
       const [availableClasses, users] = await Promise.all([
         bookingApi.getAvailableClasses(),
         bookingApi.getUsers(),
       ]);
       setClasses(availableClasses);
+      hasLoadedClassesRef.current = true;
       setMembers(users.filter((user) => user.isActive && normalizeRole(user.role) === USER_ROLES.MEMBER));
     } catch (error) {
       setNotice({ kind: 'error', message: errorMessage(error) });
@@ -154,9 +169,20 @@ export function EnrollmentModulePage() {
         void loadSchedule(true);
       }
     }
-    if (tab === 'schedule') void loadSchedule();
+    if (tab === 'schedule') {
+      void loadSchedule();
+      if (!hasLoadedClassesRef.current) {
+        void loadClassesSilent();
+      }
+    }
     if (tab === 'assisted') void loadAssistedOptions();
-  }, [isMember, loadAssistedOptions, loadClasses, loadSchedule, tab]);
+  }, [isMember, loadAssistedOptions, loadClasses, loadClassesSilent, loadSchedule, tab]);
+
+  useEffect(() => {
+    if (notice?.scrollIntoView) {
+      noticeRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }, [notice]);
 
   useEffect(() => {
     if (role === USER_ROLES.RECEPTIONIST && tab === 'schedule') setTab('classes');
@@ -213,25 +239,47 @@ export function EnrollmentModulePage() {
       if (isMember) {
         void loadSchedule(true);
       }
-      setNotice({ kind: 'success', message: outcomeMessages[result.outcome] });
+      setNotice({ kind: 'success', message: outcomeMessages[result.outcome], scrollIntoView: true });
     } catch (error) {
-      setNotice({ kind: 'error', message: errorMessage(error) });
+      setNotice({ kind: 'error', message: errorMessage(error), scrollIntoView: true });
     } finally {
       setBusyClassId(null);
     }
   }
 
   async function runAssisted(action: 'book' | 'cancel') {
+    const trimmedSubId = subscriptionId.trim();
+    const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    if (action === 'book' && trimmedSubId.length > 0 && !uuidPattern.test(trimmedSubId)) {
+      setNotice({
+        kind: 'error',
+        message:
+          'Mã Subscription ID chưa đúng định dạng hợp lệ. Bạn có thể để trống ô này để hệ thống tự chọn gói phù hợp.',
+        scrollIntoView: true,
+      });
+      return;
+    }
+
     setLoading(true);
     setNotice(null);
     try {
       const result =
         action === 'book'
-          ? await bookingApi.bookForMember(classId.trim(), memberId.trim(), subscriptionId)
+          ? await bookingApi.bookForMember(classId.trim(), memberId.trim(), trimmedSubId)
           : await bookingApi.cancelForMember(classId.trim(), memberId.trim());
-      setNotice({ kind: 'success', message: outcomeMessages[result.outcome] });
+      const memberLabel = selectedAssistMember?.fullName ?? 'hội viên';
+      const classLabel = selectedAssistClass?.className ?? 'lớp học';
+      const outcomeText =
+        outcomeMessages[result.outcome] ??
+        (action === 'book' ? 'Đã đặt lớp thành công.' : 'Đã hủy đặt chỗ thành công.');
+      await loadAssistedOptions(true);
+      setNotice({
+        kind: 'success',
+        message: `${outcomeText} (${memberLabel} — ${classLabel})`,
+        scrollIntoView: true,
+      });
     } catch (error) {
-      setNotice({ kind: 'error', message: errorMessage(error) });
+      setNotice({ kind: 'error', message: errorMessage(error), scrollIntoView: true });
     } finally {
       setLoading(false);
     }
@@ -297,7 +345,7 @@ export function EnrollmentModulePage() {
       ) : (
         <>
           <PageHeader
-            eyebrow="Flow 2 · Đặt lớp & Lịch tập"
+            eyebrow="Đặt lớp & Lịch tập"
             title="Đặt lớp, Danh sách chờ & Lịch tập"
             description="Khám phá các lớp nhóm đang mở, hỗ trợ đặt chỗ hộ hội viên và theo dõi lịch tập theo vai trò."
             badge={
@@ -361,10 +409,12 @@ export function EnrollmentModulePage() {
       </nav>
 
       {notice ? (
-        <AlertBanner
-          variant={notice.kind === 'success' ? 'success' : 'error'}
-          message={notice.message}
-        />
+        <div ref={noticeRef} className="scroll-mt-24">
+          <AlertBanner
+            variant={notice.kind === 'success' ? 'success' : 'error'}
+            message={notice.message}
+          />
+        </div>
       ) : null}
 
       {/* TAB 1: Available Classes */}
@@ -486,7 +536,7 @@ export function EnrollmentModulePage() {
             </div>
 
             {/* Stark #0A0806 Right-hand Editorial Booking Summary Panel */}
-            <aside className="space-y-4 lg:sticky lg:top-6 lg:col-span-4">
+            <aside className="space-y-4 lg:sticky lg:top-[84px] lg:col-span-4">
               <div className="rounded-[var(--scms-radius-card)] border border-[#0A0806] bg-[#0A0806] p-6 text-white">
                 <div className="flex items-center justify-between gap-2 border-b border-neutral-800 pb-4">
                   <div>
@@ -770,7 +820,7 @@ export function EnrollmentModulePage() {
           <SectionCard
             className="lg:col-span-8"
             title="Đặt hoặc hủy lớp cho hội viên"
-            subtitle="Chọn hội viên và lớp đang mở. Subscription ID có thể để trống để Backend tự chọn gói hợp lệ."
+            subtitle="Chọn hội viên và lớp đang mở. Subscription ID có thể để trống để hệ thống tự chọn gói hợp lệ."
           >
             <form className="space-y-5" onSubmit={submitAssisted}>
               <div className="grid gap-4 md:grid-cols-2">

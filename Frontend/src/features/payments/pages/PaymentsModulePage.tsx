@@ -41,10 +41,8 @@ import {
   type VnPayQrSession,
 } from '../components/VnPayQrModal';
 import {
-  formatVietnamDateTime,
   formatVnd,
   getInvoiceStatusMeta,
-  getPaymentMethodLabel,
   type InvoiceItem,
   type PaymentMethod,
   type PendingSubscriptionItem,
@@ -72,6 +70,38 @@ function getInvoiceStatusTone(status: string): StatusTone {
     case 'cancelled':
     default:
       return 'slate';
+  }
+}
+
+function formatCompactDateTime(iso: string | null | undefined): string {
+  if (!iso) {
+    return '—';
+  }
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) {
+    return iso;
+  }
+  const parts = new Intl.DateTimeFormat('vi-VN', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    day: '2-digit',
+    month: '2-digit',
+    year: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).formatToParts(date);
+  const get = (type: string) => parts.find((part) => part.type === type)?.value ?? '';
+  return `${get('day')}/${get('month')}/${get('year')} ${get('hour')}:${get('minute')}`;
+}
+
+function getCompactPaymentMethodLabel(method: string | null | undefined): string {
+  switch (method?.toLowerCase()) {
+    case 'cash':
+      return 'Tiền mặt';
+    case 'bank_transfer':
+      return 'VNPay / CK';
+    default:
+      return 'Chưa chọn';
   }
 }
 
@@ -426,7 +456,7 @@ function PaymentsHubOverview() {
         </section>
       ) : (
         <PageHeader
-          eyebrow={`Flow 3 · ${currentDateStr}`}
+          eyebrow={`Thanh toán & Hóa đơn · ${currentDateStr}`}
           title="Quản lý Thanh toán & Hóa đơn"
           description={`Theo dõi giao dịch, thu tiền tại quầy (Tiền mặt / Chuyển khoản), thanh toán VNPay và biên nhận điện tử dành cho ${role ? ROLE_LABELS[role] : 'Nhân viên'}.`}
           actions={
@@ -562,17 +592,17 @@ function PaymentsHubOverview() {
           ) : (
             <>
               <div className="scms-table-wrap rounded-none border-x-0 border-t-0">
-                <table className="scms-table min-w-[820px]">
+                <table className="scms-table">
                   <thead>
                     <tr>
-                      <th className="scms-th">Mã hóa đơn</th>
-                      {isFrontDesk ? <th className="scms-th">Hội viên</th> : null}
-                      <th className="scms-th">Gói tập</th>
-                      <th className="scms-th text-right">Số tiền</th>
-                      <th className="scms-th">Phương thức</th>
-                      <th className="scms-th">Trạng thái</th>
-                      <th className="scms-th">Ngày thanh toán</th>
-                      <th className="scms-th text-right">Thao tác</th>
+                      <th className="scms-th px-2.5 py-2.5">Mã hóa đơn</th>
+                      {isFrontDesk ? <th className="scms-th px-2.5 py-2.5">Hội viên</th> : null}
+                      <th className="scms-th px-2.5 py-2.5">Gói tập</th>
+                      <th className="scms-th px-2.5 py-2.5 text-right">Số tiền</th>
+                      <th className="scms-th px-2.5 py-2.5">Phương thức</th>
+                      <th className="scms-th px-2.5 py-2.5">Trạng thái</th>
+                      <th className="scms-th px-2.5 py-2.5">Ngày thanh toán</th>
+                      <th className="scms-th px-2.5 py-2.5 text-right">Thao tác</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -583,62 +613,75 @@ function PaymentsHubOverview() {
 
                       return (
                         <tr key={item.id} className="scms-tr">
-                          <td className="scms-td whitespace-nowrap">
-                            <p className="font-mono text-xs font-bold whitespace-nowrap text-[var(--scms-accent-text)]">
+                          <td className="scms-td px-2.5 py-2.5 whitespace-nowrap">
+                            <p className="font-mono text-[11px] font-bold whitespace-nowrap text-[var(--scms-accent-text)]">
                               {item.invoiceNumber}
                             </p>
-                            <p className="mt-0.5 text-xs whitespace-nowrap text-[var(--scms-text-muted)] tabular-nums">
-                              {formatVietnamDateTime(item.createdAt)}
+                            <p className="mt-0.5 text-[11px] whitespace-nowrap text-[var(--scms-text-muted)] tabular-nums">
+                              {formatCompactDateTime(item.createdAt)}
                             </p>
                           </td>
                           {isFrontDesk ? (
-                            <td className="scms-td">
-                              <div className="flex items-center gap-2.5">
-                                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[var(--scms-accent-border)] bg-[var(--scms-accent-bg)] text-xs font-bold text-[var(--scms-accent-text)]">
+                            <td className="scms-td px-2.5 py-2.5">
+                              <div className="flex items-center gap-2">
+                                <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[var(--scms-accent-border)] bg-[var(--scms-accent-bg)] text-[11px] font-bold text-[var(--scms-accent-text)]">
                                   {getInitials(item.memberName)}
                                 </div>
-                                <div className="min-w-0">
-                                  <p className="truncate font-semibold text-[var(--scms-text)]">
+                                <div className="min-w-0 max-w-[140px]">
+                                  <p
+                                    className="truncate text-xs font-semibold text-[var(--scms-text)]"
+                                    title={item.memberName ?? 'Hội viên'}
+                                  >
                                     {item.memberName ?? 'Hội viên'}
                                   </p>
-                                  <p className="truncate font-mono text-xs text-[var(--scms-text-muted)]">
+                                  <p className="truncate font-mono text-[11px] text-[var(--scms-text-muted)]">
                                     {item.memberCode ?? '—'}
                                   </p>
                                 </div>
                               </div>
                             </td>
                           ) : null}
-                          <td className="scms-td font-medium text-[var(--scms-text)]">
-                            {item.packageName ?? 'Gói hội viên'}
+                          <td className="scms-td px-2.5 py-2.5">
+                            <p
+                              className="max-w-[145px] truncate text-xs font-medium text-[var(--scms-text)]"
+                              title={item.packageName ?? 'Gói hội viên'}
+                            >
+                              {item.packageName ?? 'Gói hội viên'}
+                            </p>
                           </td>
-                          <td className="scms-td text-right font-extrabold text-[var(--scms-text)] tabular-nums">
+                          <td className="scms-td px-2.5 py-2.5 text-right text-xs font-extrabold whitespace-nowrap text-[var(--scms-text)] tabular-nums">
                             {formatVnd(item.totalAmount)}
                           </td>
-                          <td className="scms-td whitespace-nowrap">
-                            <span className="inline-flex items-center gap-1.5 rounded-[var(--scms-radius-btn)] border border-[var(--scms-border)] bg-[var(--scms-surface-alt)] px-2.5 py-1 text-xs font-medium whitespace-nowrap text-[var(--scms-text-secondary)]">
+                          <td className="scms-td px-2.5 py-2.5 whitespace-nowrap">
+                            <span className="inline-flex items-center gap-1 rounded-[var(--scms-radius-btn)] border border-[var(--scms-border)] bg-[var(--scms-surface-alt)] px-2 py-0.5 text-[11px] font-medium whitespace-nowrap text-[var(--scms-text-secondary)]">
                               {item.paymentMethod?.toLowerCase() === 'cash' ? (
-                                <Banknote className="h-3.5 w-3.5 shrink-0 text-[var(--scms-accent-text)]" />
+                                <Banknote className="h-3 w-3 shrink-0 text-[var(--scms-accent-text)]" />
                               ) : (
-                                <Building2 className="h-3.5 w-3.5 shrink-0 text-[var(--scms-info-text)]" />
+                                <Building2 className="h-3 w-3 shrink-0 text-[var(--scms-info-text)]" />
                               )}
-                              {getPaymentMethodLabel(item.paymentMethod)}
+                              {getCompactPaymentMethodLabel(item.paymentMethod)}
                             </span>
                           </td>
-                          <td className="scms-td whitespace-nowrap">
+                          <td className="scms-td px-2.5 py-2.5 whitespace-nowrap">
                             <StatusBadge
                               label={statusMeta.label}
                               tone={getInvoiceStatusTone(item.status)}
                             />
                           </td>
-                          <td className="scms-td text-xs whitespace-nowrap text-[var(--scms-text-muted)] tabular-nums">
-                            {formatVietnamDateTime(item.paidAt)}
+                          <td className="scms-td px-2.5 py-2.5 text-[11px] whitespace-nowrap text-[var(--scms-text-muted)] tabular-nums">
+                            {formatCompactDateTime(item.paidAt)}
                           </td>
-                          <td className="scms-td text-right">
-                            <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                          <td className="scms-td px-2.5 py-2.5 text-right">
+                            <div
+                              className={`ml-auto flex flex-wrap items-center justify-end gap-1 ${
+                                isPending && isFrontDesk ? 'max-w-[205px]' : ''
+                              }`}
+                            >
                               {isPending && isFrontDesk ? (
                                 <Button
                                   size="sm"
                                   variant="primary"
+                                  className="px-2.5 whitespace-nowrap"
                                   onClick={() => handleOpenCollect(item)}
                                   disabled={isBusy}
                                   leftIcon={<CheckCircle2 className="h-3.5 w-3.5" />}
@@ -650,6 +693,7 @@ function PaymentsHubOverview() {
                                 <Button
                                   size="sm"
                                   variant={isFrontDesk ? 'secondary' : 'primary'}
+                                  className="px-2.5 whitespace-nowrap"
                                   onClick={() => void handlePayWithVnPay(item)}
                                   loading={isBusy}
                                   leftIcon={<QrCode className="h-3.5 w-3.5" />}
@@ -661,6 +705,7 @@ function PaymentsHubOverview() {
                                 <Button
                                   size="sm"
                                   variant="danger"
+                                  className="px-2.5 whitespace-nowrap"
                                   onClick={() => handleOpenCancel(item)}
                                   disabled={isBusy}
                                   title="Hủy hóa đơn"
@@ -673,6 +718,7 @@ function PaymentsHubOverview() {
                               <Button
                                 size="sm"
                                 variant="ghost"
+                                className="px-2.5 whitespace-nowrap"
                                 onClick={() => void handlePrint(item.id)}
                                 disabled={isBusy}
                                 title="Xem & In biên nhận"
