@@ -10,9 +10,11 @@ import {
   CreditCard,
   Dumbbell,
   MapPin,
+  Menu,
   Phone,
   Receipt,
   ShieldCheck,
+  X,
 } from 'lucide-react';
 import { useAuth } from '@/features/auth';
 import { apiClient } from '@/lib/apiClient';
@@ -337,6 +339,7 @@ export function HomePage() {
   const [sports, setSports] = useState<PublicSportItem[]>(FALLBACK_SPORTS);
   const [packages, setPackages] = useState<PublicPackageItem[]>(FALLBACK_PACKAGES);
   const [facilities, setFacilities] = useState<PublicFacilityItem[]>(FALLBACK_FACILITIES);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -393,63 +396,113 @@ export function HomePage() {
 
         {/* Overlaid Transparent Topbar */}
         <header className="relative z-20 border-b border-white/20 bg-[#0A0806]/35 backdrop-blur-xs">
-          <div className="mx-auto flex h-[76px] max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
-            <Link to="/" className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-[2px] bg-[#D6FF68] text-[#0A0806]">
-                <Dumbbell className="h-5 w-5" aria-hidden="true" />
-              </div>
-              <div className="leading-none">
-                <p className="font-display text-xl font-extrabold tracking-wider text-white uppercase">
-                  SMARTGYM
-                </p>
-                <p className="mt-0.5 text-[10px] font-bold tracking-[0.2em] text-[#D6FF68] uppercase">
-                  Sports Center
-                </p>
-              </div>
-            </Link>
+          <div className="mx-auto flex h-[72px] max-w-7xl items-center justify-between gap-2 px-3 sm:h-[76px] sm:gap-4 sm:px-6 lg:px-8">
+            <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen((open) => !open)}
+                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[2px] border border-white/25 bg-white/5 text-white transition-colors hover:border-[#D6FF68] hover:text-[#D6FF68] md:hidden"
+                aria-label={mobileMenuOpen ? 'Đóng menu trang chủ' : 'Mở menu trang chủ'}
+                aria-expanded={mobileMenuOpen}
+              >
+                {mobileMenuOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
+              </button>
+
+              <Link to="/" className="flex shrink-0 items-center gap-2 sm:gap-3">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[2px] bg-[#D6FF68] text-[#0A0806] sm:h-10 sm:w-10">
+                  <Dumbbell className="h-4 w-4 sm:h-5 sm:w-5" aria-hidden="true" />
+                </div>
+                <div className="leading-none">
+                  <p className="font-display text-lg font-extrabold tracking-wider whitespace-nowrap text-white uppercase sm:text-xl">
+                    SMARTGYM
+                  </p>
+                  <p className="mt-0.5 text-[9px] font-bold tracking-[0.18em] whitespace-nowrap text-[#D6FF68] uppercase sm:text-[10px] sm:tracking-[0.2em]">
+                    Sports Center
+                  </p>
+                </div>
+              </Link>
+            </div>
 
             <nav
               className="hidden items-center gap-8 text-xs font-bold tracking-[0.16em] text-white/85 uppercase md:flex"
               aria-label="Điều hướng trang chủ"
             >
-              <a href="#sports" className="transition-colors hover:text-[#D6FF68]">
+              <a href="#sports" className="whitespace-nowrap transition-colors hover:text-[#D6FF68]">
                 Bộ môn
               </a>
-              <a href="#facilities" className="transition-colors hover:text-[#D6FF68]">
+              <a
+                href="#facilities"
+                className="whitespace-nowrap transition-colors hover:text-[#D6FF68]"
+              >
                 Cơ sở & Vận hành
               </a>
-              <a href="#packages" className="transition-colors hover:text-[#D6FF68]">
+              <a
+                href="#packages"
+                className="whitespace-nowrap transition-colors hover:text-[#D6FF68]"
+              >
                 Gói hội viên
               </a>
             </nav>
 
-            <div className="flex items-center gap-2.5">
+            <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
               {isAuthenticated ? (
                 <Link
                   to={dashboardPath}
-                  className="inline-flex items-center gap-2 rounded-[2px] bg-[#D6FF68] px-4 py-2.5 text-xs font-extrabold tracking-wider text-[#0A0806] uppercase transition-colors hover:bg-[#C4F248]"
+                  className="inline-flex items-center gap-1.5 rounded-[2px] bg-[#D6FF68] px-3 py-2 text-[11px] font-extrabold tracking-wider whitespace-nowrap text-[#0A0806] uppercase transition-colors hover:bg-[#C4F248] sm:gap-2 sm:px-4 sm:py-2.5 sm:text-xs"
                 >
                   <span>Vào hệ thống ({user?.fullName?.split(' ').slice(-1)[0] ?? 'Bạn'})</span>
-                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  <ArrowRight className="h-3.5 w-3.5 sm:h-4 sm:w-4" aria-hidden="true" />
                 </Link>
               ) : (
                 <>
                   <Link
                     to="/login"
-                    className="rounded-[2px] border border-white/30 bg-white/5 px-4 py-2.5 text-xs font-bold tracking-wider text-white uppercase transition-colors hover:border-white hover:bg-white/10"
+                    className="rounded-[2px] border border-white/30 bg-white/5 px-2.5 py-2 text-[11px] font-bold tracking-wider whitespace-nowrap text-white uppercase transition-colors hover:border-white hover:bg-white/10 sm:px-4 sm:py-2.5 sm:text-xs"
                   >
                     Đăng nhập
                   </Link>
                   <Link
                     to="/register"
-                    className="inline-flex items-center gap-1.5 rounded-[2px] bg-[#D6FF68] px-4 py-2.5 text-xs font-extrabold tracking-wider text-[#0A0806] uppercase transition-colors hover:bg-[#C4F248]"
+                    className="inline-flex items-center gap-1 rounded-[2px] bg-[#D6FF68] px-2.5 py-2 text-[11px] font-extrabold tracking-wider whitespace-nowrap text-[#0A0806] uppercase transition-colors hover:bg-[#C4F248] sm:gap-1.5 sm:px-4 sm:py-2.5 sm:text-xs"
                   >
-                    Đăng ký ngay
+                    <span>Đăng ký</span>
+                    <span className="hidden sm:inline">ngay</span>
                   </Link>
                 </>
               )}
             </div>
           </div>
+
+          {mobileMenuOpen ? (
+            <nav
+              aria-label="Menu trang chủ di động"
+              className="border-t border-white/15 bg-[#0A0806]/95 px-4 py-3 backdrop-blur-md md:hidden"
+            >
+              <div className="flex flex-col gap-1 text-xs font-bold tracking-[0.14em] text-white/90 uppercase">
+                <a
+                  href="#sports"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="rounded-[2px] px-3 py-2.5 transition-colors hover:bg-white/10 hover:text-[#D6FF68]"
+                >
+                  Bộ môn
+                </a>
+                <a
+                  href="#facilities"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="rounded-[2px] px-3 py-2.5 transition-colors hover:bg-white/10 hover:text-[#D6FF68]"
+                >
+                  Cơ sở &amp; Vận hành
+                </a>
+                <a
+                  href="#packages"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="rounded-[2px] px-3 py-2.5 transition-colors hover:bg-white/10 hover:text-[#D6FF68]"
+                >
+                  Gói hội viên
+                </a>
+              </div>
+            </nav>
+          ) : null}
         </header>
 
         {/* Hero Editorial Content */}

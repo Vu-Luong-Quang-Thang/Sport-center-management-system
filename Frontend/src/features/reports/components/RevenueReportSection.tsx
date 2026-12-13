@@ -361,7 +361,7 @@ export function RevenueReportSection({
                   setPreset('custom');
                   setFromDate(e.target.value);
                 }}
-                className="scms-input"
+                className="scms-input h-10"
               />
             </label>
 
@@ -374,7 +374,7 @@ export function RevenueReportSection({
                   setPreset('custom');
                   setToDate(e.target.value);
                 }}
-                className="scms-input"
+                className="scms-input h-10"
               />
             </label>
 
@@ -383,7 +383,7 @@ export function RevenueReportSection({
               <select
                 value={groupBy}
                 onChange={(e) => setGroupBy(e.target.value as ReportGroupBy)}
-                className="scms-select"
+                className="scms-select h-10 truncate"
               >
                 <option value="day">Theo ngày</option>
                 <option value="week">Theo tuần</option>
@@ -396,9 +396,9 @@ export function RevenueReportSection({
               <select
                 value={paymentMethod}
                 onChange={(e) => setPaymentMethod(e.target.value)}
-                className="scms-select"
+                className="scms-select h-10 truncate"
               >
-                <option value="">Tất cả phương thức</option>
+                <option value="">Tất cả</option>
                 <option value="cash">Tiền mặt</option>
                 <option value="bank_transfer">Chuyển khoản</option>
                 <option value="vnpay">VNPay</option>
@@ -410,9 +410,9 @@ export function RevenueReportSection({
               <select
                 value={packageId}
                 onChange={(e) => setPackageId(e.target.value)}
-                className="scms-select"
+                className="scms-select h-10 truncate"
               >
-                <option value="">Tất cả gói tập</option>
+                <option value="">Tất cả gói</option>
                 {resolvedPackages.map((pkg) => (
                   <option key={pkg.id} value={pkg.id}>
                     {pkg.name}
@@ -427,9 +427,9 @@ export function RevenueReportSection({
               <select
                 value={sportId}
                 onChange={(e) => setSportId(e.target.value)}
-                className="scms-select"
+                className="scms-select h-10 truncate"
               >
-                <option value="">Tất cả bộ môn</option>
+                <option value="">Tất cả môn</option>
                 {resolvedSports.map((sport) => (
                   <option key={sport.id} value={sport.id}>
                     {sport.name}
@@ -478,7 +478,7 @@ export function RevenueReportSection({
                   Chưa có giao dịch nào được thanh toán trong kỳ này.
                 </div>
               ) : (
-                <div className="overflow-x-auto pt-9 pb-1">
+                <div className="overflow-x-auto px-5 pt-9 pb-1">
                   <div className="flex min-w-[460px] flex-col gap-2">
                     <div className="flex h-44 items-end gap-2 border-b border-[var(--scms-border)] px-2 pb-1">
                       {timeline.map((pt, index) => {

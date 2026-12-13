@@ -82,20 +82,20 @@ export function StatCard({
       className={`relative overflow-hidden rounded-[var(--scms-radius-card)] border border-[var(--scms-border)] bg-[var(--scms-surface)] p-5 shadow-[var(--scms-shadow-card)] transition-colors hover:border-[var(--scms-border-strong)] ${className}`.trim()}
     >
       <div aria-hidden="true" className={`absolute inset-x-0 top-0 h-[3px] ${styles.bar}`} />
-      <div className="flex items-start justify-between gap-3">
+      <div className="flex items-start justify-between gap-2.5">
         <div className="min-w-0 space-y-1.5">
           <p className="text-xs font-semibold tracking-wide text-[var(--scms-text-muted)] uppercase">
             {label}
           </p>
-          <p className="truncate text-2xl font-extrabold tracking-tight text-[var(--scms-text)] tabular-nums sm:text-3xl">
+          <p className="text-xl leading-tight font-extrabold tracking-tight text-[var(--scms-text)] tabular-nums sm:text-2xl xl:text-[22px] 2xl:text-2xl">
             {value}
           </p>
         </div>
         {Icon ? (
           <div
-            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-[var(--scms-radius-btn)] border ${styles.icon}`}
+            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--scms-radius-btn)] border ${styles.icon}`}
           >
-            <Icon className="h-5 w-5" aria-hidden="true" />
+            <Icon className="h-4 w-4" aria-hidden="true" />
           </div>
         ) : null}
       </div>

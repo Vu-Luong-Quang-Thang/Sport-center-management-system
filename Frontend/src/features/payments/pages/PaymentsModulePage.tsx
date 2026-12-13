@@ -341,7 +341,7 @@ function PaymentsHubOverview() {
                   setPage(1);
                 }}
                 aria-label="Lọc trạng thái hóa đơn"
-                className="h-10 rounded-[var(--scms-radius-input)] border border-[#443F3A] bg-[#1A1714] px-3 text-sm font-medium text-white focus:border-[#D6FF68] focus:outline-none"
+                className="h-10 rounded-[var(--scms-radius-input)] border border-[#443F3A] bg-[#1A1714] px-3 py-0 text-sm leading-none font-medium text-white focus:border-[#D6FF68] focus:outline-none"
               >
                 <option value="">Tất cả trạng thái</option>
                 <option value="pending">Chờ thanh toán</option>
@@ -583,11 +583,11 @@ function PaymentsHubOverview() {
 
                       return (
                         <tr key={item.id} className="scms-tr">
-                          <td className="scms-td">
-                            <p className="font-mono text-xs font-bold text-[var(--scms-accent-text)]">
+                          <td className="scms-td whitespace-nowrap">
+                            <p className="font-mono text-xs font-bold whitespace-nowrap text-[var(--scms-accent-text)]">
                               {item.invoiceNumber}
                             </p>
-                            <p className="mt-0.5 text-xs text-[var(--scms-text-muted)] tabular-nums">
+                            <p className="mt-0.5 text-xs whitespace-nowrap text-[var(--scms-text-muted)] tabular-nums">
                               {formatVietnamDateTime(item.createdAt)}
                             </p>
                           </td>
@@ -614,23 +614,23 @@ function PaymentsHubOverview() {
                           <td className="scms-td text-right font-extrabold text-[var(--scms-text)] tabular-nums">
                             {formatVnd(item.totalAmount)}
                           </td>
-                          <td className="scms-td">
-                            <span className="inline-flex items-center gap-1.5 rounded-[var(--scms-radius-btn)] border border-[var(--scms-border)] bg-[var(--scms-surface-alt)] px-2.5 py-1 text-xs font-medium text-[var(--scms-text-secondary)]">
+                          <td className="scms-td whitespace-nowrap">
+                            <span className="inline-flex items-center gap-1.5 rounded-[var(--scms-radius-btn)] border border-[var(--scms-border)] bg-[var(--scms-surface-alt)] px-2.5 py-1 text-xs font-medium whitespace-nowrap text-[var(--scms-text-secondary)]">
                               {item.paymentMethod?.toLowerCase() === 'cash' ? (
-                                <Banknote className="h-3.5 w-3.5 text-[var(--scms-accent-text)]" />
+                                <Banknote className="h-3.5 w-3.5 shrink-0 text-[var(--scms-accent-text)]" />
                               ) : (
-                                <Building2 className="h-3.5 w-3.5 text-[var(--scms-info-text)]" />
+                                <Building2 className="h-3.5 w-3.5 shrink-0 text-[var(--scms-info-text)]" />
                               )}
                               {getPaymentMethodLabel(item.paymentMethod)}
                             </span>
                           </td>
-                          <td className="scms-td">
+                          <td className="scms-td whitespace-nowrap">
                             <StatusBadge
                               label={statusMeta.label}
                               tone={getInvoiceStatusTone(item.status)}
                             />
                           </td>
-                          <td className="scms-td text-xs text-[var(--scms-text-muted)] tabular-nums">
+                          <td className="scms-td text-xs whitespace-nowrap text-[var(--scms-text-muted)] tabular-nums">
                             {formatVietnamDateTime(item.paidAt)}
                           </td>
                           <td className="scms-td text-right">
