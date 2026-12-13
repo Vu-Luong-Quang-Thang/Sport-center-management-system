@@ -1,12 +1,18 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowLeft, KeyRound, Loader2, MailCheck, ShieldCheck } from 'lucide-react';
-import { AlertBanner } from '@/components/ui/AlertBanner';
+import { ArrowLeft, Check, Eye, EyeOff, KeyRound, MailCheck, ShieldCheck } from 'lucide-react';
+import { AlertBanner, Button } from '@/components/ui';
 import { ApiError } from '@/lib/apiClient';
 import { authApi } from '../api/authApi';
 import { AuthShell } from '../components/AuthShell';
 
 type RecoveryStep = 'request' | 'verify' | 'reset';
+
+const STEPS = [
+  { num: 1, label: 'Gửi OTP' },
+  { num: 2, label: 'Xác nhận' },
+  { num: 3, label: 'Đặt mới' },
+] as const;
 
 export function ForgotPasswordPage() {
   const navigate = useNavigate();
@@ -16,6 +22,7 @@ export function ForgotPasswordPage() {
   const [token, setToken] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
@@ -125,33 +132,42 @@ export function ForgotPasswordPage() {
       footer={
         <Link
           to="/login"
-          className="inline-flex items-center gap-1.5 font-semibold text-teal-700 hover:text-teal-800"
+          className="inline-flex items-center gap-1.5 font-semibold text-[var(--scms-accent-text)] transition-colors hover:underline"
         >
-          <ArrowLeft className="h-4 w-4" />
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
           Quay lại đăng nhập
         </Link>
       }
     >
-      <div className="mb-5 flex items-center gap-2 text-xs font-semibold">
-        {[
-          { num: 1, label: 'Gửi OTP' },
-          { num: 2, label: 'Xác nhận OTP' },
-          { num: 3, label: 'Mật khẩu mới' },
-        ].map((item) => (
-          <div
-            key={item.num}
-            className={`flex-1 rounded-lg px-2 py-1.5 text-center ${
-              stepIndex === item.num
-                ? 'bg-teal-600 text-white'
-                : stepIndex > item.num
-                  ? 'bg-teal-50 text-teal-700'
-                  : 'bg-slate-100 text-slate-500'
-            }`}
-          >
-            {item.num}. {item.label}
-          </div>
-        ))}
-      </div>
+      <ol
+        aria-label="Tiến trình khôi phục mật khẩu"
+        className="mb-5 grid grid-cols-3 gap-2 text-xs"
+      >
+        {STEPS.map((item) => {
+          const isCurrent = stepIndex === item.num;
+          const isCompleted = stepIndex > item.num;
+          return (
+            <li
+              key={item.num}
+              aria-current={isCurrent ? 'step' : undefined}
+              className={`flex items-center justify-center gap-1.5 rounded-[var(--scms-radius-btn)] border px-2 py-2 text-center transition-colors ${
+                isCurrent
+                  ? 'border-[var(--scms-accent-border)] bg-[var(--scms-accent)] font-bold text-[var(--scms-accent-ink)] shadow-xs'
+                  : isCompleted
+                    ? 'border-[var(--scms-accent-border)] bg-[var(--scms-accent-bg)] font-semibold text-[var(--scms-accent-text)]'
+                    : 'border-[var(--scms-border)] bg-[var(--scms-surface-alt)] font-medium text-[var(--scms-text-muted)]'
+              }`}
+            >
+              {isCompleted ? (
+                <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              ) : (
+                <span className="tabular-nums">{item.num}.</span>
+              )}
+              <span>{item.label}</span>
+            </li>
+          );
+        })}
+      </ol>
 
       <div className="space-y-4">
         {error ? <AlertBanner variant="error" message={error} /> : null}
@@ -160,7 +176,7 @@ export function ForgotPasswordPage() {
         {step === 'request' ? (
           <form onSubmit={handleRequestOtp} className="space-y-4" noValidate>
             <div className="space-y-1.5">
-              <label htmlFor="forgot-email" className="block text-sm font-medium text-slate-700">
+              <label htmlFor="forgot-email" className="scms-label">
                 Email đã đăng ký
               </label>
               <input
@@ -170,18 +186,20 @@ export function ForgotPasswordPage() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="ban@smartgym.com"
-                className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 focus:outline-none"
+                className="scms-input"
               />
             </div>
 
-            <button
+            <Button
               type="submit"
-              disabled={submitting}
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-teal-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-teal-700 disabled:opacity-60"
+              variant="primary"
+              size="lg"
+              fullWidth
+              loading={submitting}
+              leftIcon={<MailCheck className="h-4 w-4" />}
             >
-              {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <MailCheck className="h-4 w-4" />}
               {submitting ? 'Đang gửi mã OTP...' : 'Gửi mã OTP'}
-            </button>
+            </Button>
           </form>
         ) : null}
 
@@ -189,11 +207,11 @@ export function ForgotPasswordPage() {
           <form onSubmit={handleVerifyOtp} className="space-y-4" noValidate>
             <AlertBanner
               variant="info"
-              message={`Nhập mã OTP đã gửi tới ${email.trim()}. Trong môi trường phát triển cục bộ, mã OTP được in trên log của Backend.`}
+              message={`Nhập mã OTP đã gửi tới ${email.trim()}. Nếu không thấy email trong Hộp thư đến, vui lòng kiểm tra thư mục Thư rác (Spam).`}
             />
 
             <div className="space-y-1.5">
-              <label htmlFor="forgot-otp" className="block text-sm font-medium text-slate-700">
+              <label htmlFor="forgot-otp" className="scms-label">
                 Mã OTP
               </label>
               <input
@@ -204,39 +222,41 @@ export function ForgotPasswordPage() {
                 value={token}
                 onChange={(e) => setToken(e.target.value)}
                 placeholder="Nhập mã OTP 6 chữ số"
-                className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 font-mono text-sm tracking-widest text-slate-900 placeholder:font-sans placeholder:tracking-normal placeholder:text-slate-400 focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 focus:outline-none"
+                className="scms-input font-mono tracking-widest placeholder:font-sans placeholder:tracking-normal"
               />
             </div>
 
             <div className="flex flex-wrap gap-2">
-              <button
+              <Button
                 type="button"
+                variant="secondary"
                 disabled={submitting}
                 onClick={() => {
                   setError(null);
                   setInfo(null);
                   setStep('request');
                 }}
-                className="rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-60"
               >
                 Đổi email
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
+                variant="ghost"
                 disabled={submitting}
                 onClick={handleResendOtp}
-                className="rounded-xl border border-teal-200 bg-teal-50 px-3.5 py-2.5 text-sm font-medium text-teal-700 hover:bg-teal-100 disabled:opacity-60"
+                className="border border-[var(--scms-accent-border)] bg-[var(--scms-accent-bg)] font-semibold text-[var(--scms-accent-text)] hover:opacity-90"
               >
                 Gửi lại OTP
-              </button>
-              <button
+              </Button>
+              <Button
                 type="submit"
-                disabled={submitting}
-                className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-teal-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-teal-700 disabled:opacity-60"
+                variant="primary"
+                className="flex-1"
+                loading={submitting}
+                leftIcon={<ShieldCheck className="h-4 w-4" />}
               >
-                {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />}
                 {submitting ? 'Đang kiểm tra...' : 'Xác nhận mã OTP'}
-              </button>
+              </Button>
             </div>
           </form>
         ) : null}
@@ -244,45 +264,57 @@ export function ForgotPasswordPage() {
         {step === 'reset' ? (
           <form onSubmit={handleResetPassword} className="space-y-4" noValidate>
             <div className="space-y-1.5">
-              <label htmlFor="reset-new-password" className="block text-sm font-medium text-slate-700">
+              <label htmlFor="reset-new-password" className="scms-label">
                 Mật khẩu mới
               </label>
-              <input
-                id="reset-new-password"
-                type="password"
-                autoComplete="new-password"
-                required
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                placeholder="Từ 6 đến 128 ký tự"
-                className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 focus:outline-none"
-              />
+              <div className="relative">
+                <input
+                  id="reset-new-password"
+                  type={showPassword ? 'text' : 'password'}
+                  autoComplete="new-password"
+                  required
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  placeholder="Từ 6 đến 128 ký tự"
+                  className="scms-input pr-10"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  className="absolute top-1/2 right-3 -translate-y-1/2 rounded-md p-1 text-[var(--scms-text-muted)] transition-colors hover:text-[var(--scms-text)] focus-visible:outline-2 focus-visible:outline-[var(--scms-accent-hover)]"
+                  aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+                >
+                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </div>
             </div>
 
             <div className="space-y-1.5">
-              <label htmlFor="reset-confirm-password" className="block text-sm font-medium text-slate-700">
+              <label htmlFor="reset-confirm-password" className="scms-label">
                 Xác nhận mật khẩu mới
               </label>
               <input
                 id="reset-confirm-password"
-                type="password"
+                type={showPassword ? 'text' : 'password'}
                 autoComplete="new-password"
                 required
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 placeholder="Nhập lại mật khẩu mới"
-                className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 focus:outline-none"
+                className="scms-input"
               />
             </div>
 
-            <button
+            <Button
               type="submit"
-              disabled={submitting}
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-teal-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-teal-700 disabled:opacity-60"
+              variant="primary"
+              size="lg"
+              fullWidth
+              loading={submitting}
+              leftIcon={<KeyRound className="h-4 w-4" />}
             >
-              {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <KeyRound className="h-4 w-4" />}
               {submitting ? 'Đang cập nhật...' : 'Đặt lại mật khẩu'}
-            </button>
+            </Button>
           </form>
         ) : null}
       </div>

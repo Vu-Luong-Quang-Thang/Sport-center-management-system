@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Ban, Eye, Filter, Loader2, Pencil, RefreshCw, RotateCcw } from 'lucide-react';
-import { AlertBanner } from '@/components/ui/AlertBanner';
+import { Ban, CalendarX2, Eye, Pencil, RefreshCw, RotateCcw } from 'lucide-react';
+import {
+  AlertBanner,
+  Button,
+  EmptyState,
+  SectionCard,
+  SkeletonCard,
+} from '@/components/ui';
 import { ApiError } from '@/lib/apiClient';
 import { schedulingApi } from '../api/schedulingApi';
 import {
@@ -131,54 +137,52 @@ export function ClassesDirectoryPanel({
 
   return (
     <div className="space-y-5">
-      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs sm:p-6">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
-          <div className="flex items-center gap-2">
-            <Filter className="h-4 w-4 text-emerald-600" />
-            <h2 className="text-base font-bold text-slate-900">
-              Bộ lọc lịch lớp học ({classes.length} lớp)
-            </h2>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700">
+      <SectionCard
+        title={`Bộ lọc lịch lớp học (${classes.length} lớp)`}
+        subtitle="Lọc theo bộ môn, cơ sở, khoảng ngày (UTC+7), phòng tập và trạng thái mở lớp."
+        actions={
+          <>
+            <label className="inline-flex cursor-pointer items-center gap-2 rounded-[var(--scms-radius-btn)] border border-[var(--scms-border)] bg-[var(--scms-surface-alt)] px-3 py-1.5 text-xs font-semibold text-[var(--scms-text-secondary)] transition-colors hover:border-[var(--scms-border-strong)] hover:text-[var(--scms-text)]">
               <input
                 type="checkbox"
                 checked={onlyAvailableFuture}
                 onChange={(e) => setOnlyAvailableFuture(e.target.checked)}
-                className="h-3.5 w-3.5 rounded accent-emerald-600"
+                className="h-3.5 w-3.5 rounded accent-[var(--scms-accent-hover)]"
               />
               Chỉ lớp sắp diễn ra & đã duyệt
             </label>
 
-            <button
-              type="button"
+            <Button
+              variant="secondary"
+              size="sm"
               onClick={handleResetFilters}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+              leftIcon={<RotateCcw className="h-3.5 w-3.5" />}
             >
-              <RotateCcw className="h-3.5 w-3.5" />
               Đặt lại
-            </button>
+            </Button>
 
-            <button
-              type="button"
+            <Button
+              variant="primary"
+              size="sm"
               onClick={() => void loadClasses()}
               disabled={loading}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-60"
+              leftIcon={<RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />}
             >
-              <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
               Làm mới
-            </button>
-          </div>
-        </div>
-
-        <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            </Button>
+          </>
+        }
+      >
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <div>
-            <label className="mb-1 block text-[11px] font-semibold text-slate-600">Bộ môn</label>
+            <label htmlFor="dir-sport" className="scms-label mb-1">
+              Bộ môn
+            </label>
             <select
+              id="dir-sport"
               value={sportId}
               onChange={(e) => setSportId(e.target.value)}
-              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-emerald-500"
+              className="scms-select"
             >
               <option value="">Tất cả bộ môn</option>
               {sports.map((s) => (
@@ -190,11 +194,14 @@ export function ClassesDirectoryPanel({
           </div>
 
           <div>
-            <label className="mb-1 block text-[11px] font-semibold text-slate-600">Cơ sở</label>
+            <label htmlFor="dir-facility" className="scms-label mb-1">
+              Cơ sở
+            </label>
             <select
+              id="dir-facility"
               value={facilityId}
               onChange={(e) => setFacilityId(e.target.value)}
-              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-emerald-500"
+              className="scms-select"
             >
               <option value="">Tất cả cơ sở</option>
               {facilities.map((f) => (
@@ -206,42 +213,54 @@ export function ClassesDirectoryPanel({
           </div>
 
           <div>
-            <label className="mb-1 block text-[11px] font-semibold text-slate-600">Từ ngày (UTC+7)</label>
+            <label htmlFor="dir-from" className="scms-label mb-1">
+              Từ ngày (UTC+7)
+            </label>
             <input
+              id="dir-from"
               type="date"
               value={fromDate}
               onChange={(e) => setFromDate(e.target.value)}
-              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs outline-none focus:border-emerald-500"
+              className="scms-input"
             />
           </div>
 
           <div>
-            <label className="mb-1 block text-[11px] font-semibold text-slate-600">Đến ngày (UTC+7)</label>
+            <label htmlFor="dir-to" className="scms-label mb-1">
+              Đến ngày (UTC+7)
+            </label>
             <input
+              id="dir-to"
               type="date"
               value={toDate}
               onChange={(e) => setToDate(e.target.value)}
-              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs outline-none focus:border-emerald-500"
+              className="scms-input"
             />
           </div>
 
           <div>
-            <label className="mb-1 block text-[11px] font-semibold text-slate-600">Phòng tập</label>
+            <label htmlFor="dir-room" className="scms-label mb-1">
+              Phòng tập
+            </label>
             <input
+              id="dir-room"
               type="text"
               value={room}
               onChange={(e) => setRoom(e.target.value)}
               placeholder="VD: Studio A"
-              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs outline-none focus:border-emerald-500"
+              className="scms-input"
             />
           </div>
 
           <div>
-            <label className="mb-1 block text-[11px] font-semibold text-slate-600">Trình độ</label>
+            <label htmlFor="dir-level" className="scms-label mb-1">
+              Trình độ
+            </label>
             <select
+              id="dir-level"
               value={level}
               onChange={(e) => setLevel(e.target.value)}
-              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-emerald-500"
+              className="scms-select"
             >
               <option value="">Tất cả trình độ</option>
               {CLASS_LEVEL_SUGGESTIONS.map((lvl) => (
@@ -255,13 +274,14 @@ export function ClassesDirectoryPanel({
           {isManager && !onlyAvailableFuture ? (
             <>
               <div>
-                <label className="mb-1 block text-[11px] font-semibold text-slate-600">
+                <label htmlFor="dir-approval" className="scms-label mb-1">
                   Trạng thái duyệt
                 </label>
                 <select
+                  id="dir-approval"
                   value={approvalStatus}
                   onChange={(e) => setApprovalStatus(e.target.value)}
-                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-emerald-500"
+                  className="scms-select"
                 >
                   <option value="">Tất cả</option>
                   <option value="approved">Đã duyệt</option>
@@ -271,13 +291,14 @@ export function ClassesDirectoryPanel({
               </div>
 
               <div>
-                <label className="mb-1 block text-[11px] font-semibold text-slate-600">
+                <label htmlFor="dir-status" className="scms-label mb-1">
                   Trạng thái mở lớp
                 </label>
                 <select
+                  id="dir-status"
                   value={statusFilter}
                   onChange={(e) => setStatusFilter(e.target.value as 'all' | 'active' | 'cancelled')}
-                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-emerald-500"
+                  className="scms-select"
                 >
                   <option value="all">Tất cả</option>
                   <option value="active">Đang mở</option>
@@ -287,136 +308,166 @@ export function ClassesDirectoryPanel({
             </>
           ) : null}
         </div>
-      </div>
+      </SectionCard>
 
       {error ? <AlertBanner variant="error" message={error} /> : null}
 
-      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
-        {loading ? (
-          <div className="flex items-center justify-center gap-2 py-14 text-sm text-slate-500">
-            <Loader2 className="h-5 w-5 animate-spin text-emerald-600" />
-            Đang tải lịch lớp học...
-          </div>
-        ) : classes.length === 0 ? (
-          <div className="px-4 py-14 text-center text-sm text-slate-500">
-            Không tìm thấy lớp học nào phù hợp điều kiện lọc hiện tại.
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
-              <thead className="bg-slate-50 font-semibold text-slate-600">
-                <tr>
-                  <th className="px-4 py-3">Lớp học</th>
-                  <th className="px-4 py-3">Bộ môn / HLV</th>
-                  <th className="px-4 py-3">Cơ sở / Phòng</th>
-                  <th className="px-4 py-3">Lịch học (UTC+7)</th>
-                  <th className="px-4 py-3">Sĩ số</th>
-                  <th className="px-4 py-3">Trạng thái</th>
-                  <th className="px-4 py-3 text-right">Thao tác</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 bg-white">
-                {classes.map((item) => {
-                  const isApproved = item.approvalStatus.trim().toLowerCase() === 'approved';
-                  const isFuture = isFutureIso(item.scheduleTime);
-                  const canEdit = isManager && item.status && isApproved && isFuture;
-                  const canCancel = isManager && item.status && isApproved && isFuture;
+      {loading ? (
+        <div className="space-y-3">
+          <SkeletonCard lines={4} />
+        </div>
+      ) : classes.length === 0 ? (
+        <EmptyState
+          icon={CalendarX2}
+          title="Không tìm thấy lớp học phù hợp"
+          description="Thử mở rộng khoảng ngày hoặc đặt lại bộ lọc để xem toàn bộ lịch lớp."
+          action={
+            <Button variant="secondary" size="sm" onClick={handleResetFilters} leftIcon={<RotateCcw className="h-3.5 w-3.5" />}>
+              Đặt lại bộ lọc
+            </Button>
+          }
+        />
+      ) : (
+        <div className="scms-table-wrap">
+          <table className="scms-table">
+            <thead>
+              <tr>
+                <th className="scms-th">Lớp học</th>
+                <th className="scms-th">Bộ môn / HLV</th>
+                <th className="scms-th">Cơ sở / Phòng</th>
+                <th className="scms-th">Lịch học (UTC+7)</th>
+                <th className="scms-th">Sĩ số</th>
+                <th className="scms-th">Trạng thái</th>
+                <th className="scms-th text-right">Thao tác</th>
+              </tr>
+            </thead>
+            <tbody>
+              {classes.map((item) => {
+                const isApproved = item.approvalStatus.trim().toLowerCase() === 'approved';
+                const isFuture = isFutureIso(item.scheduleTime);
+                const canEdit = isManager && item.status && isApproved && isFuture;
+                const canCancel = isManager && item.status && isApproved && isFuture;
+                const fillPct =
+                  item.capacity > 0 ? Math.min(100, Math.round((item.currentEnrolled / item.capacity) * 100)) : 0;
 
-                  return (
-                    <tr key={item.id} className="hover:bg-slate-50/70">
-                      <td className="px-4 py-3">
-                        <p className="font-bold text-slate-900">{item.className}</p>
-                        <p className="text-[11px] text-slate-500">
-                          {item.level ?? 'Tất cả trình độ'} · {item.durationMinutes} phút
-                        </p>
-                      </td>
-                      <td className="px-4 py-3">
-                        <p className="font-semibold text-slate-800">{item.sportName ?? '—'}</p>
-                        <p className="text-[11px] text-slate-500">{item.coachName ?? 'Chưa gán HLV'}</p>
-                      </td>
-                      <td className="px-4 py-3">
-                        <p className="font-semibold text-slate-800">{item.facilityName ?? '—'}</p>
-                        <p className="text-[11px] text-slate-500">{item.room ?? 'Toàn cơ sở'}</p>
-                      </td>
-                      <td className="px-4 py-3">
-                        <p className="font-semibold text-slate-900">{formatCenterDate(item.scheduleTime)}</p>
-                        <p className="font-mono text-[11px] text-slate-600">
-                          {formatCenterTime(item.scheduleTime)}–{formatCenterTime(item.endsAt)}
-                        </p>
-                      </td>
-                      <td className="px-4 py-3 font-mono font-semibold text-slate-800">
-                        {item.currentEnrolled}/{item.capacity}
-                        <span className="block text-[10px] font-normal text-slate-500">
-                          Còn {item.availableSpots} chỗ
-                        </span>
-                      </td>
-                      <td className="px-4 py-3">
-                        <div className="flex flex-wrap gap-1.5">
-                          <ApprovalStatusBadge status={item.approvalStatus} />
-                          <ClassLifecycleBadge
-                            status={item.status}
-                            approvalStatus={item.approvalStatus}
-                            scheduleTime={item.scheduleTime}
+                return (
+                  <tr key={item.id} className="scms-tr">
+                    <td className="scms-td">
+                      <p className="font-bold text-[var(--scms-text)]">{item.className}</p>
+                      <p className="mt-0.5 text-[11px] text-[var(--scms-text-muted)]">
+                        {item.level ?? 'Tất cả trình độ'} · {item.durationMinutes} phút
+                      </p>
+                    </td>
+                    <td className="scms-td">
+                      <p className="font-semibold text-[var(--scms-text)]">{item.sportName ?? '—'}</p>
+                      <p className="mt-0.5 text-[11px] text-[var(--scms-text-muted)]">
+                        {item.coachName ?? 'Chưa gán HLV'}
+                      </p>
+                    </td>
+                    <td className="scms-td">
+                      <p className="font-semibold text-[var(--scms-text)]">{item.facilityName ?? '—'}</p>
+                      <p className="mt-0.5 text-[11px] text-[var(--scms-text-muted)]">
+                        {item.room ?? 'Toàn cơ sở'}
+                      </p>
+                    </td>
+                    <td className="scms-td whitespace-nowrap">
+                      <p className="font-semibold text-[var(--scms-text)]">
+                        {formatCenterDate(item.scheduleTime)}
+                      </p>
+                      <span className="mt-1 inline-flex rounded-[var(--scms-radius-btn)] border border-[var(--scms-accent-border)] bg-[var(--scms-accent-bg)] px-2 py-0.5 font-mono text-[11px] font-semibold text-[var(--scms-accent-text)]">
+                        {formatCenterTime(item.scheduleTime)}–{formatCenterTime(item.endsAt)}
+                      </span>
+                    </td>
+                    <td className="scms-td whitespace-nowrap">
+                      <div className="w-28">
+                        <div className="flex items-baseline justify-between text-xs">
+                          <span className="font-mono font-bold tabular-nums text-[var(--scms-text)]">
+                            {item.currentEnrolled}/{item.capacity}
+                          </span>
+                          <span className="text-[10px] tabular-nums text-[var(--scms-text-muted)]">
+                            Còn {item.availableSpots}
+                          </span>
+                        </div>
+                        <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[var(--scms-surface-alt)]">
+                          <div
+                            className={`h-full rounded-full transition-all duration-300 ${
+                              fillPct >= 100
+                                ? 'bg-[var(--scms-danger)]'
+                                : fillPct >= 80
+                                  ? 'bg-[var(--scms-warn)]'
+                                  : 'bg-[var(--scms-accent-hover)]'
+                            }`}
+                            style={{ width: `${fillPct}%` }}
                           />
                         </div>
-                      </td>
-                      <td className="px-4 py-3 text-right">
-                        <div className="inline-flex flex-wrap justify-end gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => onSelectDetail(item.id)}
-                            className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100"
-                          >
-                            <Eye className="h-3.5 w-3.5" />
-                            Chi tiết
-                          </button>
+                      </div>
+                    </td>
+                    <td className="scms-td">
+                      <div className="flex flex-wrap gap-1.5">
+                        <ApprovalStatusBadge status={item.approvalStatus} />
+                        <ClassLifecycleBadge
+                          status={item.status}
+                          approvalStatus={item.approvalStatus}
+                          scheduleTime={item.scheduleTime}
+                        />
+                      </div>
+                    </td>
+                    <td className="scms-td text-right whitespace-nowrap">
+                      <div className="inline-flex flex-wrap justify-end gap-1.5">
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => onSelectDetail(item.id)}
+                          leftIcon={<Eye className="h-3.5 w-3.5" />}
+                        >
+                          Chi tiết
+                        </Button>
 
-                          {isManager ? (
-                            <>
-                              <button
-                                type="button"
-                                disabled={!canEdit}
-                                title={
-                                  canEdit
-                                    ? 'Chỉnh sửa / Dời lịch lớp'
-                                    : 'Chỉ sửa được lớp đã duyệt, còn hoạt động và chưa diễn ra'
-                                }
-                                onClick={() => setEditTarget(item)}
-                                className="inline-flex items-center gap-1 rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1 text-xs font-semibold text-sky-700 hover:bg-sky-100 disabled:cursor-not-allowed disabled:opacity-45"
-                              >
-                                <Pencil className="h-3.5 w-3.5" />
-                                Sửa
-                              </button>
+                        {isManager ? (
+                          <>
+                            <button
+                              type="button"
+                              disabled={!canEdit}
+                              title={
+                                canEdit
+                                  ? 'Chỉnh sửa / Dời lịch lớp'
+                                  : 'Chỉ sửa được lớp đã duyệt, còn hoạt động và chưa diễn ra'
+                              }
+                              onClick={() => setEditTarget(item)}
+                              className="inline-flex h-8 items-center gap-1 rounded-[var(--scms-radius-btn)] border border-[var(--scms-info-border)] bg-[var(--scms-info-bg)] px-3 text-xs font-semibold text-[var(--scms-info-text)] transition-opacity hover:opacity-85 disabled:cursor-not-allowed disabled:opacity-40"
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                              Sửa
+                            </button>
 
-                              <button
-                                type="button"
-                                disabled={!canCancel}
-                                title={
-                                  canCancel
-                                    ? 'Hủy lớp học'
-                                    : 'Chỉ hủy được lớp đã duyệt, đang mở và chưa diễn ra'
-                                }
-                                onClick={() => {
-                                  setCancelError(null);
-                                  setCancelTarget(item);
-                                }}
-                                className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-100 disabled:cursor-not-allowed disabled:opacity-45"
-                              >
-                                <Ban className="h-3.5 w-3.5" />
-                                Hủy
-                              </button>
-                            </>
-                          ) : null}
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
+                            <button
+                              type="button"
+                              disabled={!canCancel}
+                              title={
+                                canCancel
+                                  ? 'Hủy lớp học'
+                                  : 'Chỉ hủy được lớp đã duyệt, đang mở và chưa diễn ra'
+                              }
+                              onClick={() => {
+                                setCancelError(null);
+                                setCancelTarget(item);
+                              }}
+                              className="inline-flex h-8 items-center gap-1 rounded-[var(--scms-radius-btn)] border border-[var(--scms-danger-border)] bg-[var(--scms-danger-bg)] px-3 text-xs font-semibold text-[var(--scms-danger-text)] transition-opacity hover:opacity-85 disabled:cursor-not-allowed disabled:opacity-40"
+                            >
+                              <Ban className="h-3.5 w-3.5" />
+                              Hủy
+                            </button>
+                          </>
+                        ) : null}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
 
       <EditClassModal
         item={editTarget}

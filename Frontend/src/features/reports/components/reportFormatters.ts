@@ -122,17 +122,17 @@ export function formatPackageTypeLabel(packageType: string): string {
 export function getSubscriptionStatusBarColor(status: string): string {
   switch (status.trim().toLowerCase()) {
     case 'active':
-      return 'bg-emerald-500';
+      return 'bg-[#84cc16]';
     case 'pending':
-      return 'bg-amber-400';
+      return 'bg-[#f59e0b]';
     case 'expired':
-      return 'bg-slate-400';
+      return 'bg-[#64748b]';
     case 'suspended':
-      return 'bg-orange-500';
+      return 'bg-[#f97316]';
     case 'cancelled':
-      return 'bg-rose-500';
+      return 'bg-[#dc2626]';
     default:
-      return 'bg-slate-300';
+      return 'bg-[var(--scms-border-strong)]';
   }
 }
 

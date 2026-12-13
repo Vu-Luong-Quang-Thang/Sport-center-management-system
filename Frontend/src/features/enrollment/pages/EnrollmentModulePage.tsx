@@ -1,21 +1,47 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
-import { CalendarCheck2, CalendarRange, LoaderCircle, RefreshCw, Search, UserRoundCog } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import {
+  ArrowRight,
+  CalendarCheck2,
+  CalendarClock,
+  CalendarRange,
+  Clock3,
+  MapPin,
+  RefreshCw,
+  Search,
+  Sparkles,
+  UserRoundCog,
+  Users,
+} from 'lucide-react';
+import {
+  AlertBanner,
+  Button,
+  EmptyState,
+  PageHeader,
+  SectionCard,
+  SkeletonCard,
+  StatCard,
+  StatusBadge,
+} from '@/components/ui';
 import { useAuth } from '@/features/auth';
 import { ApiError } from '@/lib/apiClient';
-import { FRONT_DESK_ROLES, USER_ROLES, normalizeRole } from '@/lib/roles';
+import { FRONT_DESK_ROLES, ROLE_LABELS, USER_ROLES, normalizeRole } from '@/lib/roles';
 import { bookingApi } from '../api/bookingApi';
 import { BookingStatusBadge } from '../components/BookingStatusBadge';
 import { ClassCard } from '../components/ClassCard';
 import { BookingOutcome, type AvailableClass, type ScheduleEntry, type UserDirectoryEntry } from '../types/booking';
 
 type Tab = 'classes' | 'schedule' | 'assisted';
-type Notice = { kind: 'success' | 'error'; message: string } | null;
+type Notice = { kind: 'success' | 'error'; message: string; scrollIntoView?: boolean } | null;
 
 const outcomeMessages: Record<BookingOutcome, string> = {
-  [BookingOutcome.Confirmed]: 'Đặt lớp thành công.', [BookingOutcome.Waitlisted]: 'Lớp đã đủ chỗ. Bạn đã được thêm vào danh sách chờ.',
-  [BookingOutcome.AlreadyBooked]: 'Bạn đã đặt lớp này trước đó.', [BookingOutcome.AlreadyWaitlisted]: 'Bạn đã có trong danh sách chờ của lớp này.',
-  [BookingOutcome.ClassNotFound]: 'Không tìm thấy lớp học.', [BookingOutcome.ClassUnavailable]: 'Lớp không còn khả dụng để đặt hoặc hủy.',
-  [BookingOutcome.BookingNotFound]: 'Không tìm thấy lượt đặt lớp cần hủy.', [BookingOutcome.Cancelled]: 'Đã hủy đặt lớp thành công.',
+  [BookingOutcome.Confirmed]: 'Đặt lớp thành công.',
+  [BookingOutcome.Waitlisted]: 'Lớp đã đủ chỗ. Bạn đã được thêm vào danh sách chờ.',
+  [BookingOutcome.AlreadyBooked]: 'Bạn đã đặt lớp này trước đó.',
+  [BookingOutcome.AlreadyWaitlisted]: 'Bạn đã có trong danh sách chờ của lớp này.',
+  [BookingOutcome.ClassNotFound]: 'Không tìm thấy lớp học.',
+  [BookingOutcome.ClassUnavailable]: 'Lớp không còn khả dụng để đặt hoặc hủy.',
+  [BookingOutcome.BookingNotFound]: 'Không tìm thấy lượt đặt lớp cần hủy.',
+  [BookingOutcome.Cancelled]: 'Đã hủy đặt lớp thành công.',
 };
 
 const errorMessage = (error: unknown) => {
@@ -26,13 +52,23 @@ const errorMessage = (error: unknown) => {
   }
   return 'Đã xảy ra lỗi không xác định.';
 };
-const formatDateTime = (value: string) => new Intl.DateTimeFormat('vi-VN', {
-  weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit',
-}).format(new Date(value));
+
+const formatDateTime = (value: string) =>
+  new Intl.DateTimeFormat('vi-VN', {
+    weekday: 'short',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(new Date(value));
 
 export function EnrollmentModulePage() {
   const { role } = useAuth();
-  const [tab, setTab] = useState<Tab>(role === USER_ROLES.MEMBER || role === USER_ROLES.RECEPTIONIST ? 'classes' : 'schedule');
+  const isMember = role === USER_ROLES.MEMBER;
+  const [tab, setTab] = useState<Tab>(
+    role === USER_ROLES.MEMBER || role === USER_ROLES.RECEPTIONIST ? 'classes' : 'schedule',
+  );
   const [classes, setClasses] = useState<AvailableClass[]>([]);
   const [members, setMembers] = useState<UserDirectoryEntry[]>([]);
   const [schedule, setSchedule] = useState<ScheduleEntry[]>([]);
@@ -40,11 +76,15 @@ export function EnrollmentModulePage() {
   const [busyClassId, setBusyClassId] = useState<string | null>(null);
   const [notice, setNotice] = useState<Notice>(null);
   const [search, setSearch] = useState('');
+  const [sportFilter, setSportFilter] = useState('');
+  const [availabilityFilter, setAvailabilityFilter] = useState<'all' | 'open' | 'full'>('all');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [memberId, setMemberId] = useState('');
   const [classId, setClassId] = useState('');
   const [subscriptionId, setSubscriptionId] = useState('');
+  const noticeRef = useRef<HTMLDivElement | null>(null);
+  const hasLoadedClassesRef = useRef(false);
 
   const canBookSelf = role === USER_ROLES.MEMBER;
   const canAssist = role ? FRONT_DESK_ROLES.includes(role) : false;
@@ -54,84 +94,195 @@ export function EnrollmentModulePage() {
     setLoading(true);
     setNotice(null);
     try {
-      setClasses(await bookingApi.getAvailableClasses({
+      const available = await bookingApi.getAvailableClasses({
         from: from ? new Date(`${from}T00:00:00`).toISOString() : undefined,
         to: to ? new Date(`${to}T23:59:59`).toISOString() : undefined,
-      }));
+      });
+      setClasses(available);
+      hasLoadedClassesRef.current = true;
     } catch (error) {
       setNotice({ kind: 'error', message: errorMessage(error) });
-    } finally { setLoading(false); }
+    } finally {
+      setLoading(false);
+    }
   }, [from, to]);
 
-  const loadSchedule = useCallback(async () => {
-    if (!hasSchedule) return;
-    setLoading(true);
-    setNotice(null);
+  const loadClassesSilent = useCallback(async () => {
     try {
-      if (role === USER_ROLES.MEMBER) setSchedule(await bookingApi.getMemberSchedule());
-      else if (role === USER_ROLES.COACH) setSchedule(await bookingApi.getCoachSchedule());
-      else if (role === USER_ROLES.CENTER_MANAGER) setSchedule(await bookingApi.getManagerSchedule());
-      else setSchedule([]);
-    } catch (error) {
-      setNotice({ kind: 'error', message: errorMessage(error) });
-    } finally { setLoading(false); }
-  }, [hasSchedule, role]);
+      const available = await bookingApi.getAvailableClasses();
+      setClasses(available);
+      hasLoadedClassesRef.current = true;
+    } catch {
+      // Silent background load to keep KPI cards accurate when landing on schedule tab
+    }
+  }, []);
 
-  const loadAssistedOptions = useCallback(async () => {
+  const loadSchedule = useCallback(
+    async (silent = false) => {
+      if (!hasSchedule) return;
+      if (!silent) {
+        setLoading(true);
+        setNotice(null);
+      }
+      try {
+        if (role === USER_ROLES.MEMBER) setSchedule(await bookingApi.getMemberSchedule());
+        else if (role === USER_ROLES.COACH) setSchedule(await bookingApi.getCoachSchedule());
+        else if (role === USER_ROLES.CENTER_MANAGER) setSchedule(await bookingApi.getManagerSchedule());
+        else setSchedule([]);
+      } catch (error) {
+        if (!silent) {
+          setNotice({ kind: 'error', message: errorMessage(error) });
+        }
+      } finally {
+        if (!silent) {
+          setLoading(false);
+        }
+      }
+    },
+    [hasSchedule, role],
+  );
+
+  const loadAssistedOptions = useCallback(async (preserveNotice = false) => {
     setLoading(true);
-    setNotice(null);
+    if (!preserveNotice) {
+      setNotice(null);
+    }
     try {
       const [availableClasses, users] = await Promise.all([
         bookingApi.getAvailableClasses(),
         bookingApi.getUsers(),
       ]);
       setClasses(availableClasses);
+      hasLoadedClassesRef.current = true;
       setMembers(users.filter((user) => user.isActive && normalizeRole(user.role) === USER_ROLES.MEMBER));
     } catch (error) {
       setNotice({ kind: 'error', message: errorMessage(error) });
-    } finally { setLoading(false); }
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
   useEffect(() => {
-    if (tab === 'classes') void loadClasses();
-    if (tab === 'schedule') void loadSchedule();
+    if (tab === 'classes') {
+      void loadClasses();
+      if (isMember) {
+        void loadSchedule(true);
+      }
+    }
+    if (tab === 'schedule') {
+      void loadSchedule();
+      if (!hasLoadedClassesRef.current) {
+        void loadClassesSilent();
+      }
+    }
     if (tab === 'assisted') void loadAssistedOptions();
-  }, [loadAssistedOptions, loadClasses, loadSchedule, tab]);
+  }, [isMember, loadAssistedOptions, loadClasses, loadClassesSilent, loadSchedule, tab]);
+
+  useEffect(() => {
+    if (notice?.scrollIntoView) {
+      noticeRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }, [notice]);
 
   useEffect(() => {
     if (role === USER_ROLES.RECEPTIONIST && tab === 'schedule') setTab('classes');
   }, [role, tab]);
 
+  const sportNames = useMemo(() => {
+    const unique = new Set<string>();
+    for (const c of classes) {
+      if (c.sportName) unique.add(c.sportName);
+    }
+    return Array.from(unique).sort((a, b) => a.localeCompare(b, 'vi'));
+  }, [classes]);
+
   const filteredClasses = useMemo(() => {
     const keyword = search.trim().toLocaleLowerCase('vi');
-    if (!keyword) return classes;
-    return classes.filter((item) => [item.className, item.sportName, item.facilityName, item.coachName, item.room]
-      .filter(Boolean).some((value) => value!.toLocaleLowerCase('vi').includes(keyword)));
-  }, [classes, search]);
+    return classes.filter((item) => {
+      if (sportFilter && item.sportName !== sportFilter) return false;
+      if (availabilityFilter === 'open' && item.availableSpots <= 0) return false;
+      if (availabilityFilter === 'full' && item.availableSpots > 0) return false;
+      if (!keyword) return true;
+      return [item.className, item.sportName, item.facilityName, item.coachName, item.room]
+        .filter(Boolean)
+        .some((value) => value!.toLocaleLowerCase('vi').includes(keyword));
+    });
+  }, [availabilityFilter, classes, search, sportFilter]);
+
+  const totalOpenSpots = useMemo(
+    () => classes.reduce((sum, item) => sum + Math.max(0, item.availableSpots), 0),
+    [classes],
+  );
+
+  const spotlightClass = useMemo(
+    () => filteredClasses.find((item) => item.availableSpots > 0) ?? filteredClasses[0] ?? null,
+    [filteredClasses],
+  );
+
+  const selectedAssistMember = useMemo(
+    () => members.find((m) => m.id === memberId) ?? null,
+    [memberId, members],
+  );
+
+  const selectedAssistClass = useMemo(
+    () => classes.find((c) => c.id === classId) ?? null,
+    [classId, classes],
+  );
 
   async function runClassAction(item: AvailableClass, action: 'book' | 'cancel') {
     setBusyClassId(item.id);
     setNotice(null);
     try {
-      const result = action === 'book' ? await bookingApi.bookClass(item.id) : await bookingApi.cancelBooking(item.id);
+      const result =
+        action === 'book' ? await bookingApi.bookClass(item.id) : await bookingApi.cancelBooking(item.id);
       await loadClasses();
-      setNotice({ kind: 'success', message: outcomeMessages[result.outcome] });
+      if (isMember) {
+        void loadSchedule(true);
+      }
+      setNotice({ kind: 'success', message: outcomeMessages[result.outcome], scrollIntoView: true });
     } catch (error) {
-      setNotice({ kind: 'error', message: errorMessage(error) });
-    } finally { setBusyClassId(null); }
+      setNotice({ kind: 'error', message: errorMessage(error), scrollIntoView: true });
+    } finally {
+      setBusyClassId(null);
+    }
   }
 
   async function runAssisted(action: 'book' | 'cancel') {
+    const trimmedSubId = subscriptionId.trim();
+    const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    if (action === 'book' && trimmedSubId.length > 0 && !uuidPattern.test(trimmedSubId)) {
+      setNotice({
+        kind: 'error',
+        message:
+          'Mã Subscription ID chưa đúng định dạng hợp lệ. Bạn có thể để trống ô này để hệ thống tự chọn gói phù hợp.',
+        scrollIntoView: true,
+      });
+      return;
+    }
+
     setLoading(true);
     setNotice(null);
     try {
-      const result = action === 'book'
-        ? await bookingApi.bookForMember(classId.trim(), memberId.trim(), subscriptionId)
-        : await bookingApi.cancelForMember(classId.trim(), memberId.trim());
-      setNotice({ kind: 'success', message: outcomeMessages[result.outcome] });
+      const result =
+        action === 'book'
+          ? await bookingApi.bookForMember(classId.trim(), memberId.trim(), trimmedSubId)
+          : await bookingApi.cancelForMember(classId.trim(), memberId.trim());
+      const memberLabel = selectedAssistMember?.fullName ?? 'hội viên';
+      const classLabel = selectedAssistClass?.className ?? 'lớp học';
+      const outcomeText =
+        outcomeMessages[result.outcome] ??
+        (action === 'book' ? 'Đã đặt lớp thành công.' : 'Đã hủy đặt chỗ thành công.');
+      await loadAssistedOptions(true);
+      setNotice({
+        kind: 'success',
+        message: `${outcomeText} (${memberLabel} — ${classLabel})`,
+        scrollIntoView: true,
+      });
     } catch (error) {
-      setNotice({ kind: 'error', message: errorMessage(error) });
-    } finally { setLoading(false); }
+      setNotice({ kind: 'error', message: errorMessage(error), scrollIntoView: true });
+    } finally {
+      setLoading(false);
+    }
   }
 
   function submitAssisted(event: FormEvent<HTMLFormElement>) {
@@ -139,65 +290,708 @@ export function EnrollmentModulePage() {
     void runAssisted('book');
   }
 
+  const scheduleTabLabel =
+    role === USER_ROLES.COACH
+      ? 'Lịch giảng dạy'
+      : role === USER_ROLES.CENTER_MANAGER
+        ? 'Lịch toàn trung tâm'
+        : 'Lịch của tôi';
+
   const tabs = [
     { id: 'classes' as const, label: 'Lớp đang mở', icon: CalendarCheck2, show: true },
-    { id: 'schedule' as const, label: role === USER_ROLES.COACH ? 'Lịch giảng dạy' : role === USER_ROLES.CENTER_MANAGER ? 'Lịch toàn trung tâm' : 'Lịch của tôi', icon: CalendarRange, show: hasSchedule },
+    { id: 'schedule' as const, label: scheduleTabLabel, icon: CalendarRange, show: hasSchedule },
     { id: 'assisted' as const, label: 'Đặt lớp hộ', icon: UserRoundCog, show: canAssist },
   ].filter((item) => item.show);
 
-  return <div className="space-y-6">
-    <header className="rounded-2xl bg-gradient-to-r from-teal-700 to-emerald-600 p-6 text-white shadow-lg">
-      <p className="text-xs font-bold tracking-widest text-teal-100 uppercase">Flow 2 · Track 5</p>
-      <h1 className="mt-2 text-2xl font-extrabold">Đặt lớp, danh sách chờ & lịch tập</h1>
-      <p className="mt-2 max-w-2xl text-sm text-teal-50">Khám phá lớp đang mở, đặt hoặc hủy chỗ và theo dõi lịch theo đúng vai trò đăng nhập.</p>
-    </header>
+  return (
+    <div className="space-y-6">
+      {isMember ? (
+        /* Gymaxx Editorial Athletic Header for Member Portal */
+        <section className="overflow-hidden rounded-[var(--scms-radius-card)] border border-[#0A0806] bg-[#0A0806] text-white">
+          <div className="grid gap-6 p-6 sm:p-8 lg:grid-cols-12 lg:items-end">
+            <div className="space-y-2.5 lg:col-span-8">
+              <span className="inline-flex items-center gap-1.5 rounded-[2px] bg-[#D6FF68] px-2.5 py-1 text-[11px] font-extrabold tracking-widest text-[#0A0806] uppercase">
+                SmartGym Classes · Đặt lớp nhóm
+              </span>
+              <h1 className="font-display text-3xl font-extrabold tracking-tight text-white uppercase sm:text-5xl">
+                Lịch lớp nhóm & Đặt chỗ tức thì
+              </h1>
+              <p className="max-w-2xl text-sm leading-relaxed text-neutral-300">
+                Chọn buổi tập phù hợp với mục tiêu của bạn, giữ chỗ ngay hoặc vào danh sách chờ tự động và quản lý toàn bộ lịch tập cá nhân.
+              </p>
+            </div>
+            <div className="grid grid-cols-3 gap-3 border-t border-neutral-800 pt-4 lg:col-span-4 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-6">
+              <div>
+                <p className="text-[11px] font-semibold tracking-wider text-neutral-400 uppercase">Lớp mở</p>
+                <p className="font-display mt-1 text-3xl font-extrabold tabular-nums text-[#D6FF68]">
+                  {classes.length}
+                </p>
+              </div>
+              <div>
+                <p className="text-[11px] font-semibold tracking-wider text-neutral-400 uppercase">Chỗ trống</p>
+                <p className="font-display mt-1 text-3xl font-extrabold tabular-nums text-white">
+                  {totalOpenSpots}
+                </p>
+              </div>
+              <div>
+                <p className="text-[11px] font-semibold tracking-wider text-neutral-400 uppercase">Đã đặt</p>
+                <p className="font-display mt-1 text-3xl font-extrabold tabular-nums text-white">
+                  {schedule.length}
+                </p>
+              </div>
+            </div>
+          </div>
+        </section>
+      ) : (
+        <>
+          <PageHeader
+            eyebrow="Đặt lớp & Lịch tập"
+            title="Đặt lớp, Danh sách chờ & Lịch tập"
+            description="Khám phá các lớp nhóm đang mở, hỗ trợ đặt chỗ hộ hội viên và theo dõi lịch tập theo vai trò."
+            badge={
+              <StatusBadge
+                label={role ? ROLE_LABELS[role] : 'Thành viên'}
+                tone={canAssist ? 'lime' : 'sky'}
+              />
+            }
+          />
 
-    <nav className="flex flex-wrap gap-2 rounded-2xl border border-slate-200 bg-white p-2 shadow-xs">
-      {tabs.map(({ id, label, icon: Icon }) => <button key={id} type="button" onClick={() => { setTab(id); setNotice(null); }} className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold ${tab === id ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100'}`}><Icon className="h-4 w-4" />{label}</button>)}
-    </nav>
+          {/* KPI Summary Row */}
+          <div className="grid gap-4 sm:grid-cols-3">
+            <StatCard
+              label="Lớp đang mở đăng ký"
+              value={classes.length}
+              hint="Đã phê duyệt và sắp diễn ra"
+              icon={CalendarCheck2}
+              accent="lime"
+            />
+            <StatCard
+              label="Tổng chỗ còn trống"
+              value={totalOpenSpots}
+              hint="Sẵn sàng xác nhận ngay lập tức"
+              icon={Users}
+              accent="sky"
+            />
+            <StatCard
+              label={scheduleTabLabel}
+              value={hasSchedule ? schedule.length : '—'}
+              hint={hasSchedule ? 'Buổi tập trong lịch hiện tại' : 'Quầy lễ tân hỗ trợ đặt lớp hộ'}
+              icon={CalendarClock}
+              accent="orange"
+            />
+          </div>
+        </>
+      )}
 
-    {notice && <div role="status" className={`rounded-xl border px-4 py-3 text-sm font-medium ${notice.kind === 'success' ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-rose-200 bg-rose-50 text-rose-800'}`}>{notice.message}</div>}
+      {/* Segmented Tab Bar */}
+      <nav
+        aria-label="Phân hệ đặt lớp"
+        className="inline-flex w-full flex-wrap gap-1 rounded-[var(--scms-radius-card)] border border-[var(--scms-border)] bg-[var(--scms-surface-alt)] p-1 sm:w-auto"
+      >
+        {tabs.map(({ id, label, icon: Icon }) => (
+          <button
+            key={id}
+            type="button"
+            onClick={() => {
+              setTab(id);
+              setNotice(null);
+            }}
+            className={`inline-flex items-center gap-2 rounded-[var(--scms-radius-btn)] px-3.5 py-2 text-xs transition-all ${
+              tab === id
+                ? 'bg-[var(--scms-accent)] font-bold text-[var(--scms-accent-ink)] shadow-xs'
+                : 'font-medium text-[var(--scms-text-secondary)] hover:bg-[var(--scms-surface)] hover:text-[var(--scms-text)]'
+            }`}
+          >
+            <Icon className="h-4 w-4 shrink-0" />
+            <span>{label}</span>
+          </button>
+        ))}
+      </nav>
 
-    {tab === 'classes' && <section className="space-y-4">
-      <div className="grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs md:grid-cols-[1fr_auto_auto_auto]">
-        <label className="relative"><Search className="absolute top-3 left-3 h-4 w-4 text-slate-400" /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Tìm tên lớp, môn, cơ sở, HLV..." className="w-full rounded-xl border border-slate-300 py-2.5 pr-3 pl-9 text-sm outline-none focus:border-teal-500" /></label>
-        <input type="date" value={from} onChange={(event) => setFrom(event.target.value)} aria-label="Từ ngày" className="rounded-xl border border-slate-300 px-3 py-2.5 text-sm" />
-        <input type="date" value={to} onChange={(event) => setTo(event.target.value)} aria-label="Đến ngày" className="rounded-xl border border-slate-300 px-3 py-2.5 text-sm" />
-        <button type="button" onClick={() => void loadClasses()} disabled={loading} className="inline-flex items-center justify-center gap-2 rounded-xl bg-teal-600 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50"><RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />Lọc</button>
-      </div>
-      {loading ? <Loading /> : filteredClasses.length === 0 ? <Empty text="Không có lớp phù hợp." /> : <div className="grid gap-4 lg:grid-cols-2 xl:grid-cols-3">{filteredClasses.map((item) => <ClassCard key={item.id} item={item} busy={busyClassId === item.id} canBook={canBookSelf} canAssist={canAssist} onBook={(value) => void runClassAction(value, 'book')} onCancel={(value) => void runClassAction(value, 'cancel')} onAssist={(value) => { setClassId(value.id); setTab('assisted'); setNotice(null); }} />)}</div>}
-    </section>}
+      {notice ? (
+        <div ref={noticeRef} className="scroll-mt-24">
+          <AlertBanner
+            variant={notice.kind === 'success' ? 'success' : 'error'}
+            message={notice.message}
+          />
+        </div>
+      ) : null}
 
-    {tab === 'schedule' && <section className="space-y-3">
-      <div className="flex justify-end"><button type="button" onClick={() => void loadSchedule()} disabled={loading} className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700"><RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />Làm mới</button></div>
-      {loading ? <Loading /> : schedule.length === 0 ? <Empty text="Chưa có lịch phù hợp với vai trò hiện tại." /> : <div className="space-y-3">{schedule.map((entry) => <article key={`${entry.classId}-${entry.startsAt}`} className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs sm:flex-row sm:items-center sm:justify-between"><div><h2 className="font-bold text-slate-900">{entry.className}</h2><p className="mt-1 text-sm text-slate-600">{formatDateTime(entry.startsAt)} – {new Date(entry.endsAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}</p></div><BookingStatusBadge status={entry.bookingStatus} /></article>)}</div>}
-    </section>}
+      {/* TAB 1: Available Classes */}
+      {tab === 'classes' ? (
+        isMember ? (
+          /* Member Portal: Gymaxx /class-detail/ Editorial Athletic 8/4 Layout */
+          <section className="grid items-start gap-6 lg:grid-cols-12">
+            <div className="space-y-5 lg:col-span-8">
+              <div className="scms-card grid gap-3 p-4 md:grid-cols-2 xl:grid-cols-[1.4fr_1fr_1fr]">
+                <div className="relative md:col-span-2 xl:col-span-1">
+                  <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[var(--scms-text-muted)]" />
+                  <input
+                    value={search}
+                    onChange={(event) => setSearch(event.target.value)}
+                    placeholder="Tìm tên lớp, môn, cơ sở, HLV..."
+                    aria-label="Tìm kiếm lớp học"
+                    className="scms-input pl-10"
+                  />
+                </div>
 
-    {tab === 'assisted' && canAssist && <form className="space-y-5 rounded-2xl border border-slate-200 bg-white p-6 shadow-xs" onSubmit={submitAssisted}>
-      <div><h2 className="text-lg font-bold text-slate-900">Đặt hoặc hủy lớp cho hội viên</h2><p className="mt-1 text-sm text-slate-600">Chọn hội viên và lớp đang mở. Subscription ID có thể để trống để Backend tự chọn gói hợp lệ.</p></div>
-      <div className="grid gap-4 md:grid-cols-2">
-        <SelectField label="Hội viên" value={memberId} onChange={setMemberId} placeholder="Chọn hội viên" options={members.map((member) => ({ value: member.id, label: `${member.fullName}${member.memberCode ? ` · ${member.memberCode}` : ''}${member.email ? ` · ${member.email}` : ''}` }))} />
-        <SelectField label="Lớp học" value={classId} onChange={setClassId} placeholder="Chọn lớp đang mở" options={classes.map((item) => ({ value: item.id, label: `${item.className} · ${formatDateTime(item.scheduleTime)} · còn ${item.availableSpots} chỗ` }))} />
-      </div>
-      <Field label="Subscription ID (không bắt buộc)" value={subscriptionId} onChange={setSubscriptionId} required={false} placeholder="Để trống nếu tự động chọn gói" />
-      <div className="flex flex-wrap gap-3"><button type="submit" disabled={loading} className="rounded-xl bg-teal-600 px-5 py-2.5 text-sm font-bold text-white disabled:opacity-50">Đặt lớp hộ</button><button type="button" disabled={loading || !memberId.trim() || !classId.trim()} onClick={() => void runAssisted('cancel')} className="rounded-xl border border-rose-300 px-5 py-2.5 text-sm font-bold text-rose-700 disabled:opacity-50">Hủy lớp hộ</button></div>
-    </form>}
-  </div>;
+                <select
+                  value={sportFilter}
+                  onChange={(event) => setSportFilter(event.target.value)}
+                  aria-label="Lọc theo bộ môn"
+                  className="scms-select"
+                >
+                  <option value="">Tất cả bộ môn</option>
+                  {sportNames.map((name) => (
+                    <option key={name} value={name}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
+
+                <select
+                  value={availabilityFilter}
+                  onChange={(event) =>
+                    setAvailabilityFilter(event.target.value as 'all' | 'open' | 'full')
+                  }
+                  aria-label="Lọc theo tình trạng chỗ"
+                  className="scms-select"
+                >
+                  <option value="all">Tất cả chỗ</option>
+                  <option value="open">Còn chỗ trống</option>
+                  <option value="full">Đầy chỗ (chờ)</option>
+                </select>
+
+                <input
+                  type="date"
+                  value={from}
+                  onChange={(event) => setFrom(event.target.value)}
+                  aria-label="Từ ngày"
+                  className="scms-input"
+                />
+
+                <input
+                  type="date"
+                  value={to}
+                  onChange={(event) => setTo(event.target.value)}
+                  aria-label="Đến ngày"
+                  className="scms-input"
+                />
+
+                <Button
+                  variant="primary"
+                  size="md"
+                  onClick={() => void loadClasses()}
+                  disabled={loading}
+                  leftIcon={<RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />}
+                  className="uppercase"
+                >
+                  Lọc lớp
+                </Button>
+              </div>
+
+              {loading ? (
+                <div className="grid gap-5 md:grid-cols-2">
+                  <SkeletonCard lines={4} />
+                  <SkeletonCard lines={4} />
+                </div>
+              ) : filteredClasses.length === 0 ? (
+                <EmptyState
+                  icon={CalendarCheck2}
+                  title="Không có lớp học phù hợp"
+                  description="Thử thay đổi bộ môn, từ khóa tìm kiếm hoặc khoảng ngày để xem thêm lớp đang mở."
+                  action={
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => {
+                        setSearch('');
+                        setSportFilter('');
+                        setAvailabilityFilter('all');
+                        setFrom('');
+                        setTo('');
+                      }}
+                    >
+                      Xóa bộ lọc
+                    </Button>
+                  }
+                />
+              ) : (
+                <div className="grid gap-5 md:grid-cols-2">
+                  {filteredClasses.map((item) => (
+                    <ClassCard
+                      key={item.id}
+                      item={item}
+                      busy={busyClassId === item.id}
+                      canBook={canBookSelf}
+                      canAssist={false}
+                      memberEditorial
+                      onBook={(value) => void runClassAction(value, 'book')}
+                      onCancel={(value) => void runClassAction(value, 'cancel')}
+                      onAssist={() => {}}
+                    />
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Stark #0A0806 Right-hand Editorial Booking Summary Panel */}
+            <aside className="space-y-4 lg:sticky lg:top-[84px] lg:col-span-4">
+              <div className="rounded-[var(--scms-radius-card)] border border-[#0A0806] bg-[#0A0806] p-6 text-white">
+                <div className="flex items-center justify-between gap-2 border-b border-neutral-800 pb-4">
+                  <div>
+                    <p className="text-[11px] font-bold tracking-widest text-[#D6FF68] uppercase">
+                      Đặt nhanh
+                    </p>
+                    <h2 className="font-display mt-0.5 text-2xl font-extrabold tracking-tight text-white uppercase">
+                      Tóm tắt lớp sắp tới
+                    </h2>
+                  </div>
+                  <Sparkles className="h-5 w-5 text-[#D6FF68]" />
+                </div>
+
+                {spotlightClass ? (
+                  <div className="mt-5 space-y-4">
+                    <div className="space-y-1.5">
+                      <span className="inline-flex rounded-[2px] bg-[#D6FF68] px-2 py-0.5 text-[10px] font-extrabold tracking-wider text-[#0A0806] uppercase">
+                        {spotlightClass.sportName ?? 'Lớp nhóm'}
+                      </span>
+                      <h3 className="font-display text-2xl font-extrabold tracking-tight text-white uppercase">
+                        {spotlightClass.className}
+                      </h3>
+                    </div>
+
+                    <div className="space-y-2 border-y border-neutral-800 py-3.5 text-xs text-neutral-300">
+                      <p className="flex items-center gap-2 font-mono text-[#D6FF68]">
+                        <Clock3 className="h-3.5 w-3.5 shrink-0" />
+                        {formatDateTime(spotlightClass.scheduleTime)}
+                      </p>
+                      <p className="flex items-center gap-2">
+                        <MapPin className="h-3.5 w-3.5 shrink-0 text-neutral-400" />
+                        {spotlightClass.facilityName ?? 'Chưa xác định cơ sở'}
+                        {spotlightClass.room ? ` · ${spotlightClass.room}` : ''}
+                      </p>
+                      <p className="flex items-center justify-between pt-1 text-neutral-400">
+                        <span>Sĩ số hiện tại</span>
+                        <strong className="font-mono text-white tabular-nums">
+                          {spotlightClass.currentEnrolled}/{spotlightClass.capacity} (còn{' '}
+                          {spotlightClass.availableSpots} chỗ)
+                        </strong>
+                      </p>
+                    </div>
+
+                    <button
+                      type="button"
+                      disabled={busyClassId === spotlightClass.id}
+                      onClick={() => void runClassAction(spotlightClass, 'book')}
+                      className="flex h-11 w-full items-center justify-center gap-2 rounded-[var(--scms-radius-btn)] bg-[#D6FF68] px-4 text-xs font-extrabold tracking-wider text-[#0A0806] uppercase transition-colors hover:bg-[#C4F248] disabled:opacity-55"
+                    >
+                      {spotlightClass.availableSpots <= 0 ? 'Vào danh sách chờ' : 'Đặt lớp ngay'}
+                      <ArrowRight className="h-4 w-4" />
+                    </button>
+                  </div>
+                ) : (
+                  <p className="mt-4 text-xs leading-relaxed text-neutral-400">
+                    Chưa có lớp học mở phù hợp với bộ lọc hiện tại.
+                  </p>
+                )}
+
+                <div className="mt-6 border-t border-neutral-800 pt-5">
+                  <div className="flex items-center justify-between">
+                    <p className="text-xs font-bold tracking-wider text-neutral-300 uppercase">
+                      Lịch của bạn ({schedule.length})
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setTab('schedule')}
+                      className="text-xs font-bold text-[#D6FF68] hover:underline"
+                    >
+                      Xem tất cả
+                    </button>
+                  </div>
+                  {schedule.length === 0 ? (
+                    <p className="mt-2 text-xs text-neutral-400">
+                      Bạn chưa có lịch tập nào sắp tới. Chọn lớp bên trái để giữ chỗ!
+                    </p>
+                  ) : (
+                    <ul className="mt-3 space-y-2.5">
+                      {schedule.slice(0, 3).map((entry) => (
+                        <li
+                          key={`${entry.classId}-${entry.startsAt}`}
+                          className="rounded-[var(--scms-radius-btn)] border border-neutral-800 bg-neutral-950/60 p-3"
+                        >
+                          <p className="truncate text-xs font-bold text-white">{entry.className}</p>
+                          <p className="mt-1 font-mono text-[11px] text-[#D6FF68]">
+                            {formatDateTime(entry.startsAt)}
+                          </p>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              </div>
+            </aside>
+          </section>
+        ) : (
+          /* Staff Portal: Crisp TailAdmin Light/Dark Directory */
+          <section className="space-y-5">
+            <div className="scms-card grid gap-3 p-4 md:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_auto_auto_auto]">
+              <div className="relative">
+                <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[var(--scms-text-muted)]" />
+                <input
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                  placeholder="Tìm tên lớp, môn, cơ sở, HLV..."
+                  aria-label="Tìm kiếm lớp học"
+                  className="scms-input pl-10"
+                />
+              </div>
+
+              <select
+                value={sportFilter}
+                onChange={(event) => setSportFilter(event.target.value)}
+                aria-label="Lọc theo bộ môn"
+                className="scms-select"
+              >
+                <option value="">Tất cả bộ môn</option>
+                {sportNames.map((name) => (
+                  <option key={name} value={name}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                value={availabilityFilter}
+                onChange={(event) =>
+                  setAvailabilityFilter(event.target.value as 'all' | 'open' | 'full')
+                }
+                aria-label="Lọc theo tình trạng chỗ"
+                className="scms-select"
+              >
+                <option value="all">Tất cả chỗ</option>
+                <option value="open">Còn chỗ trống</option>
+                <option value="full">Đầy chỗ (chờ)</option>
+              </select>
+
+              <input
+                type="date"
+                value={from}
+                onChange={(event) => setFrom(event.target.value)}
+                aria-label="Từ ngày"
+                className="scms-input"
+              />
+
+              <input
+                type="date"
+                value={to}
+                onChange={(event) => setTo(event.target.value)}
+                aria-label="Đến ngày"
+                className="scms-input"
+              />
+
+              <Button
+                variant="primary"
+                size="md"
+                onClick={() => void loadClasses()}
+                disabled={loading}
+                leftIcon={<RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />}
+              >
+                Lọc
+              </Button>
+            </div>
+
+            {loading ? (
+              <div className="grid gap-5 lg:grid-cols-2 xl:grid-cols-3">
+                <SkeletonCard lines={4} />
+                <SkeletonCard lines={4} />
+                <SkeletonCard lines={4} />
+              </div>
+            ) : filteredClasses.length === 0 ? (
+              <EmptyState
+                icon={CalendarCheck2}
+                title="Không có lớp học phù hợp"
+                description="Thử thay đổi bộ môn, từ khóa tìm kiếm hoặc khoảng ngày để xem thêm lớp đang mở."
+                action={
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => {
+                      setSearch('');
+                      setSportFilter('');
+                      setAvailabilityFilter('all');
+                      setFrom('');
+                      setTo('');
+                    }}
+                  >
+                    Xóa bộ lọc
+                  </Button>
+                }
+              />
+            ) : (
+              <div className="grid gap-5 lg:grid-cols-2 xl:grid-cols-3">
+                {filteredClasses.map((item) => (
+                  <ClassCard
+                    key={item.id}
+                    item={item}
+                    busy={busyClassId === item.id}
+                    canBook={canBookSelf}
+                    canAssist={canAssist}
+                    onBook={(value) => void runClassAction(value, 'book')}
+                    onCancel={(value) => void runClassAction(value, 'cancel')}
+                    onAssist={(value) => {
+                      setClassId(value.id);
+                      setTab('assisted');
+                      setNotice(null);
+                    }}
+                  />
+                ))}
+              </div>
+            )}
+          </section>
+        )
+      ) : null}
+
+      {/* TAB 2: Schedule */}
+      {tab === 'schedule' ? (
+        <SectionCard
+          title={scheduleTabLabel}
+          subtitle="Các buổi lớp đã xác nhận hoặc nằm trong lịch phụ trách của bạn."
+          actions={
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => void loadSchedule()}
+              disabled={loading}
+              leftIcon={<RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />}
+            >
+              Làm mới
+            </Button>
+          }
+        >
+          {loading ? (
+            <div className="space-y-3">
+              <SkeletonCard lines={2} />
+              <SkeletonCard lines={2} />
+            </div>
+          ) : schedule.length === 0 ? (
+            <EmptyState
+              icon={CalendarRange}
+              title="Chưa có lịch phù hợp với vai trò hiện tại"
+              description="Hãy chuyển sang mục Lớp đang mở để đăng ký buổi tập mới."
+            />
+          ) : (
+            <div className="space-y-3">
+              {schedule.map((entry) => (
+                <article
+                  key={`${entry.classId}-${entry.startsAt}`}
+                  className="flex flex-col gap-3 rounded-[var(--scms-radius-card)] border border-[var(--scms-border)] bg-[var(--scms-surface-alt)] p-4 transition-colors hover:border-[var(--scms-accent-border)] hover:bg-[var(--scms-surface-hover)] sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <div className="space-y-1.5">
+                    <h3
+                      className={
+                        isMember
+                          ? 'font-display text-xl font-extrabold tracking-tight text-[var(--scms-text)] uppercase'
+                          : 'text-sm font-bold text-[var(--scms-text)]'
+                      }
+                    >
+                      {entry.className}
+                    </h3>
+                    <span className="inline-flex items-center gap-2 rounded-[var(--scms-radius-btn)] border border-[var(--scms-accent-border)] bg-[var(--scms-accent-bg)] px-2.5 py-1 font-mono text-xs font-semibold text-[var(--scms-accent-text)]">
+                      <Clock3 className="h-3.5 w-3.5" />
+                      {formatDateTime(entry.startsAt)} –{' '}
+                      {new Date(entry.endsAt).toLocaleTimeString('vi-VN', {
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })}
+                    </span>
+                  </div>
+                  <BookingStatusBadge status={entry.bookingStatus} />
+                </article>
+              ))}
+            </div>
+          )}
+        </SectionCard>
+      ) : null}
+
+      {/* TAB 3: Assisted Booking (Receptionist / Center Manager — S54–S55) */}
+      {tab === 'assisted' && canAssist ? (
+        <div className="grid gap-6 lg:grid-cols-12">
+          <SectionCard
+            className="lg:col-span-8"
+            title="Đặt hoặc hủy lớp cho hội viên"
+            subtitle="Chọn hội viên và lớp đang mở. Subscription ID có thể để trống để hệ thống tự chọn gói hợp lệ."
+          >
+            <form className="space-y-5" onSubmit={submitAssisted}>
+              <div className="grid gap-4 md:grid-cols-2">
+                <SelectField
+                  id="assist-member"
+                  label="Hội viên"
+                  value={memberId}
+                  onChange={setMemberId}
+                  placeholder="Chọn hội viên"
+                  options={members.map((member) => ({
+                    value: member.id,
+                    label: `${member.fullName}${member.memberCode ? ` · ${member.memberCode}` : ''}${member.email ? ` · ${member.email}` : ''}`,
+                  }))}
+                />
+                <SelectField
+                  id="assist-class"
+                  label="Lớp học"
+                  value={classId}
+                  onChange={setClassId}
+                  placeholder="Chọn lớp đang mở"
+                  options={classes.map((item) => ({
+                    value: item.id,
+                    label: `${item.className} · ${formatDateTime(item.scheduleTime)} · còn ${item.availableSpots} chỗ`,
+                  }))}
+                />
+              </div>
+
+              <Field
+                id="assist-subscription"
+                label="Subscription ID (không bắt buộc)"
+                value={subscriptionId}
+                onChange={setSubscriptionId}
+                required={false}
+                placeholder="Để trống nếu tự động chọn gói"
+              />
+
+              <div className="flex flex-wrap items-center gap-3 border-t border-[var(--scms-border)] pt-4">
+                <Button variant="primary" size="md" type="submit" loading={loading}>
+                  Đặt lớp hộ
+                </Button>
+                <Button
+                  variant="danger"
+                  size="md"
+                  disabled={loading || !memberId.trim() || !classId.trim()}
+                  onClick={() => void runAssisted('cancel')}
+                >
+                  Hủy lớp hộ
+                </Button>
+              </div>
+            </form>
+          </SectionCard>
+
+          <SectionCard
+            className="lg:col-span-4"
+            title="Xác nhận thông tin đặt hộ"
+            subtitle="Đối chiếu nhanh hội viên và buổi lớp trước khi thao tác."
+          >
+            <div className="space-y-3 text-xs">
+              <div className="rounded-[var(--scms-radius-card)] border border-[var(--scms-border)] bg-[var(--scms-surface-alt)] p-3.5">
+                <p className="font-semibold tracking-wider text-[var(--scms-text-muted)] uppercase">
+                  Hội viên được chọn
+                </p>
+                {selectedAssistMember ? (
+                  <div className="mt-1.5 space-y-0.5">
+                    <p className="text-sm font-bold text-[var(--scms-text)]">
+                      {selectedAssistMember.fullName}
+                    </p>
+                    <p className="font-mono text-[var(--scms-accent-text)]">
+                      {selectedAssistMember.memberCode ?? selectedAssistMember.email ?? '—'}
+                    </p>
+                  </div>
+                ) : (
+                  <p className="mt-1 text-[var(--scms-text-muted)]">Chưa chọn hội viên.</p>
+                )}
+              </div>
+
+              <div className="rounded-[var(--scms-radius-card)] border border-[var(--scms-border)] bg-[var(--scms-surface-alt)] p-3.5">
+                <p className="font-semibold tracking-wider text-[var(--scms-text-muted)] uppercase">
+                  Lớp học được chọn
+                </p>
+                {selectedAssistClass ? (
+                  <div className="mt-1.5 space-y-1">
+                    <p className="text-sm font-bold text-[var(--scms-text)]">
+                      {selectedAssistClass.className}
+                    </p>
+                    <p className="font-mono text-[var(--scms-accent-text)]">
+                      {formatDateTime(selectedAssistClass.scheduleTime)}
+                    </p>
+                    <p className="tabular-nums text-[var(--scms-text-secondary)]">
+                      Sĩ số: <strong>{selectedAssistClass.currentEnrolled}/{selectedAssistClass.capacity}</strong> · còn{' '}
+                      <strong>{selectedAssistClass.availableSpots}</strong> chỗ
+                    </p>
+                  </div>
+                ) : (
+                  <p className="mt-1 text-[var(--scms-text-muted)]">Chưa chọn lớp học.</p>
+                )}
+              </div>
+            </div>
+          </SectionCard>
+        </div>
+      ) : null}
+    </div>
+  );
 }
 
-function Loading() {
-  return <div className="flex justify-center py-16"><LoaderCircle className="h-8 w-8 animate-spin text-teal-600" /></div>;
+function Field({
+  id,
+  label,
+  value,
+  onChange,
+  required = true,
+  placeholder = 'xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx',
+}: {
+  id: string;
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  required?: boolean;
+  placeholder?: string;
+}) {
+  return (
+    <div className="space-y-1.5">
+      <label htmlFor={id} className="scms-label">
+        {label}
+      </label>
+      <input
+        id={id}
+        required={required}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        placeholder={placeholder}
+        className="scms-input font-mono"
+      />
+    </div>
+  );
 }
 
-function Empty({ text }: { text: string }) {
-  return <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-500">{text}</div>;
+function SelectField({
+  id,
+  label,
+  value,
+  onChange,
+  placeholder,
+  options,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  placeholder: string;
+  options: Array<{ value: string; label: string }>;
+}) {
+  return (
+    <div className="space-y-1.5">
+      <label htmlFor={id} className="scms-label">
+        {label} <span className="text-[var(--scms-danger)]">*</span>
+      </label>
+      <select
+        id={id}
+        required
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        className="scms-select"
+      >
+        <option value="">{placeholder}</option>
+        {options.map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.label}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
 }
-
-function Field({ label, value, onChange, required = true, placeholder = 'xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx' }: { label: string; value: string; onChange: (value: string) => void; required?: boolean; placeholder?: string }) {
-  return <label className="block space-y-1.5 text-sm font-semibold text-slate-700">{label}<input required={required} value={value} onChange={(event) => onChange(event.target.value)} placeholder={placeholder} className="w-full rounded-xl border border-slate-300 px-3 py-2.5 font-mono text-sm font-normal" /></label>;
-}
-
-function SelectField({ label, value, onChange, placeholder, options }: { label: string; value: string; onChange: (value: string) => void; placeholder: string; options: Array<{ value: string; label: string }> }) {
-  return <label className="block space-y-1.5 text-sm font-semibold text-slate-700">{label}<select required value={value} onChange={(event) => onChange(event.target.value)} className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm font-normal"><option value="">{placeholder}</option>{options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>;
-}
-

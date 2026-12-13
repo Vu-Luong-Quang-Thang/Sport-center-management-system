@@ -3,14 +3,13 @@ import { Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom'
 import {
   Download,
   FileText,
-  Loader2,
   Receipt,
   RefreshCw,
   Repeat,
   TrendingUp,
   Users,
 } from 'lucide-react';
-import { AlertBanner } from '@/components/ui/AlertBanner';
+import { AlertBanner, Button, PageHeader, StatCard } from '@/components/ui';
 import { memberRevenueReportApi } from '../api/memberRevenueReportApi';
 import { MemberReportSection, type MemberQueryState } from '../components/MemberReportSection';
 import { RevenueReportSection, type RevenueQueryState } from '../components/RevenueReportSection';
@@ -32,8 +31,8 @@ import type {
 } from '../types/memberRevenueReport';
 
 const REPORT_TABS = [
-  { to: '/reports', label: 'Tổng quan doanh thu', end: true },
-  { to: '/reports/members', label: 'Phân tích hội viên', end: false },
+  { to: '/reports', label: 'Tổng quan doanh thu', icon: TrendingUp, end: true },
+  { to: '/reports/members', label: 'Phân tích hội viên', icon: Users, end: false },
 ] as const;
 
 export function MemberRevenueReportsPage() {
@@ -170,179 +169,140 @@ export function MemberRevenueReportsPage() {
     : null;
 
   return (
-    <div className="flex flex-col gap-6">
-      {/* Header — styled to match Sport_Center-main ReportsPage */}
-      <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
-        <div>
-          <p className="text-[11px] font-extrabold tracking-[1.5px] text-emerald-600 uppercase">
-            {currentDateStr}
-          </p>
-          <h1 className="mt-1 text-[28px] leading-tight font-extrabold text-[#0f172a]">
-            Báo cáo Doanh thu & Hội viên
-          </h1>
-          <p className="mt-1 text-sm text-[#64748b]">
-            Phân tích doanh thu, gói tập và xu hướng tăng trưởng hội viên toàn trung tâm.
-          </p>
-        </div>
-
-        <div className="flex shrink-0 flex-wrap items-center gap-2.5">
-          <button
-            type="button"
-            onClick={() => void handleTopExport('pdf')}
-            disabled={exportDisabled}
-            className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-[#e2e8f0] bg-white px-4 py-2.5 text-sm font-bold text-[#475569] transition-colors hover:bg-slate-50 hover:text-[#0f172a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 disabled:cursor-not-allowed disabled:opacity-55"
-          >
-            {exportingFormat === 'pdf' ? (
-              <Loader2 className="h-4 w-4 animate-spin text-emerald-600" aria-hidden="true" />
-            ) : (
-              <FileText className="h-4 w-4 text-rose-600" aria-hidden="true" />
-            )}
-            <span>Xuất PDF</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => void handleTopExport('xlsx')}
-            disabled={exportDisabled}
-            className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-[#e2e8f0] bg-white px-4 py-2.5 text-sm font-bold text-[#475569] transition-colors hover:bg-slate-50 hover:text-[#0f172a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 disabled:cursor-not-allowed disabled:opacity-55"
-          >
-            {exportingFormat === 'xlsx' ? (
-              <Loader2 className="h-4 w-4 animate-spin text-emerald-600" aria-hidden="true" />
-            ) : (
-              <Download className="h-4 w-4 text-emerald-600" aria-hidden="true" />
-            )}
-            <span>Xuất báo cáo Excel</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setRefreshTick((t) => t + 1)}
-            className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-emerald-600 px-[18px] py-2.5 text-sm font-bold text-white shadow-sm shadow-emerald-600/20 transition-colors hover:bg-emerald-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2"
-          >
-            <RefreshCw
-              className={`h-4 w-4 ${loadingHeadline ? 'animate-spin' : ''}`}
-              aria-hidden="true"
-            />
-            <span>Làm mới số liệu</span>
-          </button>
-        </div>
-      </div>
+    <div className="space-y-6">
+      <PageHeader
+        eyebrow={`Flow 3 · ${currentDateStr}`}
+        title="Báo cáo Doanh thu & Hội viên"
+        description="Phân tích doanh thu, gói tập và xu hướng tăng trưởng hội viên toàn trung tâm."
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="secondary"
+              size="sm"
+              loading={exportingFormat === 'pdf'}
+              disabled={exportDisabled}
+              onClick={() => void handleTopExport('pdf')}
+              leftIcon={<FileText className="h-4 w-4 text-[var(--scms-danger-text)]" />}
+            >
+              Xuất PDF
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              loading={exportingFormat === 'xlsx'}
+              disabled={exportDisabled}
+              onClick={() => void handleTopExport('xlsx')}
+              leftIcon={<Download className="h-4 w-4 text-[var(--scms-accent-text)]" />}
+            >
+              Xuất Excel
+            </Button>
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => setRefreshTick((t) => t + 1)}
+              leftIcon={
+                <RefreshCw className={`h-4 w-4 ${loadingHeadline ? 'animate-spin' : ''}`} />
+              }
+            >
+              Làm mới số liệu
+            </Button>
+          </div>
+        }
+      />
 
       {headerFeedback ? (
         <AlertBanner variant={headerFeedback.variant} message={headerFeedback.message} />
       ) : null}
 
-      {/* 4 Top KPI Cards — Sport_Center-main floating card aesthetic (strictly Member & Revenue scope) */}
+      {/* 4 Top KPI Cards */}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="flex min-w-0 flex-col gap-3 rounded-xl border border-[#e2e8f0] bg-white p-5 shadow-[0_8px_12px_rgba(24,33,58,0.06)]">
-          <div className="flex items-center justify-between">
-            <p className="text-sm font-semibold text-[#64748b]">Doanh thu kỳ báo cáo</p>
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600">
-              <TrendingUp className="h-4 w-4" aria-hidden="true" />
-            </span>
-          </div>
-          <p className="truncate text-[26px] leading-tight font-extrabold text-[#0f172a] tabular-nums">
-            {revenueSummary ? formatVndExact(revenueSummary.totalRevenue) : '--'}
-          </p>
-          <div className="flex flex-wrap items-center gap-2">
-            <span
-              className={`rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums ${
-                revenueGrowth?.tone === 'negative'
-                  ? 'bg-rose-50 text-rose-700'
-                  : 'bg-emerald-50 text-emerald-700'
-              }`}
-            >
-              {revenueGrowth ? revenueGrowth.label : '--'}
-            </span>
-            <span className="truncate text-[13px] text-[#64748b] tabular-nums">
-              kỳ trước: {revenueSummary ? formatVndExact(revenueSummary.previousPeriodRevenue) : '--'}
-            </span>
-          </div>
-        </div>
-
-        <div className="flex min-w-0 flex-col gap-3 rounded-xl border border-[#e2e8f0] bg-white p-5 shadow-[0_8px_12px_rgba(24,33,58,0.06)]">
-          <div className="flex items-center justify-between">
-            <p className="text-sm font-semibold text-[#64748b]">Hội viên đang hoạt động</p>
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600">
-              <Users className="h-4 w-4" aria-hidden="true" />
-            </span>
-          </div>
-          <p className="text-[26px] leading-tight font-extrabold text-[#0f172a] tabular-nums">
-            {memberSummary
+        <StatCard
+          label="Doanh thu kỳ báo cáo"
+          value={revenueSummary ? formatVndExact(revenueSummary.totalRevenue) : '--'}
+          icon={TrendingUp}
+          accent="lime"
+          delta={revenueGrowth?.label}
+          deltaTone={revenueGrowth?.tone ?? 'neutral'}
+          hint={`Kỳ trước: ${revenueSummary ? formatVndExact(revenueSummary.previousPeriodRevenue) : '--'}`}
+        />
+        <StatCard
+          label="Hội viên đang hoạt động"
+          value={
+            memberSummary
               ? `${formatInteger(memberSummary.activeAccountMembers)} người`
-              : '-- người'}
-          </p>
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700 tabular-nums">
-              {memberSummary ? `+${formatInteger(memberSummary.newMembersInPeriod)} mới` : '--'}
-            </span>
-            <span className="truncate text-[13px] text-[#64748b] tabular-nums">
-              {memberSummary
-                ? `tổng ${formatInteger(memberSummary.totalMembers)} hội viên`
-                : 'hội viên mới trong kỳ'}
-            </span>
-          </div>
-        </div>
-
-        <div className="flex min-w-0 flex-col gap-3 rounded-xl border border-[#e2e8f0] bg-white p-5 shadow-[0_8px_12px_rgba(24,33,58,0.06)]">
-          <div className="flex items-center justify-between">
-            <p className="text-sm font-semibold text-[#64748b]">Hóa đơn & gói hiệu lực</p>
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600">
-              <Receipt className="h-4 w-4" aria-hidden="true" />
-            </span>
-          </div>
-          <p className="text-[26px] leading-tight font-extrabold text-[#0f172a] tabular-nums">
-            {memberSummary
+              : '-- người'
+          }
+          icon={Users}
+          accent="sky"
+          delta={
+            memberSummary ? `+${formatInteger(memberSummary.newMembersInPeriod)} mới` : undefined
+          }
+          deltaTone="positive"
+          hint={
+            memberSummary
+              ? `Tổng ${formatInteger(memberSummary.totalMembers)} hội viên`
+              : 'Hội viên mới trong kỳ'
+          }
+        />
+        <StatCard
+          label="Hóa đơn & gói hiệu lực"
+          value={
+            memberSummary
               ? `${formatInteger(memberSummary.activeSubscriptionsCount)} gói`
-              : '-- gói'}
-          </p>
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700 tabular-nums">
-              {revenueSummary ? `${formatInteger(revenueSummary.completedInvoiceCount)} HĐ` : '--'}
-            </span>
-            <span className="truncate text-[13px] text-[#64748b] tabular-nums">
-              chờ thu: {revenueSummary ? formatVndExact(revenueSummary.pendingRevenue) : '--'}
-            </span>
-          </div>
-        </div>
-
-        <div className="flex min-w-0 flex-col gap-3 rounded-xl border border-[#e2e8f0] bg-white p-5 shadow-[0_8px_12px_rgba(24,33,58,0.06)]">
-          <div className="flex items-center justify-between">
-            <p className="text-sm font-semibold text-[#64748b]">Tỷ lệ giữ chân</p>
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-700">
-              <Repeat className="h-4 w-4" aria-hidden="true" />
-            </span>
-          </div>
-          <p className="text-[26px] leading-tight font-extrabold text-[#0f172a] tabular-nums">
-            {memberSummary ? formatPercent(memberSummary.renewalRatePercent) : '--%'}
-          </p>
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-700 tabular-nums">
-              {memberSummary ? `${formatInteger(memberSummary.expiringSoonCount)} sắp hết hạn` : '--'}
-            </span>
-            <span className="text-[13px] text-[#64748b]">trong {expiringWindowDays} ngày tới</span>
-          </div>
-        </div>
+              : '-- gói'
+          }
+          icon={Receipt}
+          accent="orange"
+          delta={
+            revenueSummary
+              ? `${formatInteger(revenueSummary.completedInvoiceCount)} HĐ`
+              : undefined
+          }
+          deltaTone="positive"
+          hint={`Chờ thu: ${revenueSummary ? formatVndExact(revenueSummary.pendingRevenue) : '--'}`}
+        />
+        <StatCard
+          label="Tỷ lệ giữ chân"
+          value={memberSummary ? formatPercent(memberSummary.renewalRatePercent) : '--%'}
+          icon={Repeat}
+          accent="amber"
+          delta={
+            memberSummary
+              ? `${formatInteger(memberSummary.expiringSoonCount)} sắp hết hạn`
+              : undefined
+          }
+          deltaTone={
+            memberSummary && memberSummary.expiringSoonCount > 0 ? 'negative' : 'neutral'
+          }
+          hint={`Trong ${expiringWindowDays} ngày tới`}
+        />
       </div>
 
-      {/* Underline Tabs — Sport_Center-main style (strictly Trí's 2 assigned Flow 3 tabs) */}
-      <nav aria-label="Danh mục báo cáo" className="flex gap-6 border-b border-[#e2e8f0]">
-        {REPORT_TABS.map((tab) => (
-          <NavLink
-            key={tab.to}
-            to={tab.to}
-            end={tab.end}
-            className={({ isActive }) =>
-              `rounded-t pb-3 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
-                isActive
-                  ? 'border-b-2 border-emerald-600 font-bold text-emerald-700'
-                  : 'font-medium text-[#64748b] hover:text-slate-800'
-              }`
-            }
-          >
-            {tab.label}
-          </NavLink>
-        ))}
+      {/* Adaptive Pill Tab Bar */}
+      <nav
+        aria-label="Danh mục báo cáo"
+        className="inline-flex flex-wrap gap-1 rounded-[var(--scms-radius-card)] border border-[var(--scms-border)] bg-[var(--scms-surface-alt)] p-1"
+      >
+        {REPORT_TABS.map((tab) => {
+          const Icon = tab.icon;
+          return (
+            <NavLink
+              key={tab.to}
+              to={tab.to}
+              end={tab.end}
+              className={({ isActive }) =>
+                `inline-flex items-center gap-2 rounded-[var(--scms-radius-btn)] px-3.5 py-2 text-xs transition-colors ${
+                  isActive
+                    ? 'bg-[var(--scms-accent)] font-bold text-[var(--scms-accent-ink)] shadow-xs'
+                    : 'font-medium text-[var(--scms-text-secondary)] hover:bg-[var(--scms-surface)] hover:text-[var(--scms-text)]'
+                }`
+              }
+            >
+              <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+              {tab.label}
+            </NavLink>
+          );
+        })}
       </nav>
 
       {/* Tab content */}

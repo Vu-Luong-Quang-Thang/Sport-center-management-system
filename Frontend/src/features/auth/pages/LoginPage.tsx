@@ -1,11 +1,12 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { Eye, EyeOff, Loader2, LogIn } from 'lucide-react';
-import { AlertBanner } from '@/components/ui/AlertBanner';
+import { Eye, EyeOff, LogIn } from 'lucide-react';
+import { AlertBanner, Button } from '@/components/ui';
 import { canRoleAccessPath } from '@/config/navigation';
 import { ApiError } from '@/lib/apiClient';
 import { getRoleHomePath, normalizeRole } from '@/lib/roles';
 import { AuthShell } from '../components/AuthShell';
+import { GoogleAuthButton } from '../components/GoogleAuthButton';
 import { useAuth } from '../context/AuthContext';
 
 interface LocationState {
@@ -21,7 +22,7 @@ const DEMO_ACCOUNTS = [
 ];
 
 export function LoginPage() {
-  const { login } = useAuth();
+  const { login, loginWithGoogle } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const state = (location.state as LocationState | null) ?? null;
@@ -31,6 +32,16 @@ export function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const navigateAfterAuth = (userRoleRaw: string) => {
+    const userRole = normalizeRole(userRoleRaw);
+    const redirectTo = state?.from?.pathname;
+    const safeTarget =
+      redirectTo && canRoleAccessPath(userRole, redirectTo)
+        ? redirectTo
+        : getRoleHomePath(userRoleRaw);
+    navigate(safeTarget, { replace: true });
+  };
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
@@ -45,18 +56,29 @@ export function LoginPage() {
     setSubmitting(true);
     try {
       const user = await login({ email: trimmedEmail, password });
-      const userRole = normalizeRole(user.role);
-      const redirectTo = state?.from?.pathname;
-      const safeTarget =
-        redirectTo && canRoleAccessPath(userRole, redirectTo)
-          ? redirectTo
-          : getRoleHomePath(user.role);
-      navigate(safeTarget, { replace: true });
+      navigateAfterAuth(user.role);
     } catch (err) {
       if (err instanceof ApiError) {
         setError(err.message);
       } else {
         setError('Đăng nhập thất bại. Vui lòng thử lại.');
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleGoogleCredential = async (credential: string) => {
+    setError(null);
+    setSubmitting(true);
+    try {
+      const user = await loginWithGoogle(credential);
+      navigateAfterAuth(user.role);
+    } catch (err) {
+      if (err instanceof ApiError) {
+        setError(err.message);
+      } else {
+        setError('Đăng nhập bằng Google thất bại. Vui lòng thử lại.');
       }
     } finally {
       setSubmitting(false);
@@ -71,13 +93,19 @@ export function LoginPage() {
         <div className="space-y-2">
           <p>
             Chưa có tài khoản hội viên?{' '}
-            <Link to="/register" className="font-semibold text-teal-700 hover:text-teal-800">
+            <Link
+              to="/register"
+              className="font-semibold text-[var(--scms-accent-text)] transition-colors hover:underline"
+            >
               Đăng ký ngay
             </Link>
           </p>
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-[var(--scms-text-muted)]">
             Cần xác thực email?{' '}
-            <Link to="/verify-email" className="font-medium text-slate-700 underline hover:text-teal-700">
+            <Link
+              to="/verify-email"
+              className="font-semibold text-[var(--scms-text-secondary)] underline decoration-[var(--scms-border-strong)] underline-offset-4 transition-colors hover:text-[var(--scms-accent-text)]"
+            >
               Nhập mã OTP xác thực
             </Link>
           </p>
@@ -89,7 +117,7 @@ export function LoginPage() {
         {error ? <AlertBanner variant="error" message={error} /> : null}
 
         <div className="space-y-1.5">
-          <label htmlFor="login-email" className="block text-sm font-medium text-slate-700">
+          <label htmlFor="login-email" className="scms-label">
             Email
           </label>
           <input
@@ -100,18 +128,18 @@ export function LoginPage() {
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="ban@smartgym.com"
-            className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 focus:outline-none"
+            className="scms-input"
           />
         </div>
 
         <div className="space-y-1.5">
           <div className="flex items-center justify-between">
-            <label htmlFor="login-password" className="block text-sm font-medium text-slate-700">
+            <label htmlFor="login-password" className="scms-label">
               Mật khẩu
             </label>
             <Link
               to="/forgot-password"
-              className="text-xs font-semibold text-teal-700 hover:text-teal-800"
+              className="text-xs font-semibold text-[var(--scms-accent-text)] transition-colors hover:underline"
             >
               Quên mật khẩu?
             </Link>
@@ -125,12 +153,12 @@ export function LoginPage() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="Nhập mật khẩu"
-              className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pr-10 pl-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 focus:outline-none"
+              className="scms-input pr-10"
             />
             <button
               type="button"
               onClick={() => setShowPassword((prev) => !prev)}
-              className="absolute top-1/2 right-3 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+              className="absolute top-1/2 right-3 -translate-y-1/2 rounded-md p-1 text-[var(--scms-text-muted)] transition-colors hover:text-[var(--scms-text)] focus-visible:outline-2 focus-visible:outline-[var(--scms-accent-hover)]"
               aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
             >
               {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -138,29 +166,51 @@ export function LoginPage() {
           </div>
         </div>
 
-        <button
+        <Button
           type="submit"
-          disabled={submitting}
-          className="flex w-full items-center justify-center gap-2 rounded-xl bg-teal-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-teal-700 disabled:cursor-not-allowed disabled:opacity-60"
+          variant="primary"
+          size="lg"
+          fullWidth
+          loading={submitting}
+          leftIcon={<LogIn className="h-4 w-4" />}
         >
-          {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <LogIn className="h-4 w-4" />}
           {submitting ? 'Đang đăng nhập...' : 'Đăng nhập'}
-        </button>
+        </Button>
+
+        <div className="relative flex items-center py-1">
+          <div className="flex-1 border-t border-[var(--scms-border)]" />
+          <span className="px-3 text-xs font-medium text-[var(--scms-text-muted)]">
+            hoặc tiếp tục với
+          </span>
+          <div className="flex-1 border-t border-[var(--scms-border)]" />
+        </div>
+
+        <GoogleAuthButton
+          mode="login"
+          disabled={submitting}
+          onCredential={handleGoogleCredential}
+          onError={setError}
+        />
 
         {import.meta.env.DEV ? (
-          <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-            <p className="text-[11px] font-semibold tracking-wide text-slate-500 uppercase">
+          <div className="rounded-[var(--scms-radius-card)] border border-[var(--scms-border)] bg-[var(--scms-surface-alt)] p-3.5">
+            <p className="text-[11px] font-bold tracking-wider text-[var(--scms-text-muted)] uppercase">
               Điền nhanh email demo (Dev)
             </p>
-            <div className="mt-2 grid grid-cols-2 gap-1.5">
+            <div className="mt-2.5 grid grid-cols-2 gap-2">
               {DEMO_ACCOUNTS.map((acc) => (
                 <button
                   key={acc.email}
                   type="button"
                   onClick={() => setEmail(acc.email)}
-                  className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-left text-xs font-medium text-slate-700 hover:border-teal-500 hover:text-teal-700"
+                  className="rounded-[var(--scms-radius-btn)] border border-[var(--scms-border)] bg-[var(--scms-surface)] px-2.5 py-2 text-left transition-colors hover:border-[var(--scms-accent-border)] hover:bg-[var(--scms-accent-bg)]"
                 >
-                  {acc.label}
+                  <span className="block text-xs font-bold text-[var(--scms-text)]">
+                    {acc.label}
+                  </span>
+                  <span className="mt-0.5 block truncate font-mono text-[10px] text-[var(--scms-text-muted)]">
+                    {acc.email}
+                  </span>
                 </button>
               ))}
             </div>

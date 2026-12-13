@@ -1,69 +1,460 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { ApiProblemAlert } from '@/components/ui/ApiProblemAlert';
-import { membershipApi, type FrontDeskRegistrationResult, type PackageItem } from '../api/membershipApi';
-
-const fieldClass = 'mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm';
+import {
+  Check,
+  CheckCircle2,
+  CreditCard,
+  ShieldCheck,
+  Sparkles,
+  UserPlus,
+} from 'lucide-react';
+import {
+  ApiProblemAlert,
+  Button,
+  PageHeader,
+  SectionCard,
+  SkeletonBlock,
+  StatusBadge,
+} from '@/components/ui';
+import {
+  membershipApi,
+  type FrontDeskRegistrationResult,
+  type PackageItem,
+} from '../api/membershipApi';
 
 export function FrontDeskModulePage() {
   const [packages, setPackages] = useState<PackageItem[]>([]);
   const [loadingPackages, setLoadingPackages] = useState(true);
+  const [selectedPackageId, setSelectedPackageId] = useState('');
+  const [billingPeriod, setBillingPeriod] = useState<'monthly' | 'yearly'>('monthly');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [result, setResult] = useState<FrontDeskRegistrationResult | null>(null);
 
   useEffect(() => {
-    membershipApi.getPackages().then(setPackages).catch((err) => {
-      setError(err instanceof Error ? err : 'Không tải được danh sách package.');
-    }).finally(() => setLoadingPackages(false));
+    membershipApi
+      .getPackages()
+      .then((items) => {
+        setPackages(items);
+        if (items.length > 0) {
+          setSelectedPackageId(items[0].id);
+        }
+      })
+      .catch((err) => {
+        setError(err instanceof Error ? err : 'Không tải được danh sách gói tập.');
+      })
+      .finally(() => setLoadingPackages(false));
   }, []);
 
+  const selectedPackage = packages.find((p) => p.id === selectedPackageId) ?? null;
+
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault(); setError(null); setResult(null); setSubmitting(true);
+    event.preventDefault();
+    setError(null);
+    setResult(null);
+    setSubmitting(true);
     const formElement = event.currentTarget;
     const form = new FormData(event.currentTarget);
     const value = (key: string) => String(form.get(key) ?? '').trim();
     try {
       const registered = await membershipApi.registerAtFrontDesk({
-        fullName: value('fullName'), email: value('email'), phoneNumber: value('phoneNumber'),
-        dateOfBirth: value('dateOfBirth') || null, gender: value('gender') || null,
-        emergencyContact: value('emergencyContact') || null, address: value('address') || null,
-        packageId: value('packageId'), billingPeriod: value('billingPeriod') as 'monthly' | 'yearly',
+        fullName: value('fullName'),
+        email: value('email'),
+        phoneNumber: value('phoneNumber'),
+        dateOfBirth: value('dateOfBirth') || null,
+        gender: value('gender') || null,
+        emergencyContact: value('emergencyContact') || null,
+        address: value('address') || null,
+        packageId: value('packageId'),
+        billingPeriod: value('billingPeriod') as 'monthly' | 'yearly',
         paymentMethod: value('paymentMethod') as 'cash' | 'bank_transfer',
       });
-      setResult(registered); formElement.reset();
+      setResult(registered);
+      formElement.reset();
+      if (packages.length > 0) {
+        setSelectedPackageId(packages[0].id);
+      }
+      setBillingPeriod('monthly');
     } catch (err) {
       setError(err instanceof Error ? err : 'Không thể đăng ký hội viên tại quầy.');
-    } finally { setSubmitting(false); }
+    } finally {
+      setSubmitting(false);
+    }
   };
 
-  return <div className="mx-auto max-w-4xl space-y-5">
-    <header className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
-      <h1 className="mt-1 text-2xl font-bold text-slate-900">Đăng ký hội viên tại quầy</h1>
-      <p className="mt-1 text-sm text-slate-600">Tạo member và subscription qua một request có transaction ở Backend. Không tạo hoặc hiển thị mật khẩu mặc định.</p>
-    </header>
+  const previewPrice =
+    selectedPackage !== null
+      ? billingPeriod === 'yearly'
+        ? selectedPackage.yearlyPrice
+        : selectedPackage.monthlyPrice
+      : null;
 
-    {error !== null && <ApiProblemAlert error={error} fallback="Không thể hoàn tất đăng ký tại quầy." />}
-    {result && <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-5 text-emerald-950">
-      <h2 className="font-bold">Đăng ký thành công</h2>
-      <p className="mt-2 text-sm">Hội viên: {result.fullName} · Mã hội viên: <strong className="font-mono">{result.memberCode}</strong></p>
-      <p className="text-sm">Gói: {result.subscription.packageName ?? result.subscription.packageId} · Trạng thái thanh toán: {result.subscription.paymentStatus}</p>
-      <p className="mt-3 text-sm">Tài khoản được tạo không có mật khẩu mặc định. Hướng dẫn hội viên dùng chức năng <strong>Quên mật khẩu</strong> với email đã đăng ký để đặt mật khẩu lần đầu. Bản ghi cần có email để thực hiện luồng này.</p>
-      <button type="button" onClick={() => setResult(null)} className="mt-3 rounded-lg border border-emerald-300 px-3 py-1.5 text-xs font-semibold">Đăng ký người tiếp theo</button>
-    </div>}
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        eyebrow="Quầy lễ tân · Đăng ký hội viên"
+        title="Đăng ký hội viên tại quầy"
+        description="Tạo tài khoản hội viên và kích hoạt gói tập đồng bộ ngay trong một thao tác duy nhất. Không phát sinh mật khẩu mặc định."
+      />
 
-    <form onSubmit={handleSubmit} className="grid gap-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-xs sm:grid-cols-2">
-      <label className="text-sm font-medium text-slate-700">Họ và tên *<input name="fullName" required minLength={2} className={fieldClass} /></label>
-      <label className="text-sm font-medium text-slate-700">Số điện thoại *<input name="phoneNumber" type="tel" required className={fieldClass} /></label>
-      <label className="text-sm font-medium text-slate-700">Email *<input name="email" type="email" required maxLength={100} className={fieldClass} /><span className="mt-1 block text-xs text-slate-500">Dùng email này trong chức năng Quên mật khẩu để đặt mật khẩu lần đầu.</span></label>
-      <label className="text-sm font-medium text-slate-700">Ngày sinh<input name="dateOfBirth" type="date" max={new Date().toISOString().slice(0, 10)} className={fieldClass} /></label>
-      <label className="text-sm font-medium text-slate-700">Giới tính<select name="gender" defaultValue="" className={fieldClass}><option value="">Chưa cung cấp</option><option value="male">Nam</option><option value="female">Nữ</option><option value="other">Khác</option></select></label>
-      <label className="text-sm font-medium text-slate-700">Liên hệ khẩn cấp<input name="emergencyContact" className={fieldClass} /></label>
-      <label className="text-sm font-medium text-slate-700 sm:col-span-2">Địa chỉ<input name="address" className={fieldClass} /></label>
-      <label className="text-sm font-medium text-slate-700">Gói tập *<select name="packageId" required defaultValue="" disabled={loadingPackages || packages.length === 0} className={fieldClass}><option value="" disabled>{loadingPackages ? 'Đang tải package...' : 'Chọn package đang mở bán'}</option>{packages.map((pkg) => <option key={pkg.id} value={pkg.id}>{pkg.name} ({pkg.id})</option>)}</select></label>
-      <label className="text-sm font-medium text-slate-700">Chu kỳ thanh toán *<select name="billingPeriod" defaultValue="monthly" className={fieldClass}><option value="monthly">Hàng tháng</option><option value="yearly">Hàng năm</option></select></label>
-      <label className="text-sm font-medium text-slate-700">Phương thức thanh toán *<select name="paymentMethod" defaultValue="cash" className={fieldClass}><option value="cash">Tiền mặt</option><option value="bank_transfer">Chuyển khoản</option></select></label>
-      <div className="flex items-end"><button type="submit" disabled={submitting || loadingPackages || packages.length === 0} className="w-full rounded-lg bg-teal-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-50">{submitting ? 'Đang tạo hội viên...' : 'Tạo hội viên và subscription'}</button></div>
-      <p className="text-xs text-slate-500 sm:col-span-2">Chỉ lễ tân hoặc quản lý trung tâm được thực hiện đăng ký tại quầy. Tài khoản và gói hội viên được tạo cùng một lần để tránh dữ liệu dở dang.</p>
-    </form>
-  </div>;
+      {error !== null ? (
+        <ApiProblemAlert error={error} fallback="Không thể hoàn tất đăng ký tại quầy." />
+      ) : null}
+
+      {result ? (
+        <section
+          aria-live="polite"
+          className="relative overflow-hidden rounded-[var(--scms-radius-card)] border border-[var(--scms-success-border)] bg-[var(--scms-surface)] p-6 shadow-[var(--scms-shadow-card)]"
+        >
+          <div
+            aria-hidden="true"
+            className="absolute inset-x-0 top-0 h-1 bg-[var(--scms-accent)]"
+          />
+          <div className="flex flex-col justify-between gap-5 lg:flex-row lg:items-center">
+            <div className="flex items-start gap-4">
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-[var(--scms-radius-btn)] border border-[var(--scms-success-border)] bg-[var(--scms-success-bg)] text-[var(--scms-success-text)]">
+                <CheckCircle2 className="h-6 w-6" aria-hidden="true" />
+              </div>
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <h2 className="text-lg font-extrabold text-[var(--scms-text)]">
+                    Đăng ký thành công
+                  </h2>
+                  <StatusBadge label={result.subscription.paymentStatus} tone="lime" />
+                </div>
+
+                <div className="flex flex-wrap items-center gap-3 text-sm text-[var(--scms-text-secondary)]">
+                  <span>
+                    Hội viên:{' '}
+                    <strong className="font-bold text-[var(--scms-text)]">{result.fullName}</strong>
+                  </span>
+                  <span className="inline-flex items-center gap-2">
+                    <span>Mã hội viên:</span>
+                    <strong className="inline-flex items-center rounded-[var(--scms-radius-btn)] bg-[#0A0806] px-3 py-1 font-mono text-sm font-extrabold tracking-wider text-[#D6FF68]">
+                      {result.memberCode}
+                    </strong>
+                  </span>
+                </div>
+
+                <p className="text-sm text-[var(--scms-text-secondary)]">
+                  Gói:{' '}
+                  <strong className="font-bold text-[var(--scms-text)]">
+                    {result.subscription.packageName ?? result.subscription.packageId}
+                  </strong>{' '}
+                  · Tổng tiền:{' '}
+                  <strong className="font-bold text-[var(--scms-accent-text)] tabular-nums">
+                    {result.subscription.totalAmount.toLocaleString('vi-VN')}₫
+                  </strong>
+                </p>
+
+                <p className="pt-1 text-xs leading-relaxed text-[var(--scms-text-muted)]">
+                  Tài khoản được tạo không có mật khẩu mặc định. Hướng dẫn hội viên sử dụng chức
+                  năng <strong className="text-[var(--scms-text)]">Quên mật khẩu</strong> với email
+                  đã đăng ký để thiết lập mật khẩu lần đầu.
+                </p>
+              </div>
+            </div>
+
+            <div className="shrink-0">
+              <Button variant="secondary" size="sm" onClick={() => setResult(null)}>
+                Đăng ký người tiếp theo
+              </Button>
+            </div>
+          </div>
+        </section>
+      ) : null}
+
+      <div className="grid gap-6 lg:grid-cols-12">
+        <div className="lg:col-span-8">
+          <SectionCard
+            title="Hồ sơ & gói đăng ký"
+            subtitle="Điền đầy đủ thông tin bắt buộc (*) để hoàn tất thủ tục tại quầy."
+          >
+            <form onSubmit={handleSubmit} className="space-y-6">
+              <div className="space-y-4">
+                <p className="text-xs font-bold tracking-wider text-[var(--scms-accent-text)] uppercase">
+                  1. Thông tin hội viên
+                </p>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="space-y-1.5">
+                    <label htmlFor="fd-fullname" className="scms-label">
+                      Họ và tên <span className="text-[var(--scms-danger)]">*</span>
+                    </label>
+                    <input
+                      id="fd-fullname"
+                      name="fullName"
+                      required
+                      minLength={2}
+                      placeholder="Nguyễn Văn A"
+                      className="scms-input"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label htmlFor="fd-phone" className="scms-label">
+                      Số điện thoại <span className="text-[var(--scms-danger)]">*</span>
+                    </label>
+                    <input
+                      id="fd-phone"
+                      name="phoneNumber"
+                      type="tel"
+                      required
+                      placeholder="0901234567"
+                      className="scms-input"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5 sm:col-span-2">
+                    <label htmlFor="fd-email" className="scms-label">
+                      Email <span className="text-[var(--scms-danger)]">*</span>
+                    </label>
+                    <input
+                      id="fd-email"
+                      name="email"
+                      type="email"
+                      required
+                      maxLength={100}
+                      placeholder="hoivien@example.com"
+                      className="scms-input"
+                    />
+                    <p className="text-xs text-[var(--scms-text-muted)]">
+                      Hội viên sẽ dùng email này tại màn hình Quên mật khẩu để đặt mật khẩu lần đầu.
+                    </p>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label htmlFor="fd-dob" className="scms-label">
+                      Ngày sinh
+                    </label>
+                    <input
+                      id="fd-dob"
+                      name="dateOfBirth"
+                      type="date"
+                      max={new Date().toISOString().slice(0, 10)}
+                      className="scms-input"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label htmlFor="fd-gender" className="scms-label">
+                      Giới tính
+                    </label>
+                    <select id="fd-gender" name="gender" defaultValue="" className="scms-select">
+                      <option value="">Chưa cung cấp</option>
+                      <option value="male">Nam</option>
+                      <option value="female">Nữ</option>
+                      <option value="other">Khác</option>
+                    </select>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label htmlFor="fd-emergency" className="scms-label">
+                      Liên hệ khẩn cấp
+                    </label>
+                    <input
+                      id="fd-emergency"
+                      name="emergencyContact"
+                      placeholder="Tên & SĐT người thân"
+                      className="scms-input"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label htmlFor="fd-address" className="scms-label">
+                      Địa chỉ
+                    </label>
+                    <input
+                      id="fd-address"
+                      name="address"
+                      placeholder="Số nhà, đường, quận/huyện..."
+                      className="scms-input"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="space-y-4 border-t border-[var(--scms-border)] pt-5">
+                <p className="text-xs font-bold tracking-wider text-[var(--scms-accent-text)] uppercase">
+                  2. Gói tập & thanh toán
+                </p>
+
+                <div className="grid gap-4 sm:grid-cols-3">
+                  <div className="space-y-1.5 sm:col-span-3">
+                    <label htmlFor="fd-package" className="scms-label">
+                      Gói tập <span className="text-[var(--scms-danger)]">*</span>
+                    </label>
+                    <select
+                      id="fd-package"
+                      name="packageId"
+                      required
+                      value={selectedPackageId}
+                      onChange={(e) => setSelectedPackageId(e.target.value)}
+                      disabled={loadingPackages || packages.length === 0}
+                      className="scms-select"
+                    >
+                      <option value="" disabled>
+                        {loadingPackages ? 'Đang tải danh sách gói tập...' : 'Chọn gói tập đang mở bán'}
+                      </option>
+                      {packages.map((pkg) => (
+                        <option key={pkg.id} value={pkg.id}>
+                          {pkg.name} ({pkg.id})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="space-y-1.5 sm:col-span-1">
+                    <label htmlFor="fd-billing" className="scms-label">
+                      Chu kỳ thanh toán <span className="text-[var(--scms-danger)]">*</span>
+                    </label>
+                    <select
+                      id="fd-billing"
+                      name="billingPeriod"
+                      value={billingPeriod}
+                      onChange={(e) => setBillingPeriod(e.target.value as 'monthly' | 'yearly')}
+                      className="scms-select"
+                    >
+                      <option value="monthly">Hàng tháng</option>
+                      <option value="yearly">Hàng năm</option>
+                    </select>
+                  </div>
+
+                  <div className="space-y-1.5 sm:col-span-2">
+                    <label htmlFor="fd-method" className="scms-label">
+                      Phương thức thanh toán <span className="text-[var(--scms-danger)]">*</span>
+                    </label>
+                    <select
+                      id="fd-method"
+                      name="paymentMethod"
+                      defaultValue="cash"
+                      className="scms-select"
+                    >
+                      <option value="cash">Tiền mặt tại quầy</option>
+                      <option value="bank_transfer">Chuyển khoản ngân hàng</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex flex-col gap-3 border-t border-[var(--scms-border)] pt-5 sm:flex-row sm:items-center sm:justify-between">
+                <p className="text-xs text-[var(--scms-text-muted)]">
+                  Tài khoản và gói hội viên được kích hoạt đồng bộ ngay trong một thao tác duy nhất.
+                </p>
+                <Button
+                  type="submit"
+                  variant="primary"
+                  size="lg"
+                  loading={submitting}
+                  disabled={loadingPackages || packages.length === 0}
+                  leftIcon={<UserPlus className="h-4 w-4" />}
+                >
+                  {submitting ? 'Đang tạo hội viên...' : 'Tạo hội viên & kích hoạt gói'}
+                </Button>
+              </div>
+            </form>
+          </SectionCard>
+        </div>
+
+        <div className="lg:col-span-4">
+          <div className="space-y-5 lg:sticky lg:top-20">
+            <SectionCard
+              title="Tóm tắt gói đã chọn"
+              subtitle="Kiểm tra nhanh quyền lợi và mức phí trước khi xác nhận."
+            >
+              {loadingPackages ? (
+                <div className="space-y-3">
+                  <SkeletonBlock className="h-5 w-40" />
+                  <SkeletonBlock className="h-8 w-32" />
+                  <SkeletonBlock className="h-4 w-full" />
+                </div>
+              ) : selectedPackage ? (
+                <div className="space-y-4">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="font-mono text-xs font-semibold text-[var(--scms-accent-text)]">
+                        #{selectedPackage.id}
+                      </p>
+                      <h3 className="mt-0.5 text-lg font-extrabold text-[var(--scms-text)]">
+                        {selectedPackage.name}
+                      </h3>
+                    </div>
+                    <StatusBadge label="Đang mở bán" tone="lime" />
+                  </div>
+
+                  {selectedPackage.tagline ? (
+                    <p className="text-xs leading-relaxed text-[var(--scms-text-secondary)]">
+                      {selectedPackage.tagline}
+                    </p>
+                  ) : null}
+
+                  <div className="rounded-[var(--scms-radius-card)] border border-[var(--scms-border)] bg-[var(--scms-surface-alt)] p-4">
+                    <p className="text-[11px] font-bold tracking-wider text-[var(--scms-text-muted)] uppercase">
+                      Mức phí dự kiến ({billingPeriod === 'yearly' ? 'Hàng năm' : 'Hàng tháng'})
+                    </p>
+                    <p className="mt-1 font-display text-3xl font-extrabold text-[var(--scms-text)] tabular-nums">
+                      {previewPrice !== null
+                        ? `${previewPrice.toLocaleString('vi-VN')}₫`
+                        : 'Chưa cấu hình giá'}
+                    </p>
+                  </div>
+
+                  {selectedPackage.features.length > 0 ? (
+                    <ul className="space-y-2 text-xs text-[var(--scms-text-secondary)]">
+                      {selectedPackage.features.slice(0, 5).map((f) => (
+                        <li key={f.id} className="flex items-start gap-2">
+                          {f.isHighlighted ? (
+                            <Sparkles
+                              className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--scms-accent-text)]"
+                              aria-hidden="true"
+                            />
+                          ) : (
+                            <Check
+                              className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--scms-accent-text)]"
+                              aria-hidden="true"
+                            />
+                          )}
+                          <span className={f.isHighlighted ? 'font-semibold text-[var(--scms-text)]' : ''}>
+                            {f.text}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
+                </div>
+              ) : (
+                <p className="text-sm text-[var(--scms-text-muted)]">
+                  Chưa có gói tập nào được chọn.
+                </p>
+              )}
+            </SectionCard>
+
+            <SectionCard title="Lưu ý vận hành tại quầy">
+              <ul className="space-y-3 text-xs leading-relaxed text-[var(--scms-text-secondary)]">
+                <li className="flex items-start gap-2.5">
+                  <ShieldCheck
+                    className="mt-0.5 h-4 w-4 shrink-0 text-[var(--scms-accent-text)]"
+                    aria-hidden="true"
+                  />
+                  <span>
+                    Chỉ <strong className="text-[var(--scms-text)]">Lễ tân</strong> hoặc{' '}
+                    <strong className="text-[var(--scms-text)]">Quản lý trung tâm</strong> được thực
+                    hiện thao tác này.
+                  </span>
+                </li>
+                <li className="flex items-start gap-2.5">
+                  <CreditCard
+                    className="mt-0.5 h-4 w-4 shrink-0 text-[var(--scms-info-text)]"
+                    aria-hidden="true"
+                  />
+                  <span>
+                    Xác nhận phương thức thanh toán khớp với biên lai thu tại quầy trước khi bấm
+                    tạo.
+                  </span>
+                </li>
+              </ul>
+            </SectionCard>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
 }

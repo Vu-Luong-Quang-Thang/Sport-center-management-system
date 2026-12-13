@@ -3,16 +3,22 @@ import {
   Award,
   Check,
   CheckCircle2,
-  Loader2,
   RefreshCw,
   Save,
   Search,
   ShieldCheck,
-  Star,
   UserCheck,
   XCircle,
 } from 'lucide-react';
-import { AlertBanner } from '@/components/ui/AlertBanner';
+import {
+  AlertBanner,
+  Button,
+  EmptyState,
+  SectionCard,
+  SkeletonBlock,
+  SkeletonCard,
+  StatusBadge,
+} from '@/components/ui';
 import { catalogApi } from '../api/catalogApi';
 import type {
   CoachSportAssignment,
@@ -282,10 +288,11 @@ export function CoachSpecializationsSection({
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+      {/* Toolbar */}
+      <div className="scms-card flex flex-wrap items-center justify-between gap-3 p-4">
         <div className="flex flex-1 flex-wrap items-center gap-3">
           <div className="relative min-w-[220px] flex-1 sm:max-w-xs">
-            <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[var(--scms-text-muted)]" />
             <input
               type="text"
               value={search}
@@ -295,55 +302,59 @@ export function CoachSpecializationsSection({
                   ? 'Tìm tên, email hoặc chuyên môn HLV...'
                   : 'Tìm tên hoặc chuyên môn HLV...'
               }
-              className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2 pr-3 pl-9 text-sm text-slate-900 placeholder:text-slate-400 focus:border-emerald-500 focus:bg-white focus:outline-none"
+              aria-label="Tìm kiếm huấn luyện viên"
+              className="scms-input pl-10"
             />
           </div>
 
           {isManager ? (
-            <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100">
+            <label className="inline-flex cursor-pointer items-center gap-2 rounded-[var(--scms-radius-btn)] border border-[var(--scms-border)] bg-[var(--scms-surface-alt)] px-3.5 py-2.5 text-xs font-medium text-[var(--scms-text-secondary)] transition-colors hover:border-[var(--scms-border-strong)] hover:text-[var(--scms-text)]">
               <input
                 type="checkbox"
                 checked={includeInactive}
                 onChange={(e) => setIncludeInactive(e.target.checked)}
-                className="h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                className="h-4 w-4 rounded accent-[var(--scms-accent-hover)]"
               />
               Hiện HLV ngừng hoạt động
             </label>
           ) : null}
         </div>
 
-        <button
-          type="button"
+        <Button
+          variant="secondary"
+          size="sm"
           onClick={() => void loadBaseData()}
           disabled={loadingList}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-50"
+          leftIcon={<RefreshCw className={`h-3.5 w-3.5 ${loadingList ? 'animate-spin' : ''}`} />}
         >
-          <RefreshCw className={`h-3.5 w-3.5 ${loadingList ? 'animate-spin' : ''}`} />
           Tải lại
-        </button>
+        </Button>
       </div>
 
       {feedback ? <AlertBanner variant={feedback.variant} message={feedback.message} /> : null}
 
       {loadingList ? (
-        <div className="flex items-center justify-center rounded-2xl border border-slate-200 bg-white py-16 text-sm text-slate-500">
-          <Loader2 className="mr-2 h-5 w-5 animate-spin text-emerald-600" />
-          Đang tải danh sách huấn luyện viên...
+        <div className="grid gap-5 lg:grid-cols-12">
+          <div className="space-y-3 lg:col-span-5">
+            <SkeletonCard lines={2} />
+            <SkeletonCard lines={2} />
+          </div>
+          <div className="lg:col-span-7">
+            <SkeletonCard lines={5} />
+          </div>
         </div>
       ) : coaches.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-12 text-center">
-          <Award className="mx-auto h-10 w-10 text-slate-300" />
-          <p className="mt-3 text-sm font-semibold text-slate-800">Chưa có huấn luyện viên nào</p>
-          <p className="mt-1 text-xs text-slate-500">
-            Hãy tạo tài khoản vai trò Coach trong mục Quản lý tài khoản trước khi phân công bộ môn.
-          </p>
-        </div>
+        <EmptyState
+          icon={Award}
+          title="Chưa có huấn luyện viên nào"
+          description="Hãy tạo tài khoản vai trò Coach trong mục Quản lý tài khoản trước khi phân công bộ môn."
+        />
       ) : (
         <div className="grid gap-5 lg:grid-cols-12">
           {/* Left: Coach list */}
           <div className="space-y-2.5 lg:col-span-5">
             {filteredCoaches.length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-slate-200 bg-white p-6 text-center text-xs text-slate-500">
+              <div className="rounded-[var(--scms-radius-card)] border border-dashed border-[var(--scms-border-strong)] bg-[var(--scms-surface-alt)] p-6 text-center text-xs text-[var(--scms-text-muted)]">
                 Không có huấn luyện viên khớp từ khóa "{search}".
               </div>
             ) : (
@@ -358,46 +369,43 @@ export function CoachSpecializationsSection({
                       setSelectedCoachId(coach.coachId);
                       setFeedback(null);
                     }}
-                    className={`w-full rounded-2xl border p-4 text-left transition-all ${
+                    className={`w-full rounded-[var(--scms-radius-card)] border p-4 text-left transition-all ${
                       selected
-                        ? 'border-emerald-500 bg-emerald-50/50 shadow-sm ring-1 ring-emerald-500/30'
-                        : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50'
+                        ? 'border-[var(--scms-accent-border)] bg-[var(--scms-accent-bg)] ring-1 ring-[var(--scms-accent-border)]'
+                        : 'border-[var(--scms-border)] bg-[var(--scms-surface)] shadow-[var(--scms-shadow-card)] hover:border-[var(--scms-border-strong)] hover:bg-[var(--scms-surface-hover)]'
                     }`}
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
-                          <p className="truncate text-sm font-bold text-slate-900">{coach.fullName}</p>
+                          <p className="truncate text-sm font-bold text-[var(--scms-text)]">
+                            {coach.fullName}
+                          </p>
                           {isSelf ? (
-                            <span className="rounded-full bg-emerald-600 px-2 py-0.5 text-[10px] font-bold text-white">
-                              Bạn
-                            </span>
+                            <StatusBadge label="Bạn" tone="lime" dot={false} />
                           ) : null}
                         </div>
                         {coach.email ? (
-                          <p className="mt-0.5 truncate text-xs text-slate-500">{coach.email}</p>
+                          <p className="mt-0.5 truncate font-mono text-xs text-[var(--scms-text-muted)]">
+                            {coach.email}
+                          </p>
                         ) : null}
                       </div>
 
-                      <span
-                        className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                          coach.isActive
-                            ? 'bg-emerald-100 text-emerald-800'
-                            : 'bg-amber-100 text-amber-800'
-                        }`}
-                      >
-                        {coach.isActive ? 'Hoạt động' : 'Tạm ngừng'}
-                      </span>
+                      <StatusBadge
+                        label={coach.isActive ? 'Hoạt động' : 'Tạm ngừng'}
+                        tone={coach.isActive ? 'lime' : 'amber'}
+                      />
                     </div>
 
-                    <div className="mt-2.5 flex flex-wrap items-center gap-3 text-[11px] text-slate-600">
-                      {coach.specialty ? <span>{coach.specialty}</span> : null}
-                      {coach.experienceYears !== null ? <span>{coach.experienceYears} năm KN</span> : null}
-                      {coach.rating !== null ? (
-                        <span className="inline-flex items-center gap-1 font-semibold text-amber-600">
-                          <Star className="h-3 w-3 fill-amber-400 text-amber-400" />
-                          {coach.rating.toFixed(1)}
+                    <div className="mt-2.5 flex flex-wrap items-center gap-3 text-[11px] text-[var(--scms-text-muted)]">
+                      {coach.specialty ? (
+                        <span className="font-medium text-[var(--scms-text-secondary)]">
+                          {coach.specialty}
                         </span>
+                      ) : null}
+                      {coach.experienceYears !== null ? (
+                        <span className="tabular-nums">{coach.experienceYears} năm KN</span>
                       ) : null}
                     </div>
                   </button>
@@ -408,43 +416,51 @@ export function CoachSpecializationsSection({
 
           {/* Right: Selected Coach specializations */}
           <div className="lg:col-span-7">
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+            <SectionCard>
               {!selectedCoach ? (
-                <div className="py-12 text-center text-sm text-slate-500">
+                <div className="py-12 text-center text-sm text-[var(--scms-text-muted)]">
                   Chọn một huấn luyện viên bên trái để xem hoặc phân công bộ môn.
                 </div>
               ) : loadingAssignment ? (
-                <div className="flex items-center justify-center py-12 text-sm text-slate-500">
-                  <Loader2 className="mr-2 h-5 w-5 animate-spin text-emerald-600" />
-                  Đang tải bộ môn của {selectedCoach.fullName}...
+                <div className="space-y-4 py-4">
+                  <SkeletonBlock className="h-6 w-52" />
+                  <SkeletonBlock className="h-4 w-72" />
+                  <div className="grid gap-2.5 sm:grid-cols-2">
+                    <SkeletonBlock className="h-16 w-full" />
+                    <SkeletonBlock className="h-16 w-full" />
+                    <SkeletonBlock className="h-16 w-full" />
+                    <SkeletonBlock className="h-16 w-full" />
+                  </div>
                 </div>
               ) : !isCoachLoaded ? (
                 <div className="space-y-3 py-10 text-center">
-                  <p className="text-sm font-semibold text-slate-800">
+                  <p className="text-sm font-semibold text-[var(--scms-text)]">
                     Chưa thể tải dữ liệu phân công của {selectedCoach.fullName}
                   </p>
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-[var(--scms-text-muted)]">
                     Hệ thống tạm khóa thao tác chỉnh sửa để tránh ghi đè dữ liệu không đồng bộ.
                   </p>
-                  <button
-                    type="button"
+                  <Button
+                    variant="secondary"
+                    size="sm"
                     onClick={() => void loadCoachAssignment(selectedCoach.coachId)}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                    leftIcon={<RefreshCw className="h-3.5 w-3.5" />}
                   >
-                    <RefreshCw className="h-3.5 w-3.5" />
                     Thử tải lại
-                  </button>
+                  </Button>
                 </div>
               ) : (
                 <div className="space-y-5">
-                  <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-4">
+                  <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--scms-border)] pb-4">
                     <div>
                       <div className="flex items-center gap-2">
-                        <UserCheck className="h-5 w-5 text-emerald-600" />
-                        <h3 className="text-base font-bold text-slate-900">{selectedCoach.fullName}</h3>
+                        <UserCheck className="h-5 w-5 text-[var(--scms-accent-text)]" />
+                        <h3 className="text-base font-bold text-[var(--scms-text)]">
+                          {selectedCoach.fullName}
+                        </h3>
                       </div>
                       {selectedCoach.email || selectedCoach.specialty ? (
-                        <p className="mt-1 text-xs text-slate-500">
+                        <p className="mt-1 text-xs text-[var(--scms-text-muted)]">
                           {[
                             selectedCoach.email,
                             selectedCoach.specialty ? `Chuyên ngành: ${selectedCoach.specialty}` : null,
@@ -454,18 +470,20 @@ export function CoachSpecializationsSection({
                         </p>
                       ) : null}
                     </div>
-                    <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700">
-                      Đã gán: {activeAssignedSports.length} bộ môn
-                    </span>
+                    <StatusBadge
+                      label={`Đã gán: ${activeAssignedSports.length} bộ môn`}
+                      tone="sky"
+                      dot={false}
+                    />
                   </div>
 
                   {isManager ? (
                     <div className="space-y-4">
                       <div>
-                        <p className="text-xs font-bold tracking-wider text-slate-500 uppercase">
+                        <p className="text-xs font-bold tracking-wider text-[var(--scms-text-secondary)] uppercase">
                           Chọn các bộ môn HLV được phép giảng dạy
                         </p>
-                        <p className="mt-0.5 text-xs text-slate-500">
+                        <p className="mt-0.5 text-xs text-[var(--scms-text-muted)]">
                           Hệ thống sẽ chặn gỡ bộ môn nếu HLV vẫn còn lớp học sắp diễn ra ở bộ môn đó.
                         </p>
                       </div>
@@ -478,9 +496,9 @@ export function CoachSpecializationsSection({
                       ) : null}
 
                       {inactiveAssignedSports.length > 0 ? (
-                        <div className="rounded-xl border border-amber-200 bg-amber-50/70 px-3.5 py-2.5 text-xs text-amber-900">
+                        <div className="rounded-[var(--scms-radius-card)] border border-[var(--scms-warn-border)] bg-[var(--scms-warn-bg)] px-3.5 py-2.5 text-xs text-[var(--scms-warn-text)]">
                           HLV hiện có {inactiveAssignedSports.length} liên kết bộ môn đã ngừng hoạt động (
-                          <span className="font-semibold">
+                          <span className="font-bold">
                             {inactiveAssignedSports.map((s) => s.name).join(', ')}
                           </span>
                           ). Các liên kết này được tự động giữ nguyên khi bạn lưu thay đổi.
@@ -496,62 +514,59 @@ export function CoachSpecializationsSection({
                               type="button"
                               disabled={!isCoachLoaded || !selectedCoach.isActive || saving}
                               onClick={() => toggleDraftSport(sport.id)}
-                              className={`flex items-center justify-between gap-3 rounded-xl border px-3.5 py-3 text-left transition-all disabled:cursor-not-allowed disabled:opacity-55 ${
+                              className={`flex items-center justify-between gap-3 rounded-[var(--scms-radius-btn)] border px-3.5 py-3 text-left transition-all disabled:cursor-not-allowed disabled:opacity-50 ${
                                 checked
-                                  ? 'border-emerald-500 bg-emerald-50 text-emerald-950'
-                                  : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50'
+                                  ? 'border-[var(--scms-accent-border)] bg-[var(--scms-accent-bg)] text-[var(--scms-text)]'
+                                  : 'border-[var(--scms-border)] bg-[var(--scms-surface-alt)] text-[var(--scms-text-secondary)] hover:border-[var(--scms-border-strong)] hover:text-[var(--scms-text)]'
                               }`}
                             >
                               <div className="min-w-0">
                                 <p className="truncate text-sm font-semibold">{sport.name}</p>
                                 {sport.description ? (
-                                  <p className="mt-0.5 line-clamp-1 text-[11px] text-slate-500">
+                                  <p className="mt-0.5 line-clamp-1 text-[11px] text-[var(--scms-text-muted)]">
                                     {sport.description}
                                   </p>
                                 ) : null}
                               </div>
                               <span
-                                className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border ${
+                                className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition-colors ${
                                   checked
-                                    ? 'border-emerald-600 bg-emerald-600 text-white'
-                                    : 'border-slate-300 bg-white'
+                                    ? 'border-[var(--scms-accent-hover)] bg-[var(--scms-accent)] text-[var(--scms-accent-ink)]'
+                                    : 'border-[var(--scms-border-strong)] bg-[var(--scms-surface)]'
                                 }`}
                               >
-                                {checked ? <Check className="h-3.5 w-3.5" /> : null}
+                                {checked ? <Check className="h-3.5 w-3.5 stroke-[3]" /> : null}
                               </span>
                             </button>
                           );
                         })}
                       </div>
 
-                      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
-                        <span className="text-xs text-slate-500">
+                      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--scms-border)] pt-4">
+                        <span className="text-xs text-[var(--scms-text-muted)]">
                           {hasUnsavedChanges
                             ? 'Bạn có thay đổi chưa lưu.'
                             : 'Danh sách phân công đã đồng bộ với máy chủ.'}
                         </span>
-                        <button
-                          type="button"
-                          disabled={!isCoachLoaded || !selectedCoach.isActive || !hasUnsavedChanges || saving}
+                        <Button
+                          variant="primary"
+                          size="sm"
+                          disabled={!isCoachLoaded || !selectedCoach.isActive || !hasUnsavedChanges}
+                          loading={saving}
                           onClick={() => void handleSaveAssignments()}
-                          className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white shadow-xs transition-colors hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-50"
+                          leftIcon={<Save className="h-3.5 w-3.5" />}
                         >
-                          {saving ? (
-                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                          ) : (
-                            <Save className="h-3.5 w-3.5" />
-                          )}
                           Lưu chuyên môn
-                        </button>
+                        </Button>
                       </div>
                     </div>
                   ) : (
                     <div className="space-y-3">
-                      <p className="text-xs font-bold tracking-wider text-slate-500 uppercase">
+                      <p className="text-xs font-bold tracking-wider text-[var(--scms-text-secondary)] uppercase">
                         Bộ môn đang phụ trách
                       </p>
                       {activeAssignedSports.length === 0 ? (
-                        <p className="rounded-xl border border-dashed border-slate-200 p-4 text-xs text-slate-500">
+                        <p className="rounded-[var(--scms-radius-card)] border border-dashed border-[var(--scms-border-strong)] bg-[var(--scms-surface-alt)] p-4 text-xs text-[var(--scms-text-muted)]">
                           Huấn luyện viên này chưa được phân công bộ môn nào.
                         </p>
                       ) : (
@@ -559,7 +574,7 @@ export function CoachSpecializationsSection({
                           {activeAssignedSports.map((sport) => (
                             <span
                               key={sport.id}
-                              className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800"
+                              className="inline-flex items-center gap-1.5 rounded-full border border-[var(--scms-accent-border)] bg-[var(--scms-accent-bg)] px-3 py-1.5 text-xs font-semibold text-[var(--scms-accent-text)]"
                             >
                               <CheckCircle2 className="h-3.5 w-3.5" />
                               {sport.name}
@@ -572,10 +587,10 @@ export function CoachSpecializationsSection({
 
                   {/* Quick staff qualification verification */}
                   {isStaff && sports.length > 0 ? (
-                    <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
-                      <p className="flex items-center gap-1.5 text-xs font-bold text-slate-800">
-                        <ShieldCheck className="h-4 w-4 text-emerald-600" />
-                        Kiểm tra nhanh điều kiện phân công lớp (Staff API)
+                    <div className="rounded-[var(--scms-radius-card)] border border-[var(--scms-border)] bg-[var(--scms-surface-alt)] p-4">
+                      <p className="flex items-center gap-1.5 text-xs font-bold text-[var(--scms-text)]">
+                        <ShieldCheck className="h-4 w-4 text-[var(--scms-accent-text)]" />
+                        Kiểm tra nhanh điều kiện phân công lớp
                       </p>
                       <div className="mt-2.5 flex flex-wrap items-center gap-2">
                         <select
@@ -584,7 +599,8 @@ export function CoachSpecializationsSection({
                             setCheckSportId(e.target.value);
                             setQualificationResult(null);
                           }}
-                          className="min-w-[180px] flex-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-800 focus:border-emerald-500 focus:outline-none"
+                          aria-label="Chọn bộ môn để kiểm tra chuyên môn"
+                          className="scms-select min-w-[180px] flex-1"
                         >
                           {sports.map((s) => (
                             <option key={s.id} value={s.id}>
@@ -592,31 +608,33 @@ export function CoachSpecializationsSection({
                             </option>
                           ))}
                         </select>
-                        <button
-                          type="button"
+                        <Button
+                          variant="secondary"
+                          size="sm"
                           onClick={() => void handleQuickQualificationCheck()}
-                          disabled={checkingQualification || !checkSportId}
-                          className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+                          disabled={!checkSportId}
+                          loading={checkingQualification}
                         >
-                          {checkingQualification ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
                           Kiểm tra
-                        </button>
+                        </Button>
                       </div>
 
                       {qualificationResult !== null ? (
                         <div
                           className={`mt-2.5 flex items-center gap-2 text-xs font-semibold ${
-                            qualificationResult ? 'text-emerald-700' : 'text-rose-700'
+                            qualificationResult
+                              ? 'text-[var(--scms-success-text)]'
+                              : 'text-[var(--scms-danger-text)]'
                           }`}
                         >
                           {qualificationResult ? (
                             <>
-                              <CheckCircle2 className="h-4 w-4" />
+                              <CheckCircle2 className="h-4 w-4 shrink-0" />
                               Đủ chuyên môn — HLV được phép mở và giảng dạy lớp ở bộ môn này.
                             </>
                           ) : (
                             <>
-                              <XCircle className="h-4 w-4" />
+                              <XCircle className="h-4 w-4 shrink-0" />
                               Chưa đủ chuyên môn — không thể phân công HLV cho bộ môn này.
                             </>
                           )}
@@ -626,7 +644,7 @@ export function CoachSpecializationsSection({
                   ) : null}
                 </div>
               )}
-            </div>
+            </SectionCard>
           </div>
         </div>
       )}
