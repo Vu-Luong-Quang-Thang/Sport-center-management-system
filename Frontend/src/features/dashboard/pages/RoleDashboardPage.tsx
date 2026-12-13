@@ -18,7 +18,6 @@ import {
 } from 'lucide-react';
 import { Button, PageHeader, SectionCard, StatusBadge } from '@/components/ui';
 import { authApi, useAuth } from '@/features/auth';
-import { getApiBaseUrl } from '@/lib/env';
 import { ROLE_LABELS, USER_ROLES, type UserRole } from '@/lib/roles';
 
 interface RoleDashboardPageProps {
@@ -42,105 +41,105 @@ interface RoleSummaryConfig {
 
 const ROLE_SUMMARIES: Record<UserRole, RoleSummaryConfig> = {
   [USER_ROLES.CENTER_MANAGER]: {
-    eyebrow: 'S11 · Quản lý trung tâm',
+    eyebrow: 'Quản lý trung tâm',
     headline: 'Bảng điều khiển Quản lý trung tâm',
     subtitle:
       'Giám sát nhân sự, gói tập, bộ môn, cơ sở, lịch lớp, thanh toán và nhật ký vận hành toàn hệ thống.',
     primaryCta: { label: 'Quản lý Bộ môn & Cơ sở', to: '/catalog' },
     permissions: [
-      'Quản lý tài khoản nhân sự, HLV & hội viên (Flow 1)',
-      'Cấu hình bộ môn, cơ sở, gói tập & phê duyệt lịch lớp (Flow 2)',
-      'Theo dõi doanh thu, hóa đơn VNPay & nhật ký Audit (Flow 3)',
+      'Quản lý tài khoản nhân sự, HLV & hội viên',
+      'Cấu hình bộ môn, cơ sở, gói tập & phê duyệt lịch lớp',
+      'Theo dõi doanh thu, hóa đơn VNPay & nhật ký hệ thống',
     ],
     shortcuts: [
       {
         label: 'Quản lý tài khoản',
         desc: 'Tạo nhân sự, quản lý hồ sơ và trạng thái hoạt động.',
-        tag: 'Flow 1',
+        tag: 'Hội viên & Gói tập',
         to: '/users',
         icon: Users,
       },
       {
         label: 'Bộ môn & Cơ sở',
         desc: 'Cấu hình bộ môn, cơ sở, chuyên môn HLV và bảng giá.',
-        tag: 'Flow 2',
+        tag: 'Bộ môn & Lớp học',
         to: '/catalog',
         icon: Building2,
       },
       {
         label: 'Lịch lớp & Phê duyệt',
         desc: 'Tạo lớp định kỳ và duyệt đề xuất mở lớp từ HLV.',
-        tag: 'Flow 2',
+        tag: 'Bộ môn & Lớp học',
         to: '/scheduling',
         icon: CalendarDays,
       },
       {
         label: 'Gói tập & Hội viên',
         desc: 'Quản lý danh mục gói tập và vòng đời đăng ký.',
-        tag: 'Flow 1',
+        tag: 'Hội viên & Gói tập',
         to: '/memberships',
         icon: CreditCard,
       },
       {
         label: 'Thanh toán & Hóa đơn',
         desc: 'Theo dõi hóa đơn, thanh toán VNPay và in biên nhận.',
-        tag: 'Flow 3',
+        tag: 'Thanh toán & Báo cáo',
         to: '/payments',
         icon: Receipt,
       },
       {
         label: 'Báo cáo & Nhật ký',
-        desc: 'Xem nhật ký hệ thống (Audit Logs) và báo cáo điều hành.',
-        tag: 'Flow 3',
+        desc: 'Xem nhật ký hệ thống và báo cáo điều hành.',
+        tag: 'Thanh toán & Báo cáo',
         to: '/reports',
         icon: BarChart3,
       },
     ],
   },
   [USER_ROLES.RECEPTIONIST]: {
-    eyebrow: 'S12 · Quầy lễ tân',
+    eyebrow: 'Quầy lễ tân',
     headline: 'Không gian làm việc Lễ tân',
     subtitle:
       'Hỗ trợ đăng ký hội viên tại quầy, thu phí gói tập, xuất biên nhận và theo dõi lịch lớp trong ngày.',
     primaryCta: { label: 'Đăng ký khách tại quầy', to: '/front-desk' },
     permissions: [
-      'Đăng ký tài khoản và kích hoạt gói tập tại quầy (Flow 1)',
-      'Tra cứu lịch lớp, sĩ số học viên và danh sách chờ (Flow 2)',
-      'Thu tiền hóa đơn, đối soát VNPay và in biên nhận (Flow 3)',
+      'Đăng ký tài khoản và kích hoạt gói tập tại quầy',
+      'Tra cứu lịch lớp, sĩ số học viên và danh sách chờ',
+      'Thu tiền hóa đơn, đối soát VNPay và in biên nhận',
     ],
     shortcuts: [
       {
         label: 'Đăng ký tại quầy',
         desc: 'Tạo tài khoản và đăng ký gói tập nhanh cho khách đến quầy.',
-        tag: 'Flow 1',
+        tag: 'Hội viên & Gói tập',
         to: '/front-desk',
         icon: UserCheck,
       },
       {
         label: 'Thanh toán & Hóa đơn',
         desc: 'Theo dõi hóa đơn, thu tiền và in biên nhận cho hội viên.',
-        tag: 'Flow 3',
+        tag: 'Thanh toán & Báo cáo',
         to: '/payments',
         icon: Receipt,
       },
       {
         label: 'Hồ sơ & Gói tập',
         desc: 'Tra cứu gói tập, gia hạn hoặc hỗ trợ hủy gói hội viên.',
-        tag: 'Flow 1',
+        tag: 'Hội viên & Gói tập',
         to: '/memberships',
         icon: CreditCard,
       },
       {
         label: 'Đặt lớp & Lịch học',
         desc: 'Xem lịch lớp hoạt động và danh sách sĩ số từng buổi.',
-        tag: 'Flow 2',
+        tag: 'Bộ môn & Lớp học',
         to: '/bookings',
         icon: ShieldCheck,
       },
       {
         label: 'Bộ môn & Cơ sở',
         desc: 'Tra cứu danh mục bộ môn và thông tin cơ sở tập luyện.',
-        tag: 'Flow 2',
+        tag: 'Bộ môn & Lớp học',
         to: '/catalog',
         icon: Building2,
       },
@@ -154,35 +153,35 @@ const ROLE_SUMMARIES: Record<UserRole, RoleSummaryConfig> = {
     ],
   },
   [USER_ROLES.COACH]: {
-    eyebrow: 'S13 · Huấn luyện viên',
+    eyebrow: 'Huấn luyện viên',
     headline: 'Không gian Huấn luyện viên',
     subtitle:
       'Theo dõi lịch giảng dạy theo tuần, đề xuất mở lớp mới và kiểm tra danh sách học viên đã xác nhận.',
     primaryCta: { label: 'Xem lịch dạy & đề xuất', to: '/scheduling' },
     permissions: [
-      'Gửi đề xuất mở lớp mới theo chuyên môn được phân công (Flow 2)',
-      'Theo dõi lịch giảng dạy và sĩ số học viên xác nhận (Flow 2)',
+      'Gửi đề xuất mở lớp mới theo chuyên môn được phân công',
+      'Theo dõi lịch giảng dạy và sĩ số học viên xác nhận',
       'Xem thông tin bộ môn, cơ sở và cập nhật bảo mật tài khoản',
     ],
     shortcuts: [
       {
         label: 'Lịch lớp & Đề xuất',
         desc: 'Gửi đề xuất mở lớp nhóm và theo dõi trạng thái phê duyệt.',
-        tag: 'Flow 2',
+        tag: 'Bộ môn & Lớp học',
         to: '/scheduling',
         icon: CalendarDays,
       },
       {
         label: 'Lịch dạy & Học viên',
         desc: 'Xem lịch giảng dạy theo tuần và sĩ số lớp đã xác nhận.',
-        tag: 'Flow 2',
+        tag: 'Bộ môn & Lớp học',
         to: '/bookings',
         icon: ShieldCheck,
       },
       {
         label: 'Bộ môn & Cơ sở',
         desc: 'Xem các bộ môn phụ trách và thông tin cơ sở tập luyện.',
-        tag: 'Flow 2',
+        tag: 'Bộ môn & Lớp học',
         to: '/catalog',
         icon: Building2,
       },
@@ -210,28 +209,28 @@ const ROLE_SUMMARIES: Record<UserRole, RoleSummaryConfig> = {
       {
         label: 'Đặt lớp & Lịch học',
         desc: 'Đặt chỗ lớp nhóm theo bộ môn, tham gia danh sách chờ và theo dõi lịch tập của bạn.',
-        tag: 'Flow 2',
+        tag: 'Bộ môn & Lớp học',
         to: '/bookings',
         icon: ShieldCheck,
       },
       {
         label: 'Hồ sơ & Gói tập',
         desc: 'Xem gói tập đang hiệu lực, nâng cấp hoặc gia hạn chu kỳ thành viên.',
-        tag: 'Flow 1',
+        tag: 'Hội viên & Gói tập',
         to: '/memberships',
         icon: CreditCard,
       },
       {
         label: 'Thanh toán & VNPay',
         desc: 'Theo dõi hóa đơn, thanh toán online qua cổng VNPay và in biên nhận.',
-        tag: 'Flow 3',
+        tag: 'Thanh toán & Báo cáo',
         to: '/payments',
         icon: Receipt,
       },
       {
         label: 'Bộ môn & Cơ sở',
         desc: 'Khám phá danh sách bộ môn, địa chỉ cơ sở và khung giờ hoạt động.',
-        tag: 'Flow 2',
+        tag: 'Bộ môn & Lớp học',
         to: '/catalog',
         icon: Building2,
       },
@@ -326,14 +325,14 @@ export function RoleDashboardPage({ expectedRole }: RoleDashboardPageProps) {
                 type="button"
                 onClick={handleRefreshProfile}
                 disabled={refreshing}
-                title="Đồng bộ thông tin /api/auth/me"
+                title="Làm mới thông tin tài khoản"
                 className="inline-flex h-[42px] items-center gap-1.5 rounded-[2px] border border-white/20 px-3.5 text-xs font-semibold text-white/80 transition-colors hover:border-white/50 hover:text-white disabled:opacity-50"
               >
                 <RefreshCw
                   className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`}
                   aria-hidden="true"
                 />
-                <span className="hidden sm:inline">Đồng bộ</span>
+                <span className="hidden sm:inline">Làm mới</span>
               </button>
             </div>
           </div>
@@ -353,28 +352,28 @@ export function RoleDashboardPage({ expectedRole }: RoleDashboardPageProps) {
 
           <div className="rounded-[2px] border border-[#0A0806]/15 bg-white p-5">
             <p className="font-mono text-[11px] font-bold tracking-[0.16em] text-[#5F5A52] uppercase">
-              Phiên đăng nhập JWT
+              Trạng thái tài khoản
             </p>
             <p className="font-display mt-2 text-2xl font-extrabold text-[#0A0806] uppercase">
               Đang hoạt động
             </p>
             <p className="mt-1 truncate text-xs text-[#3A3631] tabular-nums">
-              Hết hạn: {sessionExpiryText}
+              Phiên làm việc đến {sessionExpiryText}
             </p>
           </div>
 
           <div className="rounded-[2px] border border-[#0A0806]/15 bg-white p-5">
             <div className="flex items-center justify-between gap-2">
               <p className="font-mono text-[11px] font-bold tracking-[0.16em] text-[#5F5A52] uppercase">
-                Kết nối hệ thống
+                Giờ mở cửa trung tâm
               </p>
               <StatusBadge
                 label={
                   apiOnline === 'online'
-                    ? 'Healthy'
+                    ? 'Sẵn sàng'
                     : apiOnline === 'offline'
-                      ? 'Offline'
-                      : 'Checking'
+                      ? 'Bảo trì'
+                      : 'Đang tải'
                 }
                 tone={
                   apiOnline === 'online'
@@ -385,18 +384,16 @@ export function RoleDashboardPage({ expectedRole }: RoleDashboardPageProps) {
                 }
               />
             </div>
-            <p className="font-display mt-2 text-2xl font-extrabold text-[#0A0806] uppercase">
-              {apiOnline === 'online'
-                ? 'Đã kết nối API'
-                : apiOnline === 'offline'
-                  ? 'Chưa phản hồi'
-                  : 'Đang kiểm tra...'}
+            <p className="font-display mt-2 text-2xl font-extrabold text-[#0A0806] uppercase tabular-nums">
+              05:30 – 22:00
             </p>
-            <p className="mt-1 truncate font-mono text-[11px] text-[#5F5A52]">{getApiBaseUrl()}</p>
+            <p className="mt-1 truncate text-xs text-[#5F5A52]">
+              Phục vụ tất cả các ngày trong tuần
+            </p>
           </div>
         </div>
 
-        {/* Structured 2-Column Quick Actions (Flow 1–3) */}
+        {/* Structured 2-Column Quick Actions */}
         <section className="space-y-4">
           <div className="flex items-end justify-between border-b border-[#0A0806]/15 pb-3">
             <div>
@@ -404,7 +401,7 @@ export function RoleDashboardPage({ expectedRole }: RoleDashboardPageProps) {
                 Tiện ích hội viên
               </p>
               <h2 className="font-display text-2xl font-extrabold tracking-wide text-[#0A0806] uppercase">
-                Truy cập nhanh Flow 1 – Flow 3
+                Truy cập nhanh tiện ích
               </h2>
             </div>
             <span className="font-mono text-xs font-bold text-[#5F5A52]">
@@ -437,7 +434,7 @@ export function RoleDashboardPage({ expectedRole }: RoleDashboardPageProps) {
                       <Icon className="h-5 w-5" aria-hidden="true" />
                     </div>
                     <span
-                      className={`rounded-[2px] px-2.5 py-1 font-mono text-[10px] font-bold tracking-wider uppercase ${
+                      className={`shrink-0 rounded-[2px] px-2.5 py-1 font-mono text-[10px] font-bold tracking-wider whitespace-nowrap uppercase ${
                         isFeatured
                           ? 'bg-white/10 text-[#D6FF68]'
                           : 'bg-[#EBE8E0] text-[#3A3631]'
@@ -499,7 +496,7 @@ export function RoleDashboardPage({ expectedRole }: RoleDashboardPageProps) {
               loading={refreshing}
               leftIcon={<RefreshCw className="h-4 w-4" aria-hidden="true" />}
             >
-              Đồng bộ /api/auth/me
+              Làm mới dữ liệu
             </Button>
             <Link
               to={content.primaryCta.to}
@@ -569,7 +566,7 @@ export function RoleDashboardPage({ expectedRole }: RoleDashboardPageProps) {
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0 space-y-1.5">
               <p className="text-xs font-semibold tracking-wide text-[var(--scms-text-muted)] uppercase">
-                Phiên xác thực JWT
+                Phiên làm việc
               </p>
               <p className="text-lg leading-snug font-extrabold tracking-tight break-words text-[var(--scms-text)] xl:text-xl">
                 Đang hoạt động
@@ -601,13 +598,13 @@ export function RoleDashboardPage({ expectedRole }: RoleDashboardPageProps) {
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0 space-y-1.5">
               <p className="text-xs font-semibold tracking-wide text-[var(--scms-text-muted)] uppercase">
-                Trạng thái Backend API
+                Trạng thái hệ thống
               </p>
               <p className="text-lg leading-snug font-extrabold tracking-tight break-words text-[var(--scms-text)] xl:text-xl">
                 {apiOnline === 'online'
-                  ? 'Đã kết nối'
+                  ? 'Hoạt động ổn định'
                   : apiOnline === 'offline'
-                    ? 'Chưa phản hồi'
+                    ? 'Gián đoạn kết nối'
                     : 'Đang kiểm tra...'}
               </p>
             </div>
@@ -633,13 +630,14 @@ export function RoleDashboardPage({ expectedRole }: RoleDashboardPageProps) {
                     : 'border-[var(--scms-border)] bg-[var(--scms-surface-alt)] text-[var(--scms-text-secondary)]'
               }`}
             >
-              {apiOnline === 'online' ? 'Healthy' : apiOnline === 'offline' ? 'Offline' : 'Checking'}
+              {apiOnline === 'online'
+                ? 'Sẵn sàng'
+                : apiOnline === 'offline'
+                  ? 'Ngắt kết nối'
+                  : 'Đang tải'}
             </span>
-            <p
-              title={getApiBaseUrl()}
-              className="truncate font-mono text-xs text-[var(--scms-text-muted)]"
-            >
-              {getApiBaseUrl()}
+            <p className="truncate text-xs text-[var(--scms-text-muted)]">
+              Đồng bộ thời gian thực
             </p>
           </div>
         </div>
@@ -667,7 +665,7 @@ export function RoleDashboardPage({ expectedRole }: RoleDashboardPageProps) {
                       <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--scms-accent-border)] bg-[var(--scms-accent-bg)] text-[var(--scms-accent-text)] transition-colors group-hover:bg-[var(--scms-accent)] group-hover:text-[var(--scms-accent-ink)]">
                         <Icon className="h-5 w-5" aria-hidden="true" />
                       </div>
-                      <span className="rounded-full border border-[var(--scms-border)] bg-[var(--scms-surface)] px-2.5 py-0.5 text-[10px] font-bold tracking-wider text-[var(--scms-text-muted)] uppercase">
+                      <span className="shrink-0 rounded-full border border-[var(--scms-border)] bg-[var(--scms-surface)] px-2.5 py-0.5 text-[10px] font-bold tracking-wider whitespace-nowrap text-[var(--scms-text-muted)] uppercase">
                         {item.tag}
                       </span>
                     </div>
@@ -696,7 +694,7 @@ export function RoleDashboardPage({ expectedRole }: RoleDashboardPageProps) {
 
         <SectionCard
           title="Phạm vi quyền hạn & Bảo mật"
-          subtitle="Tóm tắt quyền RBAC của phiên hiện tại"
+          subtitle="Tóm tắt phạm vi công việc theo vai trò"
           className="lg:col-span-4"
         >
           <div className="space-y-5">
@@ -717,10 +715,10 @@ export function RoleDashboardPage({ expectedRole }: RoleDashboardPageProps) {
 
             <div className="rounded-xl border border-[var(--scms-border)] bg-[var(--scms-surface-alt)] p-4">
               <p className="text-[11px] font-bold tracking-wider text-[var(--scms-text-muted)] uppercase">
-                API Endpoint đang kết nối
+                Giờ vận hành trung tâm
               </p>
-              <p className="mt-1 truncate font-mono text-xs font-semibold text-[var(--scms-text)]">
-                {getApiBaseUrl()}
+              <p className="mt-1 text-xs font-semibold text-[var(--scms-text)]">
+                05:30 – 22:00 · Tất cả các ngày trong tuần
               </p>
               <div className="mt-3 flex items-center justify-between border-t border-[var(--scms-border)] pt-3">
                 <span className="text-xs text-[var(--scms-text-muted)]">Bảo mật tài khoản</span>

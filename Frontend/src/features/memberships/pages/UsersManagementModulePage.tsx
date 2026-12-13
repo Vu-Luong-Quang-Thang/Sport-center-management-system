@@ -242,9 +242,9 @@ export function UsersManagementModulePage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Flow 1 · Quản trị tài khoản"
+        eyebrow="Quản trị tài khoản & Nhân sự"
         title="Quản lý người dùng"
-        description="Tra cứu danh bạ trung tâm, điều chỉnh vai trò RBAC, quản lý trạng thái hoạt động và tạo tài khoản nhân viên."
+        description="Tra cứu danh bạ trung tâm, phân quyền vai trò nhân sự, quản lý trạng thái hoạt động và tạo tài khoản nhân viên."
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <Button

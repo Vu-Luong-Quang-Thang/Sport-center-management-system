@@ -334,7 +334,7 @@ export function MembershipsModulePage() {
     try {
       setSelectedPackage(await membershipApi.getPackage(pkg.id));
     } catch (err) {
-      setError(err instanceof Error ? err : 'Không tải được chi tiết package.');
+      setError(err instanceof Error ? err : 'Không tải được chi tiết gói tập.');
     } finally {
       setLoadingPackageId(null);
     }
@@ -376,12 +376,12 @@ export function MembershipsModulePage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow={isMember ? 'Hội viên SmartGym · Gói tập' : 'Flow 1 · Hội viên & Gói tập'}
+        eyebrow={isMember ? 'Hội viên SmartGym · Gói tập' : 'Quản lý Hội viên & Gói tập'}
         title={isMember ? 'Gói hội viên & Thẻ tập' : 'Hồ sơ và gói hội viên'}
         description={
           isMember
             ? 'Khám phá gói tập phù hợp mục tiêu, quản lý thẻ hội viên đang hiệu lực và cập nhật hồ sơ cá nhân.'
-            : 'Quản lý hồ sơ cá nhân, khám phá và đăng ký gói tập, theo dõi gia hạn hoặc quản trị danh mục package.'
+            : 'Quản lý hồ sơ cá nhân, khám phá và đăng ký gói tập, theo dõi gia hạn hoặc quản trị danh mục gói tập.'
         }
         actions={
           <div className="flex flex-wrap items-center gap-2">
@@ -639,7 +639,9 @@ export function MembershipsModulePage() {
                                 <Sparkles className="h-3 w-3" aria-hidden="true" />
                                 Phổ biến nhất
                               </span>
-                              <span className="font-mono text-[11px] text-white/55">#{pkg.id}</span>
+                              <span className="shrink-0 font-mono text-[11px] whitespace-nowrap text-white/55">
+                                #{pkg.id}
+                              </span>
                             </div>
 
                             <p className="mt-4 text-[11px] font-bold tracking-[0.14em] text-[#D6FF68] uppercase">
@@ -768,10 +770,13 @@ export function MembershipsModulePage() {
                       >
                         <div>
                           <div className="flex items-center justify-between gap-2">
-                            <span className="text-[11px] font-bold tracking-[0.14em] text-[var(--scms-accent-text)] uppercase">
+                            <span
+                              title={PACKAGE_TYPE_LABELS[pkg.packageType] ?? pkg.packageType}
+                              className="min-w-0 truncate text-[11px] font-bold tracking-[0.14em] text-[var(--scms-accent-text)] uppercase"
+                            >
                               {PACKAGE_TYPE_LABELS[pkg.packageType] ?? pkg.packageType}
                             </span>
-                            <span className="font-mono text-[11px] text-[var(--scms-text-muted)]">
+                            <span className="shrink-0 font-mono text-[11px] whitespace-nowrap text-[var(--scms-text-muted)]">
                               #{pkg.id}
                             </span>
                           </div>
@@ -912,20 +917,21 @@ export function MembershipsModulePage() {
                         ) : null}
 
                         <div>
-                          <div className="flex items-start justify-between gap-3">
-                            <div className="min-w-0">
-                              <div className="flex flex-wrap items-center gap-2">
-                                <span className="text-[11px] font-bold tracking-wider text-[var(--scms-accent-text)] uppercase">
-                                  {PACKAGE_TYPE_LABELS[pkg.packageType] ?? pkg.packageType}
-                                </span>
-                                <span className="font-mono text-[11px] text-[var(--scms-text-muted)]">
-                                  #{pkg.id}
-                                </span>
-                              </div>
-                              <h3 className="mt-1 text-lg font-extrabold tracking-tight text-[var(--scms-text)]">
-                                {pkg.name}
-                              </h3>
-                            </div>
+                          <div className="flex items-center justify-between gap-2">
+                            <span
+                              title={PACKAGE_TYPE_LABELS[pkg.packageType] ?? pkg.packageType}
+                              className="min-w-0 truncate text-[11px] font-bold tracking-wider text-[var(--scms-accent-text)] uppercase"
+                            >
+                              {PACKAGE_TYPE_LABELS[pkg.packageType] ?? pkg.packageType}
+                            </span>
+                            <span className="shrink-0 font-mono text-[11px] whitespace-nowrap text-[var(--scms-text-muted)]">
+                              #{pkg.id}
+                            </span>
+                          </div>
+                          <div className="mt-1.5 flex items-start justify-between gap-2">
+                            <h3 className="min-w-0 text-lg font-extrabold tracking-tight text-[var(--scms-text)]">
+                              {pkg.name}
+                            </h3>
                             <StatusBadge
                               label={pkg.isActive ? 'Đang mở bán' : 'Tạm ngưng'}
                               tone={pkg.isActive ? 'lime' : 'amber'}
@@ -1056,7 +1062,7 @@ export function MembershipsModulePage() {
                                   onClick={() =>
                                     void runAction(
                                       () => membershipApi.suspendPackage(pkg.id),
-                                      `Đã tạm ngưng package ${pkg.id}.`,
+                                      `Đã tạm ngưng gói tập ${pkg.name}.`,
                                     )
                                   }
                                 >
@@ -1072,7 +1078,7 @@ export function MembershipsModulePage() {
                                   onClick={() =>
                                     void runAction(
                                       () => membershipApi.reactivatePackage(pkg.id),
-                                      `Đã kích hoạt lại package ${pkg.id}.`,
+                                      `Đã kích hoạt lại gói tập ${pkg.name}.`,
                                     )
                                   }
                                 >
@@ -1087,12 +1093,12 @@ export function MembershipsModulePage() {
                                 onClick={() => {
                                   if (
                                     window.confirm(
-                                      `Xóa package ${pkg.id}? Nếu package đã được đăng ký, Backend sẽ tự soft-disable; nếu chưa dùng, có thể xóa cứng.`,
+                                      `Xóa gói tập ${pkg.name} (${pkg.id})? Nếu gói đã được đăng ký, hệ thống sẽ tự động tạm ngưng bán để bảo toàn lịch sử; nếu chưa có hội viên sử dụng, gói sẽ được xóa hoàn toàn.`,
                                     )
                                   ) {
                                     void runAction(
                                       () => membershipApi.deletePackage(pkg.id),
-                                      `Đã xử lý xóa package ${pkg.id}.`,
+                                      `Đã xử lý xóa gói tập ${pkg.name}.`,
                                     );
                                   }
                                 }}
@@ -1157,7 +1163,7 @@ export function MembershipsModulePage() {
                           <div className="space-y-2 pl-2">
                             <div className="flex flex-wrap items-center gap-2.5">
                               <h3 className="font-display text-xl font-extrabold tracking-tight text-white uppercase">
-                                {sub.packageName ?? sub.packageId ?? 'Gói đã lưu snapshot'}
+                                {sub.packageName ?? sub.packageId ?? 'Gói hội viên đã lưu'}
                               </h3>
                               <span className="inline-flex items-center gap-1.5 rounded-[2px] bg-[#D6FF68] px-2.5 py-0.5 text-[11px] font-extrabold tracking-wider text-[#0A0806] uppercase">
                                 <span
@@ -1255,7 +1261,7 @@ export function MembershipsModulePage() {
                         <div className="space-y-1.5">
                           <div className="flex flex-wrap items-center gap-2.5">
                             <h3 className="text-base font-bold text-[var(--scms-text)]">
-                              {sub.packageName ?? sub.packageId ?? 'Gói đã lưu snapshot'}
+                              {sub.packageName ?? sub.packageId ?? 'Gói hội viên đã lưu'}
                             </h3>
                             <StatusBadge label={statusMeta.label} tone={statusMeta.tone} />
                           </div>

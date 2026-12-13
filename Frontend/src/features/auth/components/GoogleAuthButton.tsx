@@ -224,12 +224,17 @@ export function GoogleAuthButton({
           >
             <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
             <p>
-              Đăng nhập Google chưa được kích hoạt trên môi trường này. Hãy khai báo biến{' '}
-              <code className="rounded bg-black/10 px-1 py-0.5 font-mono text-[11px]">
-                VITE_GOOGLE_CLIENT_ID
-              </code>{' '}
-              trong <code className="font-mono text-[11px]">Frontend/.env</code> khớp với{' '}
-              <code className="font-mono text-[11px]">Google:ClientId</code> của Backend để sử dụng.
+              Đăng nhập bằng Google hiện chưa được kích hoạt trên hệ thống.
+              {import.meta.env.DEV ? (
+                <>
+                  {' '}
+                  (DEV: khai báo biến{' '}
+                  <code className="rounded bg-black/10 px-1 py-0.5 font-mono text-[11px]">
+                    VITE_GOOGLE_CLIENT_ID
+                  </code>{' '}
+                  trong <code className="font-mono text-[11px]">Frontend/.env</code> để kích hoạt.)
+                </>
+              ) : null}
             </p>
           </div>
         ) : null}

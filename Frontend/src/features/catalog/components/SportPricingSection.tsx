@@ -159,7 +159,7 @@ export function SportPricingSection({ isManager, isMember = false }: SportPricin
               return (
                 <div
                   key={pkg.packageId}
-                  className="flex flex-col justify-between rounded-[var(--scms-radius-card)] border-2 border-[#0A0806] bg-[#0A0806] p-6 text-white shadow-[var(--scms-shadow-card)] transition-transform duration-150 hover:-translate-y-0.5"
+                  className="flex flex-col justify-between rounded-[var(--scms-radius-card)] border-2 border-[var(--scms-accent)]/60 bg-[#0A0806] p-6 text-white shadow-[var(--scms-shadow-card)] transition-transform duration-150 hover:-translate-y-0.5"
                 >
                   <div>
                     <div className="flex items-start justify-between gap-2">

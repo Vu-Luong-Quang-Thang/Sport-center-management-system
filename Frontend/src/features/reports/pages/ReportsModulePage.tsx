@@ -274,7 +274,7 @@ export function ReportsModulePage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow={`Flow 3 · ${currentDateStr}`}
+        eyebrow={`Báo cáo & Phân tích · ${currentDateStr}`}
         title="Báo cáo & Nhật ký hệ thống"
         description="Trung tâm phân tích doanh thu thực thu, tăng trưởng hội viên, hiệu suất lớp học, đối soát đặt lớp và nhật ký kiểm toán toàn trung tâm."
         actions={

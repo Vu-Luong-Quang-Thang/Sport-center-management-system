@@ -7,7 +7,6 @@ import {
   Save,
   Search,
   ShieldCheck,
-  Star,
   UserCheck,
   XCircle,
 } from 'lucide-react';
@@ -408,12 +407,6 @@ export function CoachSpecializationsSection({
                       {coach.experienceYears !== null ? (
                         <span className="tabular-nums">{coach.experienceYears} năm KN</span>
                       ) : null}
-                      {coach.rating !== null ? (
-                        <span className="inline-flex items-center gap-1 font-semibold tabular-nums text-[var(--scms-warn-text)]">
-                          <Star className="h-3 w-3 fill-current text-[var(--scms-warn)]" />
-                          {coach.rating.toFixed(1)}
-                        </span>
-                      ) : null}
                     </div>
                   </button>
                 );
@@ -597,7 +590,7 @@ export function CoachSpecializationsSection({
                     <div className="rounded-[var(--scms-radius-card)] border border-[var(--scms-border)] bg-[var(--scms-surface-alt)] p-4">
                       <p className="flex items-center gap-1.5 text-xs font-bold text-[var(--scms-text)]">
                         <ShieldCheck className="h-4 w-4 text-[var(--scms-accent-text)]" />
-                        Kiểm tra nhanh điều kiện phân công lớp (Staff API)
+                        Kiểm tra nhanh điều kiện phân công lớp
                       </p>
                       <div className="mt-2.5 flex flex-wrap items-center gap-2">
                         <select

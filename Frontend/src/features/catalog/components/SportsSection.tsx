@@ -7,7 +7,6 @@ import {
   Power,
   RefreshCw,
   Search,
-  Star,
   Tag,
   Trash2,
   Users,
@@ -615,12 +614,6 @@ export function SportsSection({ isManager, isMember = false, onDataChanged }: Sp
                           <div className="flex items-center gap-3 text-xs text-[var(--scms-text-secondary)]">
                             {coach.experienceYears !== null ? (
                               <span className="tabular-nums">{coach.experienceYears} năm KN</span>
-                            ) : null}
-                            {coach.rating !== null ? (
-                              <span className="inline-flex items-center gap-1 font-semibold tabular-nums text-[var(--scms-warn-text)]">
-                                <Star className="h-3.5 w-3.5 fill-current text-[var(--scms-warn)]" />
-                                {coach.rating.toFixed(1)}
-                              </span>
                             ) : null}
                           </div>
                         </div>

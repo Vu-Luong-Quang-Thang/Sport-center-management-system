@@ -207,7 +207,7 @@ export function ForgotPasswordPage() {
           <form onSubmit={handleVerifyOtp} className="space-y-4" noValidate>
             <AlertBanner
               variant="info"
-              message={`Nhập mã OTP đã gửi tới ${email.trim()}. Trong môi trường phát triển cục bộ, mã OTP được in trên log của Backend.`}
+              message={`Nhập mã OTP đã gửi tới ${email.trim()}. Nếu không thấy email trong Hộp thư đến, vui lòng kiểm tra thư mục Thư rác (Spam).`}
             />
 
             <div className="space-y-1.5">

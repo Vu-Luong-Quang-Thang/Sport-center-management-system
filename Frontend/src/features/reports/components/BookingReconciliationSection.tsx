@@ -387,13 +387,13 @@ export function BookingReconciliationSection({
             <AlertBanner
               variant="warning"
               title={`Phát hiện ${formatInteger(report.discrepancyClassesCount)} lớp có chênh lệch sĩ số`}
-              message="Giá trị current_enrolled trên bảng lớp học không khớp với tổng số booking chiếm chỗ (pending + confirmed). Vui lòng kiểm tra chi tiết ở bảng đối soát bên dưới."
+              message="Giá trị sĩ số ghi nhận trên lớp không khớp với tổng số lượt đặt chiếm chỗ (chờ xác nhận + đã xác nhận). Vui lòng kiểm tra chi tiết ở bảng đối soát bên dưới."
             />
           ) : (
             <AlertBanner
               variant="success"
               title="Dữ liệu đối soát sĩ số khớp 100%"
-              message={`Toàn bộ ${formatInteger(report.reconciliation.length)} lớp trong kỳ báo cáo đều có current_enrolled trùng khớp với tổng booking chiếm chỗ.`}
+              message={`Toàn bộ ${formatInteger(report.reconciliation.length)} lớp trong kỳ báo cáo đều có sĩ số ghi nhận trên lớp trùng khớp với tổng lượt đặt chiếm chỗ.`}
             />
           )}
 
@@ -522,8 +522,8 @@ export function BookingReconciliationSection({
 
           {/* Seat Reconciliation Table */}
           <SectionCard
-            title="Bảng đối soát sĩ số theo lớp (current_enrolled vs Booking chiếm chỗ)"
-            subtitle="So sánh cột current_enrolled trong bảng classes với tổng booking ở trạng thái chiếm chỗ."
+            title="Bảng đối soát sĩ số theo lớp (Sĩ số ghi nhận trên lớp vs Booking chiếm chỗ)"
+            subtitle="So sánh sĩ số ghi nhận trên lớp với tổng số lượt đặt ở trạng thái chiếm chỗ."
             actions={
               <StatusBadge
                 label={`${formatInteger(filteredReconciliation.length)} lớp`}

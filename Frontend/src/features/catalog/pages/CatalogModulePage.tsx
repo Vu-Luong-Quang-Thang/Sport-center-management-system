@@ -95,7 +95,7 @@ export function CatalogModulePage() {
       ) : (
         <>
           <PageHeader
-            eyebrow="Flow 2 · Danh mục & Bảng giá"
+            eyebrow="Danh mục & Bảng giá"
             title="Bộ môn, Cơ sở & Chuyên môn HLV"
             description={
               isManager

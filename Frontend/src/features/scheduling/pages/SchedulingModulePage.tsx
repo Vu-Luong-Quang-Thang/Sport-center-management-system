@@ -41,7 +41,7 @@ export function SchedulingModulePage() {
       setFacilities(facilityList);
     } catch (err: unknown) {
       setRefError(
-        err instanceof ApiError ? err.message : 'Không thể tải danh mục bộ môn & cơ sở từ API.',
+        err instanceof ApiError ? err.message : 'Không thể tải danh mục bộ môn & cơ sở từ hệ thống.',
       );
     } finally {
       setLoadingRefs(false);
@@ -82,7 +82,7 @@ export function SchedulingModulePage() {
   const tabs = isManager
     ? [
         { to: '/scheduling', label: 'Lịch lớp & Quản lý', icon: CalendarDays, end: true },
-        { to: '/scheduling/create', label: 'Tạo lớp & Preview', icon: CalendarPlus, end: false },
+        { to: '/scheduling/create', label: 'Tạo lớp & Xem trước', icon: CalendarPlus, end: false },
         {
           to: '/scheduling/proposals',
           label: 'Duyệt đề xuất',
@@ -102,7 +102,7 @@ export function SchedulingModulePage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Flow 2 · Lịch lớp & Điều phối"
+        eyebrow="Lịch lớp & Điều phối"
         title="Quản lý Lịch lớp, Xem trước & Đề xuất mở lớp"
         description={
           isManager

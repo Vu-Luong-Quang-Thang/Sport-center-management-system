@@ -324,7 +324,7 @@ export function ScheduleBuilderForm({
               </select>
               {mode === 'coach' && qualifiedCoachSportIds && sportId && !qualifiedCoachSportIds.has(sportId) ? (
                 <p className="mt-1.5 text-[11px] font-medium text-[var(--scms-warn-text)]">
-                  Lưu ý: Tài khoản HLV của bạn chưa được gán chuyên môn bộ môn này; Backend sẽ từ chối nếu chưa phân công.
+                  Lưu ý: Tài khoản HLV của bạn chưa được gán chuyên môn bộ môn này. Hệ thống sẽ từ chối nếu huấn luyện viên chưa được phân công bộ môn này.
                 </p>
               ) : null}
             </div>

@@ -40,7 +40,7 @@ export function FrontDeskModulePage() {
         }
       })
       .catch((err) => {
-        setError(err instanceof Error ? err : 'Không tải được danh sách package.');
+        setError(err instanceof Error ? err : 'Không tải được danh sách gói tập.');
       })
       .finally(() => setLoadingPackages(false));
   }, []);
@@ -91,9 +91,9 @@ export function FrontDeskModulePage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Flow 1 · Quầy lễ tân"
+        eyebrow="Quầy lễ tân · Đăng ký hội viên"
         title="Đăng ký hội viên tại quầy"
-        description="Tạo tài khoản hội viên và kích hoạt subscription đồng thời qua một giao dịch duy nhất ở Backend. Không phát sinh mật khẩu mặc định."
+        description="Tạo tài khoản hội viên và kích hoạt gói tập đồng bộ ngay trong một thao tác duy nhất. Không phát sinh mật khẩu mặc định."
       />
 
       {error !== null ? (
@@ -292,7 +292,7 @@ export function FrontDeskModulePage() {
                       className="scms-select"
                     >
                       <option value="" disabled>
-                        {loadingPackages ? 'Đang tải danh sách package...' : 'Chọn package đang mở bán'}
+                        {loadingPackages ? 'Đang tải danh sách gói tập...' : 'Chọn gói tập đang mở bán'}
                       </option>
                       {packages.map((pkg) => (
                         <option key={pkg.id} value={pkg.id}>
@@ -337,7 +337,7 @@ export function FrontDeskModulePage() {
 
               <div className="flex flex-col gap-3 border-t border-[var(--scms-border)] pt-5 sm:flex-row sm:items-center sm:justify-between">
                 <p className="text-xs text-[var(--scms-text-muted)]">
-                  Tài khoản và subscription được tạo nguyên tử (atomic transaction).
+                  Tài khoản và gói hội viên được kích hoạt đồng bộ ngay trong một thao tác duy nhất.
                 </p>
                 <Button
                   type="submit"
@@ -347,7 +347,7 @@ export function FrontDeskModulePage() {
                   disabled={loadingPackages || packages.length === 0}
                   leftIcon={<UserPlus className="h-4 w-4" />}
                 >
-                  {submitting ? 'Đang tạo hội viên...' : 'Tạo hội viên & subscription'}
+                  {submitting ? 'Đang tạo hội viên...' : 'Tạo hội viên & kích hoạt gói'}
                 </Button>
               </div>
             </form>
