@@ -1,10 +1,13 @@
 import { AuthProvider } from '@/features/auth';
+import { ThemeProvider } from '@/lib/theme';
 import { AppRouter } from '@/routes/AppRouter';
 
 export function App() {
   return (
-    <AuthProvider>
-      <AppRouter />
-    </AuthProvider>
+    <ThemeProvider>
+      <AuthProvider>
+        <AppRouter />
+      </AuthProvider>
+    </ThemeProvider>
   );
 }

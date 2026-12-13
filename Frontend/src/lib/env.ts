@@ -16,3 +16,8 @@ export function getApiBaseUrl(): string {
   const deployUrl = import.meta.env.VITE_DEPLOY_API_URL?.trim();
   return trimTrailingSlash(deployUrl || DEFAULT_LOCAL_API_URL);
 }
+
+export function getGoogleClientId(): string {
+  const env = import.meta.env as Record<string, string | undefined>;
+  return env.VITE_GOOGLE_CLIENT_ID?.trim() ?? '';
+}
