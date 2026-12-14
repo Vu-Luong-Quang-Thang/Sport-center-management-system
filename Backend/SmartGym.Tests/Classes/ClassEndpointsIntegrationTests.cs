@@ -489,6 +489,12 @@ public sealed class ClassEndpointsIntegrationTests
             return Task.FromResult<IReadOnlyDictionary<Guid, string>>(result);
         }
 
+        public Task<IReadOnlyDictionary<Guid, RoomReference>> GetRoomsAsync(
+            IReadOnlyCollection<Guid> roomIds,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyDictionary<Guid, RoomReference>>(
+                new Dictionary<Guid, RoomReference>());
+
         public Task<IReadOnlyList<EnrolledMemberSummary>> GetEnrolledMembersAsync(
             Guid classId,
             CancellationToken cancellationToken = default) =>

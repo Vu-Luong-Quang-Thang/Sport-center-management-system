@@ -47,10 +47,25 @@ public sealed partial class GroupClass
     public bool IsBookable => Status && ApprovalStatus == "approved" && ScheduleTime > DateTimeOffset.UtcNow;
     public bool HasAvailableSeat => IsBookable && CurrentEnrolled < Capacity;
 
+    public int GetEffectiveBookingCapacity(int? roomMaxCapacity) =>
+        roomMaxCapacity.HasValue
+            ? Math.Min(Capacity, Math.Max(0, roomMaxCapacity.Value))
+            : Capacity;
+
+    public bool HasAvailableSeatWithin(int? roomMaxCapacity) =>
+        IsBookable && CurrentEnrolled < GetEffectiveBookingCapacity(roomMaxCapacity);
+
     public void ReserveSeat()
     {
         if (!HasAvailableSeat)
             throw new InvalidOperationException("The class has no available seats.");
+        CurrentEnrolled++;
+    }
+
+    public void ReserveSeatWithin(int? roomMaxCapacity)
+    {
+        if (!HasAvailableSeatWithin(roomMaxCapacity))
+            throw new InvalidOperationException("The class or assigned room has no available seats.");
         CurrentEnrolled++;
     }
 

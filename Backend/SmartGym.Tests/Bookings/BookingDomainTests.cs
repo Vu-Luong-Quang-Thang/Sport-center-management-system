@@ -37,6 +37,16 @@ public sealed class BookingDomainTests
     }
 
     [Fact]
+    public void GroupClass_UsesLowerRoomCapacityAsBookingLimit()
+    {
+        var groupClass = CreateClass(capacity: 15);
+
+        Assert.Equal(10, groupClass.GetEffectiveBookingCapacity(roomMaxCapacity: 10));
+        Assert.Equal(15, groupClass.GetEffectiveBookingCapacity(roomMaxCapacity: 20));
+        Assert.Equal(15, groupClass.GetEffectiveBookingCapacity(roomMaxCapacity: null));
+    }
+
+    [Fact]
     public void CancelledBooking_DoesNotOccupySeat()
     {
         var booking = new ClassBooking(

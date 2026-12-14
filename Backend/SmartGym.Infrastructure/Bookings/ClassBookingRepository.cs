@@ -73,11 +73,13 @@ public sealed class ClassBookingRepository(
         if (!groupClass.IsBookable)
             return new BookingResult(BookingOutcome.ClassUnavailable, classId);
 
+        var roomMaxCapacity = await GetRoomMaxCapacityAsync(groupClass, cancellationToken);
+
         BookingOutcome outcome;
         ClassBooking booking;
-        if (groupClass.HasAvailableSeat)
+        if (groupClass.HasAvailableSeatWithin(roomMaxCapacity))
         {
-            groupClass.ReserveSeat();
+            groupClass.ReserveSeatWithin(roomMaxCapacity);
             outcome = BookingOutcome.Confirmed;
             booking = ReuseOrCreate(existing, memberId, classId, subscriptionId, BookingStatus.Confirmed);
         }
@@ -119,7 +121,8 @@ public sealed class ClassBookingRepository(
         if (occupiedSeat)
         {
             groupClass.ReleaseSeat();
-            promotedMemberId = await PromoteFirstWaitingAsync(groupClass, cancellationToken);
+            var roomMaxCapacity = await GetRoomMaxCapacityAsync(groupClass, cancellationToken);
+            promotedMemberId = await PromoteFirstWaitingAsync(groupClass, roomMaxCapacity, cancellationToken);
         }
 
         await db.SaveChangesAsync(cancellationToken);
@@ -153,9 +156,10 @@ public sealed class ClassBookingRepository(
 
     private async Task<Guid?> PromoteFirstWaitingAsync(
         GroupClass groupClass,
+        int? roomMaxCapacity,
         CancellationToken cancellationToken)
     {
-        if (!groupClass.HasAvailableSeat)
+        if (!groupClass.HasAvailableSeatWithin(roomMaxCapacity))
             return null;
 
         var waiting = await db.ClassBookings
@@ -183,11 +187,24 @@ public sealed class ClassBookingRepository(
                 continue;
 
             next.Confirm();
-            groupClass.ReserveSeat();
+            groupClass.ReserveSeatWithin(roomMaxCapacity);
             return next.UserId;
         }
 
         return null;
+    }
+
+    private async Task<int?> GetRoomMaxCapacityAsync(
+        GroupClass groupClass,
+        CancellationToken cancellationToken)
+    {
+        if (groupClass.RoomId is not Guid roomId)
+            return null;
+
+        return await db.Rooms.AsNoTracking()
+            .Where(room => room.Id == roomId)
+            .Select(room => (int?)(room.Status ? room.MaxCapacity : 0))
+            .SingleOrDefaultAsync(cancellationToken) ?? 0;
     }
 
     private Task<GroupClass?> LockClassAsync(Guid classId, CancellationToken cancellationToken) =>

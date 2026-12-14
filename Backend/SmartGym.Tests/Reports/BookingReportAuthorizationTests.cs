@@ -57,6 +57,20 @@ public sealed class BookingReportAuthorizationTests
         Assert.Equal(new DateTime(2026, 12, 9, 17, 0, 0, DateTimeKind.Utc), reader.LastToUtc);
     }
 
+    [Fact]
+    public async Task BookingReportCsv_IncludesRoomAwareReconciliationRows()
+    {
+        await using var app = await CreateTestAppAsync();
+        using var client = CreateAuthenticatedClient(app, RoleNames.CenterManager);
+
+        var csv = await client.GetStringAsync("/api/reports/bookings.csv?from=2026-12-09&to=2026-12-09");
+
+        Assert.Contains("room_id,room_name,class_capacity,room_max_capacity,effective_capacity", csv);
+        Assert.Contains("\"Yoga, nâng cao\"", csv);
+        Assert.Contains("\"Studio A\"", csv);
+        Assert.Contains(",15,10,10,", csv);
+    }
+
     private static HttpClient CreateAuthenticatedClient(WebApplication app, string roleName)
     {
         var tokenService = app.Services.GetRequiredService<ITokenService>();
@@ -144,7 +158,22 @@ public sealed class BookingReportAuthorizationTests
                     0,
                     0,
                     0,
-                    []));
+                    [
+                        new ClassBookingReconciliationItem(
+                            Guid.Parse("10000000-0000-0000-0000-000000000001"),
+                            "Yoga, nâng cao",
+                            new DateTimeOffset(2026, 12, 9, 1, 0, 0, TimeSpan.Zero),
+                            Guid.Parse("20000000-0000-0000-0000-000000000002"),
+                            "Studio A",
+                            15,
+                            10,
+                            10,
+                            2,
+                            2,
+                            1,
+                            0,
+                            false)
+                    ]));
         }
     }
 }

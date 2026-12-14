@@ -39,6 +39,25 @@ public static class BookingReportEndpoints
             sb.AppendLine(string.Create(
                 CultureInfo.InvariantCulture,
                 $"{data.FromUtc:O},{data.ToUtc:O},{data.Total},{data.Pending},{data.Confirmed},{data.Waiting},{data.Cancelled},{data.Rejected},{data.ClassCancelled},{data.OccupyingSeats},{data.CancellationRatePercent},{data.DiscrepancyClassesCount}"));
+            sb.AppendLine();
+            sb.AppendLine("class_id,class_name,schedule_time_utc,room_id,room_name,class_capacity,room_max_capacity,effective_capacity,recorded_enrolled,occupying_bookings,waiting_bookings,cancelled_bookings,has_discrepancy");
+            foreach (var item in data.Reconciliation)
+            {
+                sb.AppendLine(string.Join(",",
+                    item.ClassId,
+                    Csv(item.ClassName),
+                    item.ScheduleTimeUtc.ToString("O", CultureInfo.InvariantCulture),
+                    item.RoomId?.ToString() ?? string.Empty,
+                    Csv(item.RoomName),
+                    item.ClassCapacity.ToString(CultureInfo.InvariantCulture),
+                    item.RoomMaxCapacity?.ToString(CultureInfo.InvariantCulture) ?? string.Empty,
+                    item.Capacity.ToString(CultureInfo.InvariantCulture),
+                    item.RecordedEnrolled.ToString(CultureInfo.InvariantCulture),
+                    item.OccupyingBookings.ToString(CultureInfo.InvariantCulture),
+                    item.WaitingBookings.ToString(CultureInfo.InvariantCulture),
+                    item.CancelledBookings.ToString(CultureInfo.InvariantCulture),
+                    item.HasDiscrepancy ? "true" : "false"));
+            }
             return Results.File(
                 Encoding.UTF8.GetBytes(sb.ToString()),
                 "text/csv; charset=utf-8",
@@ -50,6 +69,14 @@ public static class BookingReportEndpoints
     }
 
     private static readonly TimeSpan VietnamOffset = TimeSpan.FromHours(7);
+
+    private static string Csv(string? value)
+    {
+        if (string.IsNullOrEmpty(value))
+            return string.Empty;
+
+        return $"\"{value.Replace("\"", "\"\"")}\"";
+    }
 
     private static (DateTime FromUtc, DateTime ToUtc) ResolveRange(string? rawFrom, string? rawTo)
     {

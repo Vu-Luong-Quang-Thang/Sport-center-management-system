@@ -8,6 +8,8 @@ public sealed record FacilityReference(Guid Id, string Name, bool IsActive);
 
 public sealed record CoachReference(Guid Id, Guid? UserId, string FullName, bool IsActive);
 
+public sealed record RoomReference(Guid Id, string Name, int MaxCapacity);
+
 public interface IClassService
 {
     SchedulePreviewResult PreviewSchedule(SchedulePreviewRequest request);
@@ -91,6 +93,10 @@ public interface ISchedulingReferenceReader
 
     Task<IReadOnlyDictionary<Guid, string>> GetCoachNamesAsync(
         IReadOnlyCollection<Guid> coachIds,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyDictionary<Guid, RoomReference>> GetRoomsAsync(
+        IReadOnlyCollection<Guid> roomIds,
         CancellationToken cancellationToken = default);
 
     Task<IReadOnlyList<EnrolledMemberSummary>> GetEnrolledMembersAsync(

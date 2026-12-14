@@ -103,17 +103,23 @@ public sealed partial class ClassService(
             mapped.FacilityName,
             mapped.CoachId,
             mapped.CoachName,
+            mapped.RoomId,
+            mapped.SeriesId,
+            mapped.SessionNumber,
+            mapped.ClassType,
             mapped.ClassName,
             mapped.ScheduleTime,
             mapped.EndsAt,
             mapped.DurationMinutes,
             mapped.Capacity,
+            mapped.EffectiveCapacity,
             mapped.CurrentEnrolled,
             mapped.AvailableSpots,
             mapped.Status,
             mapped.ApprovalStatus,
             mapped.Level,
             mapped.Room,
+            mapped.RoomMaxCapacity,
             mapped.CreatedAt,
             enrolledMembers);
     }
@@ -312,31 +318,51 @@ public sealed partial class ClassService(
         var sportIds = classes.Where(c => c.SportId.HasValue).Select(c => c.SportId!.Value).Distinct().ToArray();
         var facilityIds = classes.Where(c => c.FacilityId.HasValue).Select(c => c.FacilityId!.Value).Distinct().ToArray();
         var coachIds = classes.Where(c => c.CoachId.HasValue).Select(c => c.CoachId!.Value).Distinct().ToArray();
+        var roomIds = classes.Where(c => c.RoomId.HasValue).Select(c => c.RoomId!.Value).Distinct().ToArray();
 
         var sportNames = await referenceReader.GetSportNamesAsync(sportIds, cancellationToken);
         var facilityNames = await referenceReader.GetFacilityNamesAsync(facilityIds, cancellationToken);
         var coachNames = await referenceReader.GetCoachNamesAsync(coachIds, cancellationToken);
+        var rooms = await referenceReader.GetRoomsAsync(roomIds, cancellationToken);
 
-        return classes.Select(c => new ClassResponse(
-            c.Id,
-            c.SportId,
-            c.SportId.HasValue && sportNames.TryGetValue(c.SportId.Value, out var sName) ? sName : null,
-            c.FacilityId,
-            c.FacilityId.HasValue && facilityNames.TryGetValue(c.FacilityId.Value, out var fName) ? fName : null,
-            c.CoachId,
-            c.CoachId.HasValue && coachNames.TryGetValue(c.CoachId.Value, out var cName) ? cName : null,
-            c.ClassName,
-            c.ScheduleTime,
-            c.EndsAt,
-            c.DurationMinutes,
-            c.Capacity,
-            c.CurrentEnrolled,
-            Math.Max(0, c.Capacity - c.CurrentEnrolled),
-            c.Status,
-            c.ApprovalStatus,
-            c.Level,
-            c.Room,
-            c.CreatedAt)).ToArray();
+        return classes.Select(c =>
+        {
+            RoomReference? room = null;
+            if (c.RoomId.HasValue)
+                rooms.TryGetValue(c.RoomId.Value, out room);
+
+            var roomMaxCapacity = room is not null ? room.MaxCapacity : c.RoomId.HasValue ? 0 : (int?)null;
+            var effectiveCapacity = roomMaxCapacity.HasValue
+                ? Math.Min(c.Capacity, roomMaxCapacity.Value)
+                : c.Capacity;
+
+            return new ClassResponse(
+                c.Id,
+                c.SportId,
+                c.SportId.HasValue && sportNames.TryGetValue(c.SportId.Value, out var sName) ? sName : null,
+                c.FacilityId,
+                c.FacilityId.HasValue && facilityNames.TryGetValue(c.FacilityId.Value, out var fName) ? fName : null,
+                c.CoachId,
+                c.CoachId.HasValue && coachNames.TryGetValue(c.CoachId.Value, out var cName) ? cName : null,
+                c.RoomId,
+                c.SeriesId,
+                c.SessionNumber,
+                c.ClassType,
+                c.ClassName,
+                c.ScheduleTime,
+                c.EndsAt,
+                c.DurationMinutes,
+                c.Capacity,
+                effectiveCapacity,
+                c.CurrentEnrolled,
+                Math.Max(0, effectiveCapacity - c.CurrentEnrolled),
+                c.Status,
+                c.ApprovalStatus,
+                c.Level,
+                room?.Name ?? c.Room,
+                roomMaxCapacity,
+                c.CreatedAt);
+        }).ToArray();
     }
 
     private static SchedulePreviewRequest BuildPreviewRequest(

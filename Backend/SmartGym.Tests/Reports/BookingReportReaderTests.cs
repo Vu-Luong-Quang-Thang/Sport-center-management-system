@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using SmartGym.Domain.Bookings;
+using SmartGym.Domain.Entities;
 using SmartGym.Infrastructure.Persistence;
 using SmartGym.Infrastructure.Reports;
 
@@ -47,5 +48,81 @@ public sealed class BookingReportReaderTests
         Assert.Equal(1, summary.DiscrepancyClassesCount);
         Assert.Single(summary.Reconciliation);
         Assert.True(summary.Reconciliation[0].HasDiscrepancy);
+    }
+
+    [Fact]
+    public async Task Reconciliation_uses_room_capacity_when_lower_than_class_capacity()
+    {
+        using var db = new SmartGymDbContext(
+            new DbContextOptionsBuilder<SmartGymDbContext>()
+                .UseInMemoryDatabase($"booking-report-room-{Guid.NewGuid()}")
+                .Options);
+
+        var room = new Room
+        {
+            Id = Guid.NewGuid(),
+            FacilityId = Guid.NewGuid(),
+            Name = "Studio nhỏ",
+            MaxCapacity = 10
+        };
+        var groupClass = GroupClass.CreateScheduled(
+            Guid.NewGuid(), null, room.FacilityId, "Yoga", new DateTimeOffset(2099, 12, 15, 8, 0, 0, TimeSpan.Zero),
+            60, 15, "approved", room: room.Name, roomId: room.Id);
+        db.Rooms.Add(room);
+        db.Classes.Add(groupClass);
+        await db.SaveChangesAsync();
+
+        var summary = await new BookingReportReader(db).GetAsync(
+            new DateTime(2099, 12, 1, 0, 0, 0, DateTimeKind.Utc),
+            new DateTime(2099, 12, 31, 0, 0, 0, DateTimeKind.Utc));
+
+        var row = Assert.Single(summary.Reconciliation);
+        Assert.Equal(room.Id, row.RoomId);
+        Assert.Equal("Studio nhỏ", row.RoomName);
+        Assert.Equal(15, row.ClassCapacity);
+        Assert.Equal(10, row.RoomMaxCapacity);
+        Assert.Equal(10, row.Capacity);
+    }
+
+    [Fact]
+    public async Task Reconciliation_flags_occupancy_above_effective_room_capacity()
+    {
+        using var db = new SmartGymDbContext(
+            new DbContextOptionsBuilder<SmartGymDbContext>()
+                .UseInMemoryDatabase($"booking-report-over-room-{Guid.NewGuid()}")
+                .Options);
+
+        var room = new Room
+        {
+            Id = Guid.NewGuid(),
+            FacilityId = Guid.NewGuid(),
+            Name = "Studio 10",
+            MaxCapacity = 10
+        };
+        var groupClass = GroupClass.CreateScheduled(
+            Guid.NewGuid(), null, room.FacilityId, "Legacy over-capacity class",
+            new DateTimeOffset(2099, 12, 15, 8, 0, 0, TimeSpan.Zero),
+            60, 15, "approved", room: room.Name, roomId: room.Id);
+        var created = new DateTimeOffset(2099, 12, 10, 9, 0, 0, TimeSpan.Zero);
+        for (var i = 0; i < 12; i++)
+        {
+            groupClass.ReserveSeat();
+            db.ClassBookings.Add(new ClassBooking(
+                Guid.NewGuid(), Guid.NewGuid(), groupClass.Id, null,
+                BookingStatus.Confirmed, created));
+        }
+
+        db.Rooms.Add(room);
+        db.Classes.Add(groupClass);
+        await db.SaveChangesAsync();
+
+        var summary = await new BookingReportReader(db).GetAsync(
+            new DateTime(2099, 12, 1, 0, 0, 0, DateTimeKind.Utc),
+            new DateTime(2099, 12, 31, 0, 0, 0, DateTimeKind.Utc));
+
+        var row = Assert.Single(summary.Reconciliation);
+        Assert.Equal(10, row.Capacity);
+        Assert.True(row.HasDiscrepancy);
+        Assert.Equal(1, summary.DiscrepancyClassesCount);
     }
 }
