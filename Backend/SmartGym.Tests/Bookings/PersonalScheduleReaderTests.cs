@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using SmartGym.Domain.Bookings;
+using SmartGym.Domain.Entities;
 using SmartGym.Infrastructure.Bookings;
 using SmartGym.Infrastructure.Persistence;
 
@@ -28,6 +29,55 @@ public sealed class PersonalScheduleReaderTests
 
         var entry = Assert.Single(schedule);
         Assert.Equal(BookingStatus.Waiting, entry.BookingStatus);
+    }
+
+    [Fact]
+    public async Task GetMemberScheduleAsync_IncludesRoomAndSeriesContract()
+    {
+        await using var db = CreateDbContext();
+        var memberId = Guid.NewGuid();
+        var room = new Room
+        {
+            Id = Guid.NewGuid(),
+            FacilityId = Guid.NewGuid(),
+            Name = "Studio Yoga",
+            MaxCapacity = 18
+        };
+        var seriesId = Guid.NewGuid();
+        var groupClass = GroupClass.CreateScheduled(
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            room.FacilityId,
+            "Yoga",
+            DateTimeOffset.UtcNow.AddDays(1),
+            60,
+            10,
+            "approved",
+            roomId: room.Id,
+            seriesId: seriesId,
+            sessionNumber: 2,
+            classType: "group");
+
+        db.Rooms.Add(room);
+        db.Classes.Add(groupClass);
+        db.ClassBookings.Add(new ClassBooking(
+            Guid.NewGuid(),
+            memberId,
+            groupClass.Id,
+            null,
+            BookingStatus.Confirmed,
+            DateTimeOffset.UtcNow));
+        await db.SaveChangesAsync();
+
+        var entry = Assert.Single(await new PersonalScheduleReader(db)
+            .GetMemberScheduleAsync(memberId, CancellationToken.None));
+
+        Assert.Equal(room.Id, entry.RoomId);
+        Assert.Equal("Studio Yoga", entry.RoomName);
+        Assert.Equal(18, entry.RoomMaxCapacity);
+        Assert.Equal(seriesId, entry.SeriesId);
+        Assert.Equal(2, entry.SessionNumber);
+        Assert.Equal("group", entry.ClassType);
     }
 
     [Fact]

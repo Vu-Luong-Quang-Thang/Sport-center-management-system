@@ -97,6 +97,10 @@ public sealed record ClassResponse(
     string? FacilityName,
     Guid? CoachId,
     string? CoachName,
+    Guid? RoomId,
+    Guid? SeriesId,
+    int? SessionNumber,
+    string ClassType,
     string ClassName,
     DateTimeOffset ScheduleTime,
     DateTimeOffset EndsAt,
@@ -108,6 +112,7 @@ public sealed record ClassResponse(
     string ApprovalStatus,
     string? Level,
     string? Room,
+    int? RoomMaxCapacity,
     DateTimeOffset CreatedAt);
 
 public sealed record EnrolledMemberSummary(
@@ -124,6 +129,10 @@ public sealed record ClassDetailResponse(
     string? FacilityName,
     Guid? CoachId,
     string? CoachName,
+    Guid? RoomId,
+    Guid? SeriesId,
+    int? SessionNumber,
+    string ClassType,
     string ClassName,
     DateTimeOffset ScheduleTime,
     DateTimeOffset EndsAt,
@@ -135,6 +144,7 @@ public sealed record ClassDetailResponse(
     string ApprovalStatus,
     string? Level,
     string? Room,
+    int? RoomMaxCapacity,
     DateTimeOffset CreatedAt,
     IReadOnlyList<EnrolledMemberSummary> EnrolledMembers);
 

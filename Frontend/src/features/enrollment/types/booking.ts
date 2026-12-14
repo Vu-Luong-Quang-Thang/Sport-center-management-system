@@ -27,6 +27,10 @@ export interface AvailableClass {
   facilityName: string | null;
   coachId: string | null;
   coachName: string | null;
+  roomId: string | null;
+  seriesId: string | null;
+  sessionNumber: number | null;
+  classType: string;
   className: string;
   scheduleTime: string;
   endsAt: string;
@@ -38,6 +42,7 @@ export interface AvailableClass {
   approvalStatus: string;
   level: string | null;
   room: string | null;
+  roomMaxCapacity: number | null;
   createdAt: string;
 }
 
@@ -53,7 +58,13 @@ export interface ScheduleEntry {
   sportId: string | null;
   coachId: string | null;
   facilityId: string | null;
+  roomId: string | null;
+  seriesId: string | null;
+  sessionNumber: number | null;
+  classType: string;
   className: string;
+  roomName: string | null;
+  roomMaxCapacity: number | null;
   startsAt: string;
   endsAt: string;
   bookingStatus: BookingStatus | null;

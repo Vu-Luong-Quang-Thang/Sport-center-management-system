@@ -805,6 +805,12 @@ export function EnrollmentModulePage() {
                         minute: '2-digit',
                       })}
                     </span>
+                    {entry.roomName ? (
+                      <span className="block text-xs text-[var(--scms-text-muted)]">
+                        Phòng: {entry.roomName}
+                        {entry.roomMaxCapacity ? ` · Sức chứa ${entry.roomMaxCapacity}` : ''}
+                      </span>
+                    ) : null}
                   </div>
                   <BookingStatusBadge status={entry.bookingStatus} />
                 </article>

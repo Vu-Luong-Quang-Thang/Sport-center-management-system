@@ -103,6 +103,10 @@ public sealed partial class ClassService(
             mapped.FacilityName,
             mapped.CoachId,
             mapped.CoachName,
+            mapped.RoomId,
+            mapped.SeriesId,
+            mapped.SessionNumber,
+            mapped.ClassType,
             mapped.ClassName,
             mapped.ScheduleTime,
             mapped.EndsAt,
@@ -114,6 +118,7 @@ public sealed partial class ClassService(
             mapped.ApprovalStatus,
             mapped.Level,
             mapped.Room,
+            mapped.RoomMaxCapacity,
             mapped.CreatedAt,
             enrolledMembers);
     }
@@ -312,10 +317,12 @@ public sealed partial class ClassService(
         var sportIds = classes.Where(c => c.SportId.HasValue).Select(c => c.SportId!.Value).Distinct().ToArray();
         var facilityIds = classes.Where(c => c.FacilityId.HasValue).Select(c => c.FacilityId!.Value).Distinct().ToArray();
         var coachIds = classes.Where(c => c.CoachId.HasValue).Select(c => c.CoachId!.Value).Distinct().ToArray();
+        var roomIds = classes.Where(c => c.RoomId.HasValue).Select(c => c.RoomId!.Value).Distinct().ToArray();
 
         var sportNames = await referenceReader.GetSportNamesAsync(sportIds, cancellationToken);
         var facilityNames = await referenceReader.GetFacilityNamesAsync(facilityIds, cancellationToken);
         var coachNames = await referenceReader.GetCoachNamesAsync(coachIds, cancellationToken);
+        var rooms = await referenceReader.GetRoomsAsync(roomIds, cancellationToken);
 
         return classes.Select(c => new ClassResponse(
             c.Id,
@@ -325,6 +332,10 @@ public sealed partial class ClassService(
             c.FacilityId.HasValue && facilityNames.TryGetValue(c.FacilityId.Value, out var fName) ? fName : null,
             c.CoachId,
             c.CoachId.HasValue && coachNames.TryGetValue(c.CoachId.Value, out var cName) ? cName : null,
+            c.RoomId,
+            c.SeriesId,
+            c.SessionNumber,
+            c.ClassType,
             c.ClassName,
             c.ScheduleTime,
             c.EndsAt,
@@ -335,7 +346,8 @@ public sealed partial class ClassService(
             c.Status,
             c.ApprovalStatus,
             c.Level,
-            c.Room,
+            c.RoomId.HasValue && rooms.TryGetValue(c.RoomId.Value, out var room) ? room.Name : c.Room,
+            c.RoomId.HasValue && rooms.TryGetValue(c.RoomId.Value, out var capacityRoom) ? capacityRoom.MaxCapacity : null,
             c.CreatedAt)).ToArray();
     }
 

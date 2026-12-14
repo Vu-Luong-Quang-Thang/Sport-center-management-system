@@ -661,6 +661,7 @@ public sealed class ClassServiceTests
         public Dictionary<Guid, SportReference> Sports { get; } = [];
         public Dictionary<Guid, FacilityReference> Facilities { get; } = [];
         public Dictionary<Guid, CoachReference> Coaches { get; } = [];
+        public Dictionary<Guid, RoomReference> Rooms { get; } = [];
         public HashSet<(Guid CoachId, Guid SportId)> Specializations { get; } = [];
         public Dictionary<Guid, IReadOnlyList<EnrolledMemberSummary>> EnrolledMembersByClass { get; } = [];
 
@@ -696,6 +697,12 @@ public sealed class ClassServiceTests
             CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyDictionary<Guid, string>>(
                 coachIds.Where(Coaches.ContainsKey).ToDictionary(id => id, id => Coaches[id].FullName));
+
+        public Task<IReadOnlyDictionary<Guid, RoomReference>> GetRoomsAsync(
+            IReadOnlyCollection<Guid> roomIds,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyDictionary<Guid, RoomReference>>(
+                roomIds.Where(Rooms.ContainsKey).ToDictionary(id => id, id => Rooms[id]));
 
         public Task<IReadOnlyList<EnrolledMemberSummary>> GetEnrolledMembersAsync(
             Guid classId,
