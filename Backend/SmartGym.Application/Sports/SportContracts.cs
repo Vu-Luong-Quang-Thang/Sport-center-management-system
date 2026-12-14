@@ -5,7 +5,9 @@ public sealed record SportResponse(
     string Name,
     string? Description,
     string? ImageUrl,
-    bool IsActive);
+    bool IsActive,
+    bool SupportsPrivateClass = false,
+    bool RequiresPrivateClass = false);
 
 public sealed record SportWriteRequest
 {
@@ -13,6 +15,8 @@ public sealed record SportWriteRequest
     public string? Description { get; init; }
     public string? ImageUrl { get; init; }
     public bool? IsActive { get; init; }
+    public bool? SupportsPrivateClass { get; init; }
+    public bool? RequiresPrivateClass { get; init; }
 }
 
 public sealed record SportDeleteResult(Guid Id, bool SoftDisabled);
@@ -39,14 +43,18 @@ public sealed record SportCoachSummaryResponse(
     string? Specialty,
     int? ExperienceYears,
     decimal? Rating,
-    bool IsActive);
+    bool IsActive,
+    Guid? FacilityId = null,
+    string? FacilityName = null);
 
 public sealed record CoachSportAssignmentResponse(
     Guid CoachId,
     Guid UserId,
     string CoachName,
     bool CoachActive,
-    IReadOnlyList<SportResponse> Sports);
+    IReadOnlyList<SportResponse> Sports,
+    Guid? FacilityId = null,
+    string? FacilityName = null);
 
 public sealed record AssignCoachSportsRequest(IReadOnlyList<Guid> SportIds);
 

@@ -64,7 +64,7 @@ public sealed class FacilityRepository(SmartGymDbContext dbContext) : IFacilityR
                 x => x.FacilityId == facilityId
                     && x.Status
                     && x.ScheduleTime > nowUtc
-                    && x.ApprovalStatus.ToLower() != "rejected",
+                    && x.ApprovalStatus != "rejected",
                 cancellationToken);
     }
 
@@ -75,6 +75,10 @@ public sealed class FacilityRepository(SmartGymDbContext dbContext) : IFacilityR
         if (await dbContext.Classes.AsNoTracking().AnyAsync(x => x.FacilityId == facilityId, cancellationToken))
             return true;
         if (await dbContext.Subscriptions.AsNoTracking().AnyAsync(x => x.FacilityId == facilityId, cancellationToken))
+            return true;
+        if (await dbContext.Rooms.AsNoTracking().AnyAsync(x => x.FacilityId == facilityId, cancellationToken))
+            return true;
+        if (await dbContext.Coaches.AsNoTracking().AnyAsync(x => x.FacilityId == facilityId, cancellationToken))
             return true;
 
         return false;

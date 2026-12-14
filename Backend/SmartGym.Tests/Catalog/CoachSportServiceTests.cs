@@ -231,9 +231,15 @@ public sealed class CoachSportServiceTests
         public Task<Coach?> GetCoachByIdAsync(Guid coachId, CancellationToken cancellationToken = default) =>
             Task.FromResult(_coaches.TryGetValue(coachId, out var coach) ? coach : null);
 
-        public Task<IReadOnlyList<Coach>> GetAllCoachesAsync(bool includeInactive = false, CancellationToken cancellationToken = default) =>
+        public Task<IReadOnlyList<Coach>> GetAllCoachesAsync(
+            bool includeInactive = false,
+            Guid? facilityId = null,
+            CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<Coach>>(
-                _coaches.Values.Where(c => includeInactive || (c.Status && c.User.Status)).ToArray());
+                _coaches.Values
+                    .Where(c => (includeInactive || (c.Status && c.User.Status))
+                        && (!facilityId.HasValue || c.FacilityId == facilityId.Value))
+                    .ToArray());
 
         public Task<IReadOnlyList<Sport>> GetAssignedSportsAsync(Guid coachId, bool includeInactiveSports = false, CancellationToken cancellationToken = default)
         {
@@ -245,10 +251,16 @@ public sealed class CoachSportServiceTests
             return Task.FromResult(result);
         }
 
-        public Task<IReadOnlyList<Coach>> GetQualifiedCoachesBySportAsync(Guid sportId, bool includeInactiveCoaches = false, CancellationToken cancellationToken = default)
+        public Task<IReadOnlyList<Coach>> GetQualifiedCoachesBySportAsync(
+            Guid sportId,
+            bool includeInactiveCoaches = false,
+            Guid? facilityId = null,
+            CancellationToken cancellationToken = default)
         {
             IReadOnlyList<Coach> result = _coaches.Values
-                .Where(c => Assigned[c.Id].Contains(sportId) && (includeInactiveCoaches || (c.Status && c.User.Status)))
+                .Where(c => Assigned[c.Id].Contains(sportId)
+                    && (includeInactiveCoaches || (c.Status && c.User.Status))
+                    && (!facilityId.HasValue || c.FacilityId == facilityId.Value))
                 .ToArray();
             return Task.FromResult(result);
         }

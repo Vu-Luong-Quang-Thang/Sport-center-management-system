@@ -12,21 +12,29 @@ public sealed class CoachSportRepository(SmartGymDbContext dbContext) : ICoachSp
         return dbContext.Coaches
             .AsNoTracking()
             .Include(x => x.User)
+            .Include(x => x.Facility)
             .FirstOrDefaultAsync(x => x.Id == coachId, cancellationToken);
     }
 
     public async Task<IReadOnlyList<Coach>> GetAllCoachesAsync(
         bool includeInactive = false,
+        Guid? facilityId = null,
         CancellationToken cancellationToken = default)
     {
         var query = dbContext.Coaches
             .AsNoTracking()
             .Include(c => c.User)
+            .Include(c => c.Facility)
             .AsQueryable();
 
         if (!includeInactive)
         {
             query = query.Where(c => c.Status && c.User.Status);
+        }
+
+        if (facilityId.HasValue)
+        {
+            query = query.Where(c => c.FacilityId == facilityId.Value);
         }
 
         return await query
@@ -57,6 +65,7 @@ public sealed class CoachSportRepository(SmartGymDbContext dbContext) : ICoachSp
     public async Task<IReadOnlyList<Coach>> GetQualifiedCoachesBySportAsync(
         Guid sportId,
         bool includeInactiveCoaches = false,
+        Guid? facilityId = null,
         CancellationToken cancellationToken = default)
     {
         var coachIds = dbContext.CoachSports
@@ -67,11 +76,17 @@ public sealed class CoachSportRepository(SmartGymDbContext dbContext) : ICoachSp
         var query = dbContext.Coaches
             .AsNoTracking()
             .Include(c => c.User)
+            .Include(c => c.Facility)
             .Where(c => coachIds.Contains(c.Id));
 
         if (!includeInactiveCoaches)
         {
             query = query.Where(c => c.Status && c.User.Status);
+        }
+
+        if (facilityId.HasValue)
+        {
+            query = query.Where(c => c.FacilityId == facilityId.Value);
         }
 
         return await query
@@ -108,7 +123,7 @@ public sealed class CoachSportRepository(SmartGymDbContext dbContext) : ICoachSp
                     && x.SportId == sportId
                     && x.Status
                     && x.ScheduleTime > nowUtc
-                    && x.ApprovalStatus.ToLower() != "rejected",
+                    && x.ApprovalStatus != "rejected",
                 cancellationToken);
     }
 

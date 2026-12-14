@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   Building2,
+  DoorOpen,
   MapPin,
   Pencil,
   Phone,
@@ -21,6 +22,7 @@ import {
 import { catalogApi } from '../api/catalogApi';
 import type { FacilityItem, FacilityWritePayload } from '../types/catalog';
 import { getErrorMessage } from './catalogFormatters';
+import { FacilityDetailPanel } from './FacilityDetailPanel';
 
 interface FacilitiesSectionProps {
   isManager: boolean;
@@ -50,6 +52,7 @@ export function FacilitiesSection({
   onDataChanged,
 }: FacilitiesSectionProps) {
   const [facilities, setFacilities] = useState<FacilityItem[]>([]);
+  const [selectedFacilityId, setSelectedFacilityId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [includeInactive, setIncludeInactive] = useState(false);
   const [search, setSearch] = useState('');
@@ -68,6 +71,9 @@ export function FacilitiesSection({
     try {
       const data = await catalogApi.getFacilities(isManager && includeInactive);
       setFacilities(data);
+      setSelectedFacilityId((prev) =>
+        prev && data.some((f) => f.id === prev) ? prev : data[0]?.id ?? null,
+      );
     } catch (error) {
       setFeedback({
         variant: 'error',
@@ -92,6 +98,15 @@ export function FacilitiesSection({
         (f.hotline ?? '').toLowerCase().includes(keyword),
     );
   }, [facilities, search]);
+
+  const selectedFacility = useMemo(
+    () =>
+      filteredFacilities.find((f) => f.id === selectedFacilityId) ??
+      facilities.find((f) => f.id === selectedFacilityId) ??
+      filteredFacilities[0] ??
+      null,
+    [facilities, filteredFacilities, selectedFacilityId],
+  );
 
   const openCreateModal = () => {
     setEditingFacility(null);
@@ -283,16 +298,22 @@ export function FacilitiesSection({
           }
         />
       ) : (
-        <div className="grid gap-5 md:grid-cols-2">
-          {filteredFacilities.map((facility) => {
-            const isBusy = busyId === facility.id;
-            return (
-              <article
-                key={facility.id}
-                className={`scms-card-interactive flex flex-col justify-between overflow-hidden ${
-                  facility.isActive ? '' : 'border-[var(--scms-warn-border)]'
-                }`}
-              >
+        <div className="space-y-5">
+          <div className="grid gap-5 md:grid-cols-2">
+            {filteredFacilities.map((facility) => {
+              const isBusy = busyId === facility.id;
+              const isSelected = selectedFacility?.id === facility.id;
+              return (
+                <article
+                  key={facility.id}
+                  className={`scms-card-interactive flex flex-col justify-between overflow-hidden ${
+                    isSelected
+                      ? 'border-[var(--scms-accent-border)] ring-1 ring-[var(--scms-accent-border)]'
+                      : facility.isActive
+                        ? ''
+                        : 'border-[var(--scms-warn-border)]'
+                  }`}
+                >
                 {facility.imageUrl ? (
                   <div className="relative h-40 overflow-hidden bg-[#0A0806]">
                     <img
@@ -386,10 +407,33 @@ export function FacilitiesSection({
                       </p>
                     </div>
                   </div>
+
+                  <div className="mt-4 flex items-center justify-between gap-2 border-t border-[var(--scms-border)] pt-3">
+                    <span className="text-[11px] font-medium text-[var(--scms-text-muted)]">
+                      {isSelected ? 'Đang xem phòng & bộ môn của cơ sở này' : 'Chọn để xem phòng tập & bộ môn'}
+                    </span>
+                    <Button
+                      variant={isSelected ? 'primary' : 'secondary'}
+                      size="sm"
+                      onClick={() => setSelectedFacilityId(facility.id)}
+                      leftIcon={<DoorOpen className="h-3.5 w-3.5" />}
+                    >
+                      {isSelected ? 'Đang chọn' : 'Phòng & Bộ môn'}
+                    </Button>
+                  </div>
                 </div>
               </article>
             );
           })}
+          </div>
+
+          {selectedFacility ? (
+            <FacilityDetailPanel
+              facility={selectedFacility}
+              isManager={isManager}
+              onDataChanged={onDataChanged}
+            />
+          ) : null}
         </div>
       )}
 

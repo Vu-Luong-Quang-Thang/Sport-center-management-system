@@ -42,6 +42,7 @@ public static class SportEndpoints
 
         group.MapGet("/{id:guid}/coaches", async (
             Guid id,
+            Guid? facilityId,
             bool? includeInactive,
             ICurrentUserService currentUser,
             ICoachSportService service,
@@ -49,8 +50,13 @@ public static class SportEndpoints
         {
             var isManager = IsCenterManager(currentUser);
             var allowInactive = includeInactive == true && isManager;
-            return Results.Ok(await service.GetSportCoachesAsync(id, allowInactive, includeEmail: isManager, cancellationToken));
-        }).WithSummary("Lấy danh sách huấn luyện viên có chuyên môn phụ trách bộ môn (ẩn email với người dùng không phải Center Manager)");
+            return Results.Ok(await service.GetSportCoachesAsync(
+                id,
+                allowInactive,
+                includeEmail: isManager,
+                facilityId,
+                cancellationToken));
+        }).WithSummary("Lấy danh sách huấn luyện viên có chuyên môn phụ trách bộ môn (hỗ trợ lọc theo facilityId; ẩn email với người dùng không phải Center Manager)");
 
         group.MapPost("", async (
             SportWriteRequest request,
