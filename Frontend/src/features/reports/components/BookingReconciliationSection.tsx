@@ -242,7 +242,12 @@ export function BookingReconciliationSection({
     const needle = searchTerm.trim().toLowerCase();
     return rows.filter((row) => {
       if (onlyDiscrepancies && !row.hasDiscrepancy) return false;
-      if (needle && !row.className.toLowerCase().includes(needle)) return false;
+      if (
+        needle &&
+        !row.className.toLowerCase().includes(needle) &&
+        !(row.roomName ?? '').toLowerCase().includes(needle)
+      )
+        return false;
       return true;
     });
   }, [onlyDiscrepancies, report?.reconciliation, searchTerm]);
@@ -338,14 +343,14 @@ export function BookingReconciliationSection({
             </label>
 
             <label className="space-y-1.5">
-              <span className="scms-label">Tìm theo tên lớp</span>
+              <span className="scms-label">Tìm theo lớp hoặc phòng</span>
               <div className="relative">
                 <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[var(--scms-text-muted)]" />
                 <input
                   type="search"
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
-                  placeholder="Nhập tên lớp cần đối soát..."
+                  placeholder="Nhập tên lớp hoặc phòng..."
                   className="scms-input pl-9"
                 />
               </div>
@@ -571,6 +576,9 @@ export function BookingReconciliationSection({
                             <p className="font-mono text-[11px] text-[var(--scms-text-muted)]">
                               {item.classId.slice(0, 8).toUpperCase()}
                             </p>
+                            <p className="text-[11px] text-[var(--scms-text-muted)]">
+                              {item.roomName ?? 'Chưa gán phòng'}
+                            </p>
                           </td>
                           <td className="scms-td whitespace-nowrap">
                             <span className="inline-flex items-center gap-1.5 text-xs text-[var(--scms-text-secondary)] tabular-nums">
@@ -580,6 +588,13 @@ export function BookingReconciliationSection({
                           </td>
                           <td className="scms-td text-right text-[var(--scms-text-secondary)] tabular-nums">
                             {formatInteger(item.capacity)}
+                            {item.roomMaxCapacity !== null &&
+                            item.classCapacity !== item.roomMaxCapacity ? (
+                              <span className="block text-[10px] text-[var(--scms-text-muted)]">
+                                Lớp {formatInteger(item.classCapacity)} · Phòng{' '}
+                                {formatInteger(item.roomMaxCapacity)}
+                              </span>
+                            ) : null}
                           </td>
                           <td className="scms-td text-right font-bold text-[var(--scms-text)] tabular-nums">
                             {formatInteger(item.recordedEnrolled)}

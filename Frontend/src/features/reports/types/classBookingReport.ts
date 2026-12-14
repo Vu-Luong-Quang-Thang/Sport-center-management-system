@@ -120,6 +120,10 @@ export interface ClassBookingReconciliationItem {
   classId: string;
   className: string;
   scheduleTimeUtc: string;
+  roomId: string | null;
+  roomName: string | null;
+  classCapacity: number;
+  roomMaxCapacity: number | null;
   capacity: number;
   recordedEnrolled: number;
   occupyingBookings: number;
