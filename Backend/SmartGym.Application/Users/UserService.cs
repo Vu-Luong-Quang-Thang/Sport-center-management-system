@@ -137,8 +137,8 @@ public sealed class UserService(IUserRepository users, ICurrentUserService curre
         if (request.GenderWasProvided) user.Gender = NormalizeOptional(request.Gender);
         if (request.EmergencyContactWasProvided) user.EmergencyContact = NormalizeOptional(request.EmergencyContact);
         if (request.AddressWasProvided) user.Address = NormalizeOptional(request.Address);
-        if (request.TrainingGoalWasProvided) user.TrainingGoal = NormalizeOptional(request.TrainingGoal);
-        if (request.TrainingLevelWasProvided) user.TrainingLevel = NormalizeOptional(request.TrainingLevel);
+        if (request.TrainingGoalWasProvided) user.TrainingGoal = NormalizeTrainingGoal(request.TrainingGoal);
+        if (request.TrainingLevelWasProvided) user.TrainingLevel = NormalizeTrainingLevel(request.TrainingLevel);
 
         if (isCoach && hasCoachFields)
         {
@@ -283,8 +283,8 @@ public sealed class UserService(IUserRepository users, ICurrentUserService curre
         if (request.GenderWasProvided) user.Gender = gender;
         if (request.EmergencyContactWasProvided) user.EmergencyContact = NormalizeOptional(request.EmergencyContact);
         if (request.AddressWasProvided) user.Address = NormalizeOptional(request.Address);
-        if (request.TrainingGoalWasProvided) user.TrainingGoal = NormalizeOptional(request.TrainingGoal);
-        if (request.TrainingLevelWasProvided) user.TrainingLevel = NormalizeOptional(request.TrainingLevel);
+        if (request.TrainingGoalWasProvided) user.TrainingGoal = NormalizeTrainingGoal(request.TrainingGoal);
+        if (request.TrainingLevelWasProvided) user.TrainingLevel = NormalizeTrainingLevel(request.TrainingLevel);
 
         if (isCoach && hasCoachFields)
         {
@@ -343,6 +343,22 @@ public sealed class UserService(IUserRepository users, ICurrentUserService curre
 
     private static string? NormalizeOptional(string? value) =>
         string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    private static string? NormalizeTrainingGoal(string? value)
+    {
+        var normalized = TrainingGoals.Normalize(value);
+        if (normalized is not null && !TrainingGoals.IsSupported(normalized))
+            throw new ArgumentException("Mục tiêu tập luyện không hợp lệ.");
+        return normalized;
+    }
+
+    private static string? NormalizeTrainingLevel(string? value)
+    {
+        var normalized = TrainingLevels.Normalize(value);
+        if (normalized is not null && !TrainingLevels.IsSupported(normalized))
+            throw new ArgumentException("Trình độ tập luyện không hợp lệ.");
+        return normalized;
+    }
 
     private static string? NormalizeEmail(string? value) =>
         string.IsNullOrWhiteSpace(value) ? null : value.Trim().ToLowerInvariant();

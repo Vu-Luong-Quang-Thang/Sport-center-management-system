@@ -136,6 +136,11 @@ public sealed class PaymentRepository(SmartGymDbContext db) : IPaymentRepository
         var subscription = invoice.SubscriptionId is { } subId
             ? await db.Subscriptions.AsNoTracking().Include(x => x.Package).FirstOrDefaultAsync(x => x.Id == subId, ct)
             : null;
+        var items = await db.InvoiceItems.AsNoTracking()
+            .Where(x => x.InvoiceId == invoiceId)
+            .OrderBy(x => x.Id)
+            .Select(x => new InvoiceLineItemResponse(x.Id, x.Description, x.Quantity, x.UnitPrice, x.Quantity * x.UnitPrice))
+            .ToArrayAsync(ct);
 
         return new InvoiceReceiptData(
             invoice.Id,
@@ -153,7 +158,8 @@ public sealed class PaymentRepository(SmartGymDbContext db) : IPaymentRepository
             invoice.PaidAt,
             collector?.FullName,
             invoice.GatewayTransactionReference,
-            invoice.Note);
+            invoice.Note,
+            items);
     }
 
     public async Task AddAsync(Invoice invoice, InvoiceLineItem lineItem, AuditLog auditLog, CancellationToken ct)
@@ -223,6 +229,29 @@ public sealed class PaymentRepository(SmartGymDbContext db) : IPaymentRepository
             if (subscription.UserId != invoice.UserId || subscription.TotalAmount != invoice.TotalAmount)
                 throw new ConflictException("Hóa đơn không còn khớp với dữ liệu gói tập đã đăng ký.");
 
+            Subscription? previousSubscription = null;
+            if (string.Equals(subscription.ChangeType, SubscriptionChangeTypes.Upgrade, StringComparison.OrdinalIgnoreCase))
+            {
+                if (subscription.PreviousSubscriptionId is not { } previousId)
+                    throw new ConflictException("Đăng ký nâng cấp thiếu liên kết tới gói cũ.");
+
+                previousSubscription = await db.Subscriptions
+                    .SingleOrDefaultAsync(x => x.Id == previousId && x.UserId == subscription.UserId, ct)
+                    ?? throw new ConflictException("Không tìm thấy đăng ký gốc của yêu cầu nâng cấp.");
+
+                var today = CenterTime.ToLocal(DateTime.SpecifyKind(utcNow, DateTimeKind.Utc)).Date;
+                if (!string.Equals(previousSubscription.PaymentStatus, SubscriptionPaymentStatuses.Completed, StringComparison.OrdinalIgnoreCase)
+                    || previousSubscription.StartDate.Date > today
+                    || previousSubscription.EndDate.Date < today)
+                    throw new ConflictException("Gói cũ không còn hiệu lực; yêu cầu nâng cấp không thể được thu tiền.");
+
+                var totalDays = Math.Max(1, (previousSubscription.EndDate.Date - previousSubscription.StartDate.Date).Days + 1);
+                var remainingDays = Math.Clamp((previousSubscription.EndDate.Date - today).Days + 1, 0, totalDays);
+                var currentCredit = decimal.Round(previousSubscription.TotalAmount * remainingDays / totalDays, 2, MidpointRounding.AwayFromZero);
+                if (currentCredit != subscription.CreditApplied)
+                    throw new ConflictException("Giá trị gói cũ đã thay đổi theo ngày; hãy tạo lại yêu cầu nâng cấp để tính lại số tiền.");
+            }
+
             if (!string.IsNullOrWhiteSpace(gatewayReference)
                 && await db.Invoices.AnyAsync(x => x.GatewayTransactionReference == gatewayReference && x.Id != invoiceId, ct))
             {
@@ -255,6 +284,35 @@ public sealed class PaymentRepository(SmartGymDbContext db) : IPaymentRepository
             subscription.PaymentMethod = method;
             subscription.PaymentStatus = SubscriptionPaymentStatuses.Completed;
             subscription.PaidAt = normalizedUtcNow;
+
+            if (previousSubscription is not null)
+            {
+                var previousState = new
+                {
+                    paymentStatus = previousSubscription.PaymentStatus,
+                    endDate = previousSubscription.EndDate,
+                    autoRenew = previousSubscription.AutoRenew
+                };
+                previousSubscription.PaymentStatus = SubscriptionPaymentStatuses.Upgraded;
+                previousSubscription.EndDate = todayVn.AddDays(-1);
+                previousSubscription.AutoRenew = false;
+                db.AuditLogs.Add(new AuditLog
+                {
+                    ActorId = collectorId ?? invoice.UserId
+                        ?? throw new ConflictException("Không xác định được hội viên hoặc nhân viên thực hiện thanh toán."),
+                    Action = "subscription.upgraded",
+                    EntityType = "subscription",
+                    EntityId = previousSubscription.Id,
+                    OldValue = JsonSerializer.Serialize(previousState),
+                    NewValue = JsonSerializer.Serialize(new
+                    {
+                        paymentStatus = previousSubscription.PaymentStatus,
+                        endDate = previousSubscription.EndDate,
+                        autoRenew = previousSubscription.AutoRenew,
+                        replacedBySubscriptionId = subscription.Id
+                    })
+                });
+            }
 
             db.AuditLogs.Add(new AuditLog
             {

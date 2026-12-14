@@ -36,6 +36,20 @@ public static class SubscriptionEndpoints
             CancellationToken cancellationToken) =>
             Results.Ok(await service.RenewAsync(subscriptionId, request, cancellationToken)));
 
+        group.MapPost("/{subscriptionId:guid}/upgrade", async (
+            Guid subscriptionId,
+            SubscriptionUpgradeRequest request,
+            ISubscriptionService service,
+            CancellationToken cancellationToken) =>
+            Results.Ok(await service.UpgradeAsync(subscriptionId, request, cancellationToken)))
+            .WithName("UpgradeSubscription")
+            .WithSummary("Nâng cấp subscription còn hiệu lực và tính khấu trừ theo thời gian còn lại")
+            .Produces<SubscriptionResponse>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict);
+
         group.MapPost("/{subscriptionId:guid}/suspend", async (
             Guid subscriptionId,
             ISubscriptionService service,

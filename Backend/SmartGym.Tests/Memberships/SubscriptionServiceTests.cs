@@ -28,6 +28,21 @@ public sealed class SubscriptionServiceTests
         Assert.Single(repository.Items[0].Sports);
     }
 
+    [Fact]
+    public async Task SubscribeAsync_QuantityExtendsTermAndTotalsPrice()
+    {
+        var package = CreatePackage();
+        var repository = new FakeSubscriptionRepository();
+        var service = CreateService(repository, new FakePackageRepository(package), new FakeAuditWriter(), Guid.NewGuid(), RoleNames.Member);
+
+        var result = await service.SubscribeAsync(new SubscriptionWriteRequest(package.Id, "monthly", "cash", Quantity: 3));
+
+        Assert.Equal(750_000m, result.TotalAmount);
+        Assert.Equal(CenterTime.ToLocal(DateTime.UtcNow).Date.AddMonths(3), result.EndDate.Date);
+        Assert.Equal(3, repository.Items.Single().Quantity);
+        Assert.Equal(3, repository.Items.Single().DurationMonths);
+    }
+
     [Theory]
     [InlineData(RoleNames.CenterManager)]
     [InlineData(RoleNames.Receptionist)]
@@ -115,6 +130,36 @@ public sealed class SubscriptionServiceTests
         Assert.Equal("pending", renewal.PaymentStatus);
         Assert.Equal(2, repository.Items.Count);
         Assert.Equal(originalEndDate, current.EndDate);
+    }
+
+    [Fact]
+    public async Task UpgradeAsync_CreatesPendingUpgradeWithProratedCreditAndKeepsOldMembershipUntilPaid()
+    {
+        var oldPackage = CreatePackage();
+        oldPackage.TierRank = 1;
+        var targetPackage = CreatePackage();
+        targetPackage.Id = "premium";
+        targetPackage.Name = "Premium";
+        targetPackage.TierRank = 2;
+        targetPackage.MonthlyPrice = 500_000m;
+        var current = CreateSubscription(SubscriptionPaymentStatuses.Completed, Guid.NewGuid());
+        current.Package = oldPackage;
+        current.PackageId = oldPackage.Id;
+        current.TotalAmount = 300_000m;
+        current.StartDate = CenterTime.ToLocal(DateTime.UtcNow).Date.AddDays(-15);
+        current.EndDate = CenterTime.ToLocal(DateTime.UtcNow).Date.AddDays(15);
+        var repository = new FakeSubscriptionRepository(current);
+        var service = CreateService(repository, new FakePackageRepository(oldPackage, targetPackage), new FakeAuditWriter(), current.UserId, RoleNames.Member);
+
+        var result = await service.UpgradeAsync(current.Id, new SubscriptionUpgradeRequest(targetPackage.Id, "monthly"));
+
+        var upgrade = repository.Items.Single(x => x.Id == result.Id);
+        Assert.Equal(SubscriptionChangeTypes.Upgrade, upgrade.ChangeType);
+        Assert.Equal(current.Id, upgrade.PreviousSubscriptionId);
+        Assert.InRange(upgrade.CreditApplied, 1m, 299_999m);
+        Assert.Equal(500_000m - upgrade.CreditApplied, result.TotalAmount);
+        Assert.Equal(SubscriptionPaymentStatuses.Pending, result.PaymentStatus);
+        Assert.Equal(SubscriptionPaymentStatuses.Completed, current.PaymentStatus);
     }
 
     [Fact]

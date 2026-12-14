@@ -1,11 +1,12 @@
 using System.Text.Json;
+using SmartGym.Domain.Constants;
 using SmartGym.Domain.Entities;
 
 namespace SmartGym.Application.Memberships;
 
 internal static class SubscriptionFactory
 {
-    public static (int Months, decimal Amount, string PaymentMethod) ValidateAndQuote(Package package, string? billingPeriod, string? paymentMethod)
+    public static (int Months, int Quantity, decimal UnitAmount, decimal Amount, decimal DiscountPct, decimal DiscountAmount, string PaymentMethod) ValidateAndQuote(Package package, string? billingPeriod, string? paymentMethod, int quantity = 1)
     {
         var period = billingPeriod?.Trim().ToLowerInvariant();
         var months = period switch
@@ -15,28 +16,48 @@ internal static class SubscriptionFactory
             _ => throw new ArgumentException("BillingPeriod chỉ được là 'monthly' hoặc 'yearly'.")
         };
 
+        if (quantity < 1 || (long)months * quantity > 120)
+            throw new ArgumentException("Số lượng chu kỳ phải lớn hơn 0 và tổng thời hạn không được vượt quá 120 tháng.");
+
         var amount = period == "monthly" ? package.MonthlyPrice : package.YearlyPrice;
         if (amount is null || amount <= 0)
             throw new ArgumentException("Gói không có mức giá hợp lệ cho chu kỳ đã chọn.");
 
+        var discountPct = 0m;
+        var gross = amount.Value * quantity;
+        var discountAmount = 0m;
         var method = paymentMethod?.Trim().ToLowerInvariant();
         if (method is not ("cash" or "bank_transfer"))
             throw new ArgumentException("PaymentMethod chỉ được là 'cash' hoặc 'bank_transfer'.");
-        return (months, amount.Value, method);
+        return (months * quantity, quantity, amount.Value, gross - discountAmount, discountPct, discountAmount, method);
     }
 
-    public static Subscription Create(Package package, Guid userId, string billingPeriod, string paymentMethod, DateTime startDate)
+    public static Subscription Create(Package package, Guid userId, string billingPeriod, string paymentMethod, DateTime startDate, int quantity = 1, string changeType = "new", Guid? previousSubscriptionId = null, decimal creditApplied = 0m)
     {
-        var (months, amount, method) = ValidateAndQuote(package, billingPeriod, paymentMethod);
+        var normalizedChangeType = SubscriptionChangeTypes.Normalize(changeType);
+        if (!SubscriptionChangeTypes.IsSupported(normalizedChangeType))
+            throw new ArgumentException("ChangeType subscription không hợp lệ.");
+        if (previousSubscriptionId == Guid.Empty)
+            throw new ArgumentException("PreviousSubscriptionId không hợp lệ.");
+        if ((normalizedChangeType is SubscriptionChangeTypes.Renew or SubscriptionChangeTypes.Upgrade or SubscriptionChangeTypes.Downgrade)
+            != previousSubscriptionId.HasValue)
+            throw new ArgumentException("PreviousSubscriptionId bắt buộc với gia hạn/nâng cấp/hạ cấp và không được dùng cho đăng ký mới.");
+        var (months, count, unitAmount, amount, discountPct, discountAmount, method) = ValidateAndQuote(package, billingPeriod, paymentMethod, quantity);
+        if (creditApplied < 0 || creditApplied > amount)
+            throw new ArgumentException("Giá trị khấu trừ không hợp lệ.");
         return new Subscription
         {
             UserId = userId,
             PackageId = package.Id,
             BillingPeriod = billingPeriod.Trim().ToLowerInvariant(),
             DurationMonths = months,
-            TotalAmount = amount,
-            DiscountPct = 0,
-            DiscountAmount = 0,
+            Quantity = count,
+            ChangeType = normalizedChangeType!,
+            PreviousSubscriptionId = previousSubscriptionId,
+            CreditApplied = creditApplied,
+            TotalAmount = amount - creditApplied,
+            DiscountPct = discountPct,
+            DiscountAmount = discountAmount,
             PackageSnapshotJson = JsonSerializer.Serialize(new
             {
                 package.Id,
@@ -44,7 +65,11 @@ internal static class SubscriptionFactory
                 package.PackageType,
                 package.MonthlyPrice,
                 package.YearlyPrice,
-                SportIds = package.Sports.Select(x => x.SportId).ToArray()
+                SportIds = package.Sports.Select(x => x.SportId).ToArray(),
+                Quantity = count,
+                UnitPrice = unitAmount,
+                DiscountPct = discountPct,
+                CreditApplied = creditApplied
             }),
             PaymentMethod = method,
             PaymentStatus = "pending",

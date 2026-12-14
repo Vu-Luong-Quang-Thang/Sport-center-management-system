@@ -37,7 +37,7 @@ public sealed class SubscriptionService(
 
         var package = await packages.GetByIdAsync(request.PackageId, cancellationToken: cancellationToken)
             ?? throw new NotFoundException("Không tìm thấy gói hoặc gói đã ngừng mở bán.");
-        var subscription = SubscriptionFactory.Create(package, userId, request.BillingPeriod, request.PaymentMethod, CenterTime.ToLocal(DateTime.UtcNow).Date);
+        var subscription = SubscriptionFactory.Create(package, userId, request.BillingPeriod, request.PaymentMethod, CenterTime.ToLocal(DateTime.UtcNow).Date, request.Quantity);
         subscription.Sports = package.Sports.Select(x => new SubscriptionSport
         {
             SubscriptionId = subscription.Id,
@@ -66,7 +66,7 @@ public sealed class SubscriptionService(
             ?? throw new ConflictException("Package đã ngừng mở bán nên không thể gia hạn.");
         var today = CenterTime.ToLocal(DateTime.UtcNow).Date;
         var startsAt = current.EndDate.Date > today ? current.EndDate.Date : today;
-        var renewal = SubscriptionFactory.Create(package, current.UserId, request.BillingPeriod, request.PaymentMethod, startsAt);
+        var renewal = SubscriptionFactory.Create(package, current.UserId, request.BillingPeriod, request.PaymentMethod, startsAt, request.Quantity, SubscriptionChangeTypes.Renew, current.Id);
         renewal.Sports = package.Sports.Select(x => new SubscriptionSport
         {
             SubscriptionId = renewal.Id,
@@ -76,6 +76,59 @@ public sealed class SubscriptionService(
 
         await subscriptions.AddAsync(renewal, cancellationToken);
         return Map(renewal);
+    }
+
+    public async Task<SubscriptionResponse> UpgradeAsync(Guid subscriptionId, SubscriptionUpgradeRequest request, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var current = await subscriptions.GetByIdAsync(subscriptionId, cancellationToken)
+            ?? throw new NotFoundException("Không tìm thấy đăng ký cần nâng cấp.");
+        EnsureCanManage(current.UserId);
+
+        var today = CenterTime.ToLocal(DateTime.UtcNow).Date;
+        if (!SubscriptionLifecycleRules.CanSuspend(current, today))
+            throw new ConflictException("Chỉ đăng ký đã thanh toán và còn hiệu lực mới được nâng cấp.");
+        if (current.Package is null)
+            throw new ConflictException("Không thể xác định gói hiện tại để tính giá trị còn lại.");
+
+        var target = await packages.GetByIdAsync(request.PackageId, cancellationToken: cancellationToken)
+            ?? throw new NotFoundException("Không tìm thấy gói nâng cấp hoặc gói đã ngừng mở bán.");
+        if (target.TierRank <= current.Package.TierRank)
+            throw new ConflictException("Gói được chọn phải có cấp độ cao hơn gói hiện tại.");
+
+        var quote = SubscriptionFactory.ValidateAndQuote(target, request.BillingPeriod, request.PaymentMethod, request.Quantity);
+        var totalDays = Math.Max(1, (current.EndDate.Date - current.StartDate.Date).Days + 1);
+        var remainingDays = Math.Clamp((current.EndDate.Date - today).Days + 1, 0, totalDays);
+        var credit = decimal.Round(current.TotalAmount * remainingDays / totalDays, 2, MidpointRounding.AwayFromZero);
+        if (credit >= quote.Amount)
+            throw new ConflictException("Giá trị còn lại của gói hiện tại lớn hơn hoặc bằng giá gói mới; cần chọn chu kỳ nâng cấp dài hơn.");
+
+        var upgraded = SubscriptionFactory.Create(
+            target,
+            current.UserId,
+            request.BillingPeriod,
+            request.PaymentMethod,
+            today,
+            request.Quantity,
+            SubscriptionChangeTypes.Upgrade,
+            current.Id,
+            credit);
+        upgraded.Sports = target.Sports.Select(x => new SubscriptionSport
+        {
+            SubscriptionId = upgraded.Id,
+            SportId = x.SportId
+        }).ToList();
+        upgraded.Package = target;
+        AddAudit(RequireUserId(), upgraded, "subscription.upgrade_requested", new
+        {
+            previousSubscriptionId = current.Id,
+            previousPackageId = current.PackageId,
+            targetPackageId = target.Id,
+            creditApplied = credit,
+            totalAmount = upgraded.TotalAmount
+        });
+        await subscriptions.AddAsync(upgraded, cancellationToken);
+        return Map(upgraded);
     }
 
     public async Task<SubscriptionResponse> SuspendAsync(Guid subscriptionId, CancellationToken cancellationToken = default)
@@ -200,6 +253,9 @@ public sealed class SubscriptionService(
             subscription.Package?.Name,
             subscription.BillingPeriod,
             subscription.TotalAmount,
+            subscription.Quantity,
+            subscription.ChangeType,
+            subscription.CreditApplied,
             subscription.PaymentMethod,
             subscription.PaymentStatus,
             subscription.StartDate,

@@ -13,6 +13,9 @@ public sealed record PackageWriteRequest
     public decimal? YearlyPrice { get; init; }
     public string? Description { get; init; }
     public string? CatalogJson { get; init; }
+    public int? TierRank { get; init; }
+    public string? FacilityScope { get; init; }
+    public decimal? ClassDiscountPct { get; init; }
     public bool? IsActive { get; init; }
     public List<PackageFeatureInput> Features { get; init; } = [];
     public List<MembershipBenefitInput> Benefits { get; init; } = [];
@@ -32,6 +35,9 @@ public sealed record PackageResponse(
     string? Description,
     bool IsActive,
     string? CatalogJson,
+    int TierRank,
+    string FacilityScope,
+    decimal ClassDiscountPct,
     IReadOnlyList<PackageFeatureResponse> Features,
     IReadOnlyList<MembershipBenefitResponse> Benefits,
     IReadOnlyList<Guid> SportIds);
