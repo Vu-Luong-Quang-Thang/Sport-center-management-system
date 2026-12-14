@@ -1,4 +1,5 @@
 using SmartGym.Application.Common.Exceptions;
+using SmartGym.Application.Facilities;
 using SmartGym.Domain.Entities;
 
 namespace SmartGym.Application.Sports;
@@ -6,6 +7,7 @@ namespace SmartGym.Application.Sports;
 public sealed class CoachSportService(
     ICoachSportRepository coachSports,
     ISportRepository sports,
+    IFacilityCatalogRepository? facilityCatalog = null,
     TimeProvider? timeProvider = null) : ICoachSportService
 {
     private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
@@ -13,9 +15,10 @@ public sealed class CoachSportService(
     public async Task<IReadOnlyList<SportCoachSummaryResponse>> GetCoachesAsync(
         bool includeInactive = false,
         bool includeEmail = false,
+        Guid? facilityId = null,
         CancellationToken cancellationToken = default)
     {
-        var allCoaches = await coachSports.GetAllCoachesAsync(includeInactive, cancellationToken);
+        var allCoaches = await coachSports.GetAllCoachesAsync(includeInactive, facilityId, cancellationToken);
         return allCoaches.Select(c => MapCoachSummary(c, includeEmail)).ToArray();
     }
 
@@ -35,12 +38,17 @@ public sealed class CoachSportService(
         Guid sportId,
         bool includeInactiveCoaches = false,
         bool includeEmail = false,
+        Guid? facilityId = null,
         CancellationToken cancellationToken = default)
     {
         var sport = await sports.GetByIdAsync(sportId, includeInactive: includeInactiveCoaches, cancellationToken)
             ?? throw new NotFoundException("Không tìm thấy bộ môn thể thao.");
 
-        var qualified = await coachSports.GetQualifiedCoachesBySportAsync(sport.Id, includeInactiveCoaches, cancellationToken);
+        var qualified = await coachSports.GetQualifiedCoachesBySportAsync(
+            sport.Id,
+            includeInactiveCoaches,
+            facilityId,
+            cancellationToken);
         return qualified.Select(c => MapCoachSummary(c, includeEmail)).ToArray();
     }
 
@@ -91,6 +99,8 @@ public sealed class CoachSportService(
             {
                 throw new NotFoundException("Một hoặc nhiều bộ môn không tồn tại hoặc đã ngừng hoạt động.");
             }
+
+            await EnsureSportsOfferedAtCoachFacilityAsync(coach, activeSports, cancellationToken);
         }
 
         var finalIds = requestedIds
@@ -125,6 +135,8 @@ public sealed class CoachSportService(
         var coach = await RequireActiveCoachAsync(coachId, cancellationToken);
         var sport = await sports.GetByIdAsync(sportId, includeInactive: false, cancellationToken)
             ?? throw new NotFoundException("Không tìm thấy bộ môn thể thao đang hoạt động.");
+
+        await EnsureSportsOfferedAtCoachFacilityAsync(coach, [sport], cancellationToken);
 
         await coachSports.AddAssignmentAsync(coach.Id, sport.Id, cancellationToken);
         var updated = await coachSports.GetAssignedSportsAsync(coach.Id, includeInactiveSports: false, cancellationToken);
@@ -169,6 +181,39 @@ public sealed class CoachSportService(
         return coach;
     }
 
+    private async Task EnsureSportsOfferedAtCoachFacilityAsync(
+        Coach coach,
+        IReadOnlyList<Sport> requestedActiveSports,
+        CancellationToken cancellationToken)
+    {
+        if (facilityCatalog is null || requestedActiveSports.Count == 0)
+        {
+            return;
+        }
+
+        if (!coach.FacilityId.HasValue)
+        {
+            throw new ConflictException(
+                "Huấn luyện viên chưa được gán cơ sở trực thuộc. Vui lòng gán cơ sở cho HLV trước khi phân công bộ môn.");
+        }
+
+        var offeredSportIds = await facilityCatalog.GetActiveFacilitySportIdsAsync(
+            coach.FacilityId.Value,
+            cancellationToken);
+
+        var notOffered = requestedActiveSports
+            .Where(s => !offeredSportIds.Contains(s.Id))
+            .Select(s => s.Name)
+            .ToArray();
+
+        if (notOffered.Length > 0)
+        {
+            var facilityLabel = coach.Facility?.Name ?? "cơ sở trực thuộc";
+            throw new ConflictException(
+                $"Không thể gán bộ môn không được tổ chức tại {facilityLabel}: {string.Join(", ", notOffered)}.");
+        }
+    }
+
     private static SportCoachSummaryResponse MapCoachSummary(Coach c, bool includeEmail) => new(
         c.Id,
         c.UserId,
@@ -177,12 +222,16 @@ public sealed class CoachSportService(
         c.Specialty,
         c.ExperienceYears,
         c.Rating,
-        c.Status && (c.User?.Status ?? true));
+        c.Status && (c.User?.Status ?? true),
+        c.FacilityId,
+        c.Facility?.Name);
 
     private static CoachSportAssignmentResponse MapAssignment(Coach coach, IReadOnlyList<Sport> assignedSports) => new(
         coach.Id,
         coach.UserId,
         coach.User?.FullName ?? string.Empty,
         coach.Status && (coach.User?.Status ?? true),
-        assignedSports.Select(SportService.Map).ToArray());
+        assignedSports.Select(SportService.Map).ToArray(),
+        coach.FacilityId,
+        coach.Facility?.Name);
 }

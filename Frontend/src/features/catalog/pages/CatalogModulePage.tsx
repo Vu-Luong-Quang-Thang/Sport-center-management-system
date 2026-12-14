@@ -11,9 +11,9 @@ import { SportPricingSection } from '../components/SportPricingSection';
 import { SportsSection } from '../components/SportsSection';
 
 const CATALOG_TABS = [
-  { to: '/catalog', label: 'Bộ môn thể thao', icon: Dumbbell, end: true },
-  { to: '/catalog/facilities', label: 'Cơ sở & Phòng tập', icon: Building2, end: false },
-  { to: '/catalog/coaches', label: 'Chuyên môn HLV', icon: Award, end: false },
+  { to: '/catalog', label: 'Cơ sở & Phòng tập', icon: Building2, end: true },
+  { to: '/catalog/sports', label: 'Bộ môn thể thao', icon: Dumbbell, end: false },
+  { to: '/catalog/coaches', label: 'HLV (Cơ sở & Chuyên môn)', icon: Award, end: false },
   { to: '/catalog/pricing', label: 'Bảng giá theo bộ môn', icon: Tag, end: false },
 ] as const;
 
@@ -64,23 +64,23 @@ export function CatalogModulePage() {
                 SmartGym Catalog · Khám phá
               </span>
               <h1 className="font-display text-3xl font-extrabold tracking-tight text-white uppercase sm:text-5xl">
-                Bộ môn, Cơ sở & Bảng giá
+                Cơ sở, Phòng tập & Bộ môn
               </h1>
               <p className="max-w-xl text-sm leading-relaxed text-neutral-300">
-                Khám phá các bộ môn đang mở, không gian phòng tập, đội ngũ huấn luyện viên chuyên môn và mức giá gói tập minh bạch.
+                Khám phá từng cơ sở và không gian phòng tập, các bộ môn tổ chức tại cơ sở, đội ngũ huấn luyện viên chuyên môn và mức giá gói tập minh bạch.
               </p>
             </div>
             <div className="grid grid-cols-3 gap-3 border-t border-neutral-800 pt-4 lg:col-span-5 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-6">
               <div>
-                <p className="text-[11px] font-semibold tracking-wider text-neutral-400 uppercase">Bộ môn</p>
+                <p className="text-[11px] font-semibold tracking-wider text-neutral-400 uppercase">Cơ sở</p>
                 <p className="font-display mt-1 text-3xl font-extrabold tabular-nums text-[#D6FF68]">
-                  {stats.activeSports}
+                  {stats.activeFacilities}
                 </p>
               </div>
               <div>
-                <p className="text-[11px] font-semibold tracking-wider text-neutral-400 uppercase">Cơ sở</p>
+                <p className="text-[11px] font-semibold tracking-wider text-neutral-400 uppercase">Bộ môn</p>
                 <p className="font-display mt-1 text-3xl font-extrabold tabular-nums text-white">
-                  {stats.activeFacilities}
+                  {stats.activeSports}
                 </p>
               </div>
               <div>
@@ -95,12 +95,12 @@ export function CatalogModulePage() {
       ) : (
         <>
           <PageHeader
-            eyebrow="Danh mục & Bảng giá"
-            title="Bộ môn, Cơ sở & Chuyên môn HLV"
+            eyebrow="Danh mục Trung tâm"
+            title="Cơ sở, Phòng tập, Bộ môn & HLV"
             description={
               isManager
-                ? 'Toàn quyền thêm, chỉnh sửa, tạm ngừng bộ môn/cơ sở, phân công chuyên môn cho huấn luyện viên và tra cứu gói tập theo bộ môn.'
-                : `Chế độ tra cứu dành cho ${role ? ROLE_LABELS[role] : 'Thành viên'}: xem các bộ môn đang hoạt động, cơ sở tập luyện, đội ngũ HLV và bảng giá.`
+                ? 'Quản lý cơ sở trước, thiết lập phòng tập & sức chứa, chọn bộ môn tổ chức tại cơ sở và phân công HLV trực thuộc cơ sở.'
+                : `Chế độ tra cứu dành cho ${role ? ROLE_LABELS[role] : 'Thành viên'}: xem các cơ sở, phòng tập, bộ môn đang mở, đội ngũ HLV và bảng giá.`
             }
             badge={
               <StatusBadge
@@ -113,23 +113,23 @@ export function CatalogModulePage() {
           {/* KPI Summary Row */}
           <div className="grid gap-4 sm:grid-cols-3">
             <StatCard
-              label="Bộ môn đang mở"
-              value={stats.activeSports}
-              hint="Sẵn sàng cho lịch lớp & gói tập"
-              icon={Dumbbell}
+              label="Cơ sở đang vận hành"
+              value={stats.activeFacilities}
+              hint="Chi nhánh quản lý phòng tập & bộ môn"
+              icon={Building2}
               accent="lime"
             />
             <StatCard
-              label="Cơ sở & Phòng tập"
-              value={stats.activeFacilities}
-              hint="Chi nhánh đang vận hành"
-              icon={Building2}
+              label="Bộ môn đang mở"
+              value={stats.activeSports}
+              hint="Sẵn sàng gắn vào cơ sở & phòng tập"
+              icon={Dumbbell}
               accent="sky"
             />
             <StatCard
               label="HLV hoạt động"
               value={stats.activeCoaches}
-              hint="Đội ngũ huấn luyện chuyên môn"
+              hint="1 HLV trực thuộc 1 cơ sở, dạy nhiều môn"
               icon={Award}
               accent="orange"
             />
@@ -164,22 +164,23 @@ export function CatalogModulePage() {
         })}
       </nav>
 
-      {/* Nested Routes inside /catalog/* */}
+      {/* Nested Routes inside /catalog/* (Facilities first, then Sports, Coaches, Pricing) */}
       <Routes>
         <Route
           index
           element={
-            <SportsSection
+            <FacilitiesSection
               isManager={isManager}
               isMember={isMember}
               onDataChanged={() => void refreshSummary()}
             />
           }
         />
+        <Route path="facilities" element={<Navigate to="/catalog" replace />} />
         <Route
-          path="facilities"
+          path="sports"
           element={
-            <FacilitiesSection
+            <SportsSection
               isManager={isManager}
               isMember={isMember}
               onDataChanged={() => void refreshSummary()}

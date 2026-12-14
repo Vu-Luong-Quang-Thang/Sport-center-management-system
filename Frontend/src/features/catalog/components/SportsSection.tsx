@@ -46,6 +46,8 @@ interface SportFormState {
   description: string;
   imageUrl: string;
   isActive: boolean;
+  supportsPrivateClass: boolean;
+  requiresPrivateClass: boolean;
 }
 
 const EMPTY_FORM: SportFormState = {
@@ -53,6 +55,8 @@ const EMPTY_FORM: SportFormState = {
   description: '',
   imageUrl: '',
   isActive: true,
+  supportsPrivateClass: false,
+  requiresPrivateClass: false,
 };
 
 export function SportsSection({ isManager, isMember = false, onDataChanged }: SportsSectionProps) {
@@ -121,6 +125,8 @@ export function SportsSection({ isManager, isMember = false, onDataChanged }: Sp
       description: sport.description ?? '',
       imageUrl: sport.imageUrl ?? '',
       isActive: sport.isActive,
+      supportsPrivateClass: sport.supportsPrivateClass,
+      requiresPrivateClass: sport.requiresPrivateClass,
     });
     setFormError(null);
     setModalOpen(true);
@@ -143,6 +149,8 @@ export function SportsSection({ isManager, isMember = false, onDataChanged }: Sp
       description: form.description.trim() || null,
       imageUrl: form.imageUrl.trim() || null,
       isActive: form.isActive,
+      supportsPrivateClass: form.requiresPrivateClass || form.supportsPrivateClass,
+      requiresPrivateClass: form.requiresPrivateClass,
     };
 
     setSaving(true);
@@ -363,9 +371,20 @@ export function SportsSection({ isManager, isMember = false, onDataChanged }: Sp
                 </div>
 
                 <div className="flex flex-1 flex-col justify-between p-4">
-                  <p className="line-clamp-3 text-xs leading-relaxed text-[var(--scms-text-secondary)]">
-                    {sport.description || 'Chưa có mô tả chi tiết cho bộ môn này.'}
-                  </p>
+                  <div className="space-y-2">
+                    <p className="line-clamp-3 text-xs leading-relaxed text-[var(--scms-text-secondary)]">
+                      {sport.description || 'Chưa có mô tả chi tiết cho bộ môn này.'}
+                    </p>
+                    {sport.requiresPrivateClass || sport.supportsPrivateClass ? (
+                      <div className="flex flex-wrap gap-1.5">
+                        {sport.requiresPrivateClass ? (
+                          <StatusBadge label="Bắt buộc lớp riêng" tone="orange" dot={false} />
+                        ) : (
+                          <StatusBadge label="Hỗ trợ lớp riêng 1-1" tone="sky" dot={false} />
+                        )}
+                      </div>
+                    ) : null}
+                  </div>
 
                   <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--scms-border)] pt-3">
                     <Button
@@ -479,6 +498,37 @@ export function SportsSection({ isManager, isMember = false, onDataChanged }: Sp
             <p className="mt-1.5 text-[11px] text-[var(--scms-text-muted)]">
               Để trống hệ thống sẽ tự chọn ảnh thể thao mặc định phù hợp với tên bộ môn.
             </p>
+          </div>
+
+          <div className="space-y-2.5 rounded-[var(--scms-radius-card)] border border-[var(--scms-border)] bg-[var(--scms-surface-alt)] p-3.5">
+            <p className="text-xs font-bold text-[var(--scms-text)]">Phân loại lớp học đặc thù</p>
+            <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-[var(--scms-text-secondary)]">
+              <input
+                type="checkbox"
+                checked={form.requiresPrivateClass || form.supportsPrivateClass}
+                disabled={form.requiresPrivateClass}
+                onChange={(e) =>
+                  setForm((prev) => ({ ...prev, supportsPrivateClass: e.target.checked }))
+                }
+                className="h-4 w-4 rounded accent-[var(--scms-accent-hover)]"
+              />
+              Hỗ trợ mở lớp riêng 1-1 / nhóm nhỏ (private class)
+            </label>
+            <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-[var(--scms-text-secondary)]">
+              <input
+                type="checkbox"
+                checked={form.requiresPrivateClass}
+                onChange={(e) =>
+                  setForm((prev) => ({
+                    ...prev,
+                    requiresPrivateClass: e.target.checked,
+                    supportsPrivateClass: e.target.checked ? true : prev.supportsPrivateClass,
+                  }))
+                }
+                className="h-4 w-4 rounded accent-[var(--scms-accent-hover)]"
+              />
+              Bộ môn đặc thù bắt buộc lớp riêng (không cho mở lớp nhóm đông)
+            </label>
           </div>
 
           {editingSport ? (
@@ -604,7 +654,12 @@ export function SportsSection({ isManager, isMember = false, onDataChanged }: Sp
                           className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--scms-radius-card)] border border-[var(--scms-border)] bg-[var(--scms-surface-alt)] px-4 py-3"
                         >
                           <div>
-                            <p className="text-sm font-semibold text-[var(--scms-text)]">{coach.fullName}</p>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <p className="text-sm font-semibold text-[var(--scms-text)]">{coach.fullName}</p>
+                              {coach.facilityName ? (
+                                <StatusBadge label={coach.facilityName} tone="sky" dot={false} />
+                              ) : null}
+                            </div>
                             {coach.email || coach.specialty ? (
                               <p className="text-xs text-[var(--scms-text-muted)]">
                                 {[coach.email, coach.specialty].filter(Boolean).join(' · ')}
