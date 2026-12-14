@@ -2,9 +2,14 @@ import { apiClient } from '@/lib/apiClient';
 import type {
   CoachQualification,
   CoachSportAssignment,
+  FacilityCoachSummary,
   FacilityDeleteResult,
   FacilityItem,
+  FacilitySportsResponse,
   FacilityWritePayload,
+  RoomDeleteResult,
+  RoomItem,
+  RoomWritePayload,
   SportCoachSummary,
   SportDeleteResult,
   SportItem,
@@ -121,5 +126,56 @@ export const catalogApi = {
 
   removeSportFromCoach(coachId: string, sportId: string): Promise<void> {
     return apiClient.delete<void>(`/api/coaches/${coachId}/sports/${sportId}`);
+  },
+
+  // ── Rooms, Facility-Sports & Coach-Facility (P0) ──
+  getFacilityRooms(
+    facilityId: string,
+    options?: { includeInactive?: boolean; sportId?: string },
+  ): Promise<RoomItem[]> {
+    const query: Record<string, string | boolean> = {};
+    if (options?.includeInactive) query.includeInactive = true;
+    if (options?.sportId) query.sportId = options.sportId;
+    return apiClient.get<RoomItem[]>(`/api/facilities/${facilityId}/rooms`, {
+      query: Object.keys(query).length > 0 ? query : undefined,
+    });
+  },
+
+  createFacilityRoom(facilityId: string, payload: RoomWritePayload): Promise<RoomItem> {
+    return apiClient.post<RoomItem>(`/api/facilities/${facilityId}/rooms`, payload);
+  },
+
+  updateFacilityRoom(facilityId: string, roomId: string, payload: RoomWritePayload): Promise<RoomItem> {
+    return apiClient.put<RoomItem>(`/api/facilities/${facilityId}/rooms/${roomId}`, payload);
+  },
+
+  deleteFacilityRoom(facilityId: string, roomId: string): Promise<RoomDeleteResult> {
+    return apiClient.delete<RoomDeleteResult>(`/api/facilities/${facilityId}/rooms/${roomId}`);
+  },
+
+  getFacilitySports(facilityId: string, includeInactive = false): Promise<FacilitySportsResponse> {
+    return apiClient.get<FacilitySportsResponse>(`/api/facilities/${facilityId}/sports`, {
+      query: includeInactive ? { includeInactive: true } : undefined,
+    });
+  },
+
+  replaceFacilitySports(facilityId: string, sportIds: string[]): Promise<FacilitySportsResponse> {
+    return apiClient.put<FacilitySportsResponse>(`/api/facilities/${facilityId}/sports`, { sportIds });
+  },
+
+  getFacilityCoaches(
+    facilityId: string,
+    options?: { sportId?: string; includeInactive?: boolean },
+  ): Promise<FacilityCoachSummary[]> {
+    const query: Record<string, string | boolean> = {};
+    if (options?.sportId) query.sportId = options.sportId;
+    if (options?.includeInactive) query.includeInactive = true;
+    return apiClient.get<FacilityCoachSummary[]>(`/api/facilities/${facilityId}/coaches`, {
+      query: Object.keys(query).length > 0 ? query : undefined,
+    });
+  },
+
+  assignCoachFacility(coachId: string, facilityId: string): Promise<FacilityCoachSummary> {
+    return apiClient.put<FacilityCoachSummary>(`/api/coaches/${coachId}/facility`, { facilityId });
   },
 };

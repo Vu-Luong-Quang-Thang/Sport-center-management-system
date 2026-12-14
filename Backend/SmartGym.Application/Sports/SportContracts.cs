@@ -39,7 +39,9 @@ public sealed record SportCoachSummaryResponse(
     string? Specialty,
     int? ExperienceYears,
     decimal? Rating,
-    bool IsActive);
+    bool IsActive,
+    Guid? FacilityId = null,
+    string? FacilityName = null);
 
 public sealed record CoachSportAssignmentResponse(
     Guid CoachId,

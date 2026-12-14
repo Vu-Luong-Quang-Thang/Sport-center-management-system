@@ -137,8 +137,8 @@ public sealed class UserService(IUserRepository users, ICurrentUserService curre
         if (request.GenderWasProvided) user.Gender = NormalizeOptional(request.Gender);
         if (request.EmergencyContactWasProvided) user.EmergencyContact = NormalizeOptional(request.EmergencyContact);
         if (request.AddressWasProvided) user.Address = NormalizeOptional(request.Address);
-        if (request.TrainingGoalWasProvided) user.TrainingGoal = NormalizeOptional(request.TrainingGoal);
-        if (request.TrainingLevelWasProvided) user.TrainingLevel = NormalizeOptional(request.TrainingLevel);
+        if (request.TrainingGoalWasProvided) user.TrainingGoal = NormalizeAndValidateTrainingGoal(request.TrainingGoal);
+        if (request.TrainingLevelWasProvided) user.TrainingLevel = NormalizeAndValidateTrainingLevel(request.TrainingLevel);
 
         if (isCoach && hasCoachFields)
         {
@@ -283,8 +283,8 @@ public sealed class UserService(IUserRepository users, ICurrentUserService curre
         if (request.GenderWasProvided) user.Gender = gender;
         if (request.EmergencyContactWasProvided) user.EmergencyContact = NormalizeOptional(request.EmergencyContact);
         if (request.AddressWasProvided) user.Address = NormalizeOptional(request.Address);
-        if (request.TrainingGoalWasProvided) user.TrainingGoal = NormalizeOptional(request.TrainingGoal);
-        if (request.TrainingLevelWasProvided) user.TrainingLevel = NormalizeOptional(request.TrainingLevel);
+        if (request.TrainingGoalWasProvided) user.TrainingGoal = NormalizeAndValidateTrainingGoal(request.TrainingGoal);
+        if (request.TrainingLevelWasProvided) user.TrainingLevel = NormalizeAndValidateTrainingLevel(request.TrainingLevel);
 
         if (isCoach && hasCoachFields)
         {
@@ -339,6 +339,40 @@ public sealed class UserService(IUserRepository users, ICurrentUserService curre
     {
         if (!string.Equals(currentUser.Role, RoleNames.CenterManager, StringComparison.OrdinalIgnoreCase))
             throw new ForbiddenException("Chỉ quản lý trung tâm được thực hiện thao tác này.");
+    }
+
+    private static string? NormalizeAndValidateTrainingGoal(string? value)
+    {
+        var trimmed = NormalizeOptional(value);
+        if (trimmed is null) return null;
+
+        var normalized = TrainingGoals.Normalize(trimmed);
+        if (TrainingGoals.IsSupported(normalized))
+            return normalized;
+
+        var byLabel = TrainingGoals.All.FirstOrDefault(o =>
+            string.Equals(o.Label, trimmed, StringComparison.OrdinalIgnoreCase));
+        if (byLabel is not null)
+            return byLabel.Value;
+
+        throw new ArgumentException("Mục tiêu tập luyện phải được chọn từ danh sách cố định của hệ thống.");
+    }
+
+    private static string? NormalizeAndValidateTrainingLevel(string? value)
+    {
+        var trimmed = NormalizeOptional(value);
+        if (trimmed is null) return null;
+
+        var normalized = TrainingLevels.Normalize(trimmed);
+        if (TrainingLevels.IsSupported(normalized))
+            return normalized;
+
+        var byLabel = TrainingLevels.All.FirstOrDefault(o =>
+            string.Equals(o.Label, trimmed, StringComparison.OrdinalIgnoreCase));
+        if (byLabel is not null)
+            return byLabel.Value;
+
+        throw new ArgumentException("Trình độ tập luyện phải được chọn từ danh sách cố định của hệ thống.");
     }
 
     private static string? NormalizeOptional(string? value) =>

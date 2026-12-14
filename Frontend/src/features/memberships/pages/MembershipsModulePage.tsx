@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import {
+  TRAINING_GOAL_OPTIONS,
+  TRAINING_LEVEL_OPTIONS,
+  normalizeOptionValue,
+} from '@/lib/trainingOptions';
+import {
+  ArrowUpCircle,
   Award,
   Calendar,
   Check,
@@ -45,6 +51,7 @@ import {
   type PackageWrite,
   type SportItem,
   type SubscriptionItem,
+  type UpgradePreviewResponse,
   type UserProfile,
   type UserProfileUpdate,
 } from '../api/membershipApi';
@@ -70,7 +77,49 @@ const SUBSCRIPTION_STATUS_META: Record<string, { label: string; tone: StatusTone
   suspended: { label: 'Đang tạm ngưng', tone: 'sky' },
   cancelled: { label: 'Đã hủy', tone: 'rose' },
   expired: { label: 'Hết hạn', tone: 'slate' },
+  upgraded: { label: 'Đã nâng cấp', tone: 'sky' },
 };
+
+const CHANGE_TYPE_LABELS: Record<string, string> = {
+  new: 'Đăng ký mới',
+  renew: 'Gia hạn',
+  upgrade: 'Nâng cấp gói',
+  downgrade: 'Hạ cấp gói',
+};
+
+const MONTHLY_QUANTITIES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+const YEARLY_QUANTITIES = [1, 2, 3];
+
+function getQuantityOptions(billingPeriod: 'monthly' | 'yearly'): number[] {
+  return billingPeriod === 'yearly' ? YEARLY_QUANTITIES : MONTHLY_QUANTITIES;
+}
+
+function clampQuantity(billingPeriod: 'monthly' | 'yearly', quantity: number): number {
+  const max = billingPeriod === 'yearly' ? 3 : 12;
+  return Math.min(max, Math.max(1, Math.trunc(quantity || 1)));
+}
+
+function formatQuantityOptionLabel(billingPeriod: 'monthly' | 'yearly', qty: number): string {
+  if (billingPeriod === 'yearly') return `${qty} năm`;
+  if (qty >= 6) return `${qty} tháng (-10%)`;
+  if (qty >= 3) return `${qty} tháng (-5%)`;
+  return `${qty} tháng`;
+}
+
+function calculatePackageQuote(
+  pkg: PackageItem,
+  billingPeriod: 'monthly' | 'yearly',
+  quantity: number,
+) {
+  const unitPrice = billingPeriod === 'yearly' ? pkg.yearlyPrice : pkg.monthlyPrice;
+  if (unitPrice === null) return null;
+  const qty = clampQuantity(billingPeriod, quantity);
+  const gross = unitPrice * qty;
+  const discountPct = billingPeriod === 'monthly' ? (qty >= 6 ? 10 : qty >= 3 ? 5 : 0) : 0;
+  const discountAmount = Math.round((gross * discountPct) / 100);
+  const net = gross - discountAmount;
+  return { unitPrice, quantity: qty, gross, discountPct, discountAmount, net };
+}
 
 const today = new Date().toISOString().slice(0, 10);
 
@@ -101,10 +150,21 @@ export function MembershipsModulePage() {
   const [packageBillingPeriods, setPackageBillingPeriods] = useState<
     Record<string, 'monthly' | 'yearly'>
   >({});
-  const [renewalBillingPeriod, setRenewalBillingPeriod] = useState('monthly');
+  const [packageQuantities, setPackageQuantities] = useState<Record<string, number>>({});
+  const [renewalBillingPeriod, setRenewalBillingPeriod] = useState<'monthly' | 'yearly'>('monthly');
+  const [renewalQuantity, setRenewalQuantity] = useState<number>(1);
   const [paymentMethod, setPaymentMethod] = useState('bank_transfer');
   const [vnpaySession, setVnpaySession] = useState<VnPayQrSession | null>(null);
   const [payingSubId, setPayingSubId] = useState<string | null>(null);
+
+  const [upgradeSourceSub, setUpgradeSourceSub] = useState<SubscriptionItem | null>(null);
+  const [upgradeTargetPackageId, setUpgradeTargetPackageId] = useState<string>('');
+  const [upgradeBillingPeriod, setUpgradeBillingPeriod] = useState<'monthly' | 'yearly'>('monthly');
+  const [upgradeQuantity, setUpgradeQuantity] = useState<number>(1);
+  const [upgradePaymentMethod, setUpgradePaymentMethod] = useState<string>('bank_transfer');
+  const [upgradePreview, setUpgradePreview] = useState<UpgradePreviewResponse | null>(null);
+  const [upgradePreviewLoading, setUpgradePreviewLoading] = useState(false);
+  const [upgradePreviewError, setUpgradePreviewError] = useState<unknown>(null);
 
   const [packageModalOpen, setPackageModalOpen] = useState(false);
   const [editingPackage, setEditingPackage] = useState<PackageItem | null>(null);
@@ -137,6 +197,17 @@ export function MembershipsModulePage() {
     if (selected === 'yearly' && pkg.yearlyPrice !== null) return 'yearly';
     if (pkg.monthlyPrice !== null) return 'monthly';
     return 'yearly';
+  };
+
+  const getPackageQuantity = (pkg: PackageItem, billing: 'monthly' | 'yearly'): number =>
+    clampQuantity(billing, packageQuantities[pkg.id] ?? 1);
+
+  const setPackageBillingPeriod = (pkgId: string, period: 'monthly' | 'yearly') => {
+    setPackageBillingPeriods((cur) => ({ ...cur, [pkgId]: period }));
+    setPackageQuantities((cur) => ({
+      ...cur,
+      [pkgId]: clampQuantity(period, cur[pkgId] ?? 1),
+    }));
   };
 
   const load = useCallback(async () => {
@@ -194,21 +265,104 @@ export function MembershipsModulePage() {
     setError(null);
     setNotice(null);
     try {
-      const created = await membershipApi.subscribe(
-        pkg.id,
-        getPackageBillingPeriod(pkg),
-        paymentMethod,
-      );
+      const billing = getPackageBillingPeriod(pkg);
+      const quantity = getPackageQuantity(pkg, billing);
+      const created = await membershipApi.subscribe(pkg.id, billing, paymentMethod, quantity);
       await load();
       setActiveTab('subscriptions');
       setNotice(
-        `Đã đăng ký gói ${pkg.name}. Bạn có thể quét mã VNPay QR để kích hoạt gói ngay lập tức.`,
+        `Đã đăng ký gói ${pkg.name} (${formatQuantityOptionLabel(billing, quantity)}). Bạn có thể quét mã VNPay QR để kích hoạt gói ngay lập tức.`,
       );
       if (paymentMethod === 'bank_transfer' && created.paymentStatus.toLowerCase() === 'pending') {
         await handlePaySubscriptionWithVnPay(created.id);
       }
     } catch (err) {
       setError(err instanceof Error ? err : 'Không đăng ký được gói tập.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const openUpgradeModal = (sub: SubscriptionItem) => {
+    const candidates = packages.filter((p) => p.isActive && p.id !== sub.packageId);
+    const defaultTarget = candidates[0] ?? null;
+    const defaultPeriod: 'monthly' | 'yearly' =
+      defaultTarget?.monthlyPrice !== null ? 'monthly' : 'yearly';
+    setUpgradeSourceSub(sub);
+    setUpgradeTargetPackageId(defaultTarget?.id ?? '');
+    setUpgradeBillingPeriod(defaultPeriod);
+    setUpgradeQuantity(1);
+    setUpgradePaymentMethod(paymentMethod);
+    setUpgradePreview(null);
+    setUpgradePreviewError(null);
+  };
+
+  const closeUpgradeModal = () => {
+    setUpgradeSourceSub(null);
+    setUpgradePreview(null);
+    setUpgradePreviewError(null);
+  };
+
+  useEffect(() => {
+    if (!upgradeSourceSub || !upgradeTargetPackageId) {
+      setUpgradePreview(null);
+      setUpgradePreviewError(null);
+      return;
+    }
+    let cancelled = false;
+    setUpgradePreviewLoading(true);
+    setUpgradePreviewError(null);
+    membershipApi
+      .previewUpgrade(upgradeSourceSub.id, {
+        targetPackageId: upgradeTargetPackageId,
+        billingPeriod: upgradeBillingPeriod,
+        quantity: upgradeQuantity,
+      })
+      .then((res) => {
+        if (!cancelled) setUpgradePreview(res);
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          setUpgradePreview(null);
+          setUpgradePreviewError(err instanceof Error ? err : 'Không tính được chi phí nâng cấp.');
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setUpgradePreviewLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [upgradeSourceSub, upgradeTargetPackageId, upgradeBillingPeriod, upgradeQuantity]);
+
+  const handleConfirmUpgrade = async () => {
+    if (!upgradeSourceSub || !upgradeTargetPackageId || !upgradePreview) return;
+    setSaving(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const created = await membershipApi.upgradeSubscription(upgradeSourceSub.id, {
+        targetPackageId: upgradeTargetPackageId,
+        billingPeriod: upgradeBillingPeriod,
+        quantity: upgradeQuantity,
+        paymentMethod: upgradePaymentMethod,
+      });
+      const targetName = upgradePreview.targetPackageName;
+      closeUpgradeModal();
+      await load();
+      setActiveTab('subscriptions');
+      setNotice(
+        `Đã tạo yêu cầu nâng cấp lên gói ${targetName}. Sau khi thanh toán hoàn tất, gói cũ sẽ tự động chuyển trạng thái Đã nâng cấp.`,
+      );
+      if (
+        upgradePaymentMethod === 'bank_transfer' &&
+        created.paymentStatus.toLowerCase() === 'pending' &&
+        created.totalAmount > 0
+      ) {
+        await handlePaySubscriptionWithVnPay(created.id);
+      }
+    } catch (err) {
+      setUpgradePreviewError(err instanceof Error ? err : 'Không thể tạo yêu cầu nâng cấp gói.');
     } finally {
       setSaving(false);
     }
@@ -623,8 +777,9 @@ export function MembershipsModulePage() {
                 <div className={memberPackagesGridClass}>
                   {packages.map((pkg) => {
                     const billing = getPackageBillingPeriod(pkg);
-                    const displayedPrice =
-                      billing === 'yearly' ? pkg.yearlyPrice : pkg.monthlyPrice;
+                    const quantity = getPackageQuantity(pkg, billing);
+                    const quote = calculatePackageQuote(pkg, billing, quantity);
+                    const displayedPrice = quote?.unitPrice ?? null;
                     const isFeatured = featuredPackageId !== null && pkg.id === featuredPackageId;
 
                     if (isFeatured) {
@@ -679,12 +834,7 @@ export function MembershipsModulePage() {
                                   <div className="inline-flex rounded-[2px] border border-white/20 bg-black/40 p-0.5 text-[11px] font-bold">
                                     <button
                                       type="button"
-                                      onClick={() =>
-                                        setPackageBillingPeriods((cur) => ({
-                                          ...cur,
-                                          [pkg.id]: 'monthly',
-                                        }))
-                                      }
+                                      onClick={() => setPackageBillingPeriod(pkg.id, 'monthly')}
                                       className={`rounded-[2px] px-2 py-1 transition-colors ${
                                         billing === 'monthly'
                                           ? 'bg-[#D6FF68] text-[#0A0806]'
@@ -695,12 +845,7 @@ export function MembershipsModulePage() {
                                     </button>
                                     <button
                                       type="button"
-                                      onClick={() =>
-                                        setPackageBillingPeriods((cur) => ({
-                                          ...cur,
-                                          [pkg.id]: 'yearly',
-                                        }))
-                                      }
+                                      onClick={() => setPackageBillingPeriod(pkg.id, 'yearly')}
                                       className={`rounded-[2px] px-2 py-1 transition-colors ${
                                         billing === 'yearly'
                                           ? 'bg-[#D6FF68] text-[#0A0806]'
@@ -712,6 +857,48 @@ export function MembershipsModulePage() {
                                   </div>
                                 ) : null}
                               </div>
+
+                              {quote !== null ? (
+                                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-3">
+                                  <label className="flex items-center gap-2 text-[11px] font-semibold text-white/75">
+                                    <span>Số lượng chu kỳ:</span>
+                                    <select
+                                      aria-label={`Số lượng chu kỳ gói ${pkg.name}`}
+                                      value={quantity}
+                                      onChange={(e) =>
+                                        setPackageQuantities((cur) => ({
+                                          ...cur,
+                                          [pkg.id]: Number(e.target.value),
+                                        }))
+                                      }
+                                      className="h-7 rounded-[2px] border border-white/25 bg-black/50 px-2 text-xs font-bold text-white focus:border-[#D6FF68] focus:outline-none"
+                                    >
+                                      {getQuantityOptions(billing).map((qty) => (
+                                        <option key={qty} value={qty} className="bg-[#0A0806] text-white">
+                                          {formatQuantityOptionLabel(billing, qty)}
+                                        </option>
+                                      ))}
+                                    </select>
+                                  </label>
+                                  {quantity > 1 ? (
+                                    <div className="text-right tabular-nums">
+                                      {quote.discountPct > 0 ? (
+                                        <span className="mr-1.5 text-[11px] text-white/50 line-through">
+                                          {quote.gross.toLocaleString('vi-VN')}₫
+                                        </span>
+                                      ) : null}
+                                      <span className="text-sm font-extrabold text-[#D6FF68]">
+                                        {quote.net.toLocaleString('vi-VN')}₫
+                                      </span>
+                                      {quote.discountPct > 0 ? (
+                                        <span className="ml-1.5 rounded-[2px] bg-[#D6FF68] px-1.5 py-0.5 text-[10px] font-extrabold text-[#0A0806]">
+                                          -{quote.discountPct}%
+                                        </span>
+                                      ) : null}
+                                    </div>
+                                  ) : null}
+                                </div>
+                              ) : null}
                             </div>
 
                             {pkg.features.length > 0 ? (
@@ -811,12 +998,7 @@ export function MembershipsModulePage() {
                                 <div className="inline-flex rounded-[2px] border border-[var(--scms-border)] bg-[var(--scms-surface)] p-0.5 text-[11px] font-bold">
                                   <button
                                     type="button"
-                                    onClick={() =>
-                                      setPackageBillingPeriods((cur) => ({
-                                        ...cur,
-                                        [pkg.id]: 'monthly',
-                                      }))
-                                    }
+                                    onClick={() => setPackageBillingPeriod(pkg.id, 'monthly')}
                                     className={`rounded-[2px] px-2 py-1 transition-colors ${
                                       billing === 'monthly'
                                         ? 'bg-[#0A0806] text-[#D6FF68]'
@@ -827,12 +1009,7 @@ export function MembershipsModulePage() {
                                   </button>
                                   <button
                                     type="button"
-                                    onClick={() =>
-                                      setPackageBillingPeriods((cur) => ({
-                                        ...cur,
-                                        [pkg.id]: 'yearly',
-                                      }))
-                                    }
+                                    onClick={() => setPackageBillingPeriod(pkg.id, 'yearly')}
                                     className={`rounded-[2px] px-2 py-1 transition-colors ${
                                       billing === 'yearly'
                                         ? 'bg-[#0A0806] text-[#D6FF68]'
@@ -844,6 +1021,48 @@ export function MembershipsModulePage() {
                                 </div>
                               ) : null}
                             </div>
+
+                            {quote !== null ? (
+                              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--scms-border)] pt-3">
+                                <label className="flex items-center gap-2 text-[11px] font-semibold text-[var(--scms-text-secondary)]">
+                                  <span>Số lượng chu kỳ:</span>
+                                  <select
+                                    aria-label={`Số lượng chu kỳ gói ${pkg.name}`}
+                                    value={quantity}
+                                    onChange={(e) =>
+                                      setPackageQuantities((cur) => ({
+                                        ...cur,
+                                        [pkg.id]: Number(e.target.value),
+                                      }))
+                                    }
+                                    className="h-7 rounded-[2px] border border-[var(--scms-border-strong)] bg-[var(--scms-surface)] px-2 text-xs font-bold text-[#0A0806] focus:border-[#0A0806] focus:outline-none"
+                                  >
+                                    {getQuantityOptions(billing).map((qty) => (
+                                      <option key={qty} value={qty}>
+                                        {formatQuantityOptionLabel(billing, qty)}
+                                      </option>
+                                    ))}
+                                  </select>
+                                </label>
+                                {quantity > 1 ? (
+                                  <div className="text-right tabular-nums">
+                                    {quote.discountPct > 0 ? (
+                                      <span className="mr-1.5 text-[11px] text-[var(--scms-text-muted)] line-through">
+                                        {quote.gross.toLocaleString('vi-VN')}₫
+                                      </span>
+                                    ) : null}
+                                    <span className="text-sm font-extrabold text-[#0A0806]">
+                                      {quote.net.toLocaleString('vi-VN')}₫
+                                    </span>
+                                    {quote.discountPct > 0 ? (
+                                      <span className="ml-1.5 rounded-[2px] bg-[#0A0806] px-1.5 py-0.5 text-[10px] font-extrabold text-[#D6FF68]">
+                                        -{quote.discountPct}%
+                                      </span>
+                                    ) : null}
+                                  </div>
+                                ) : null}
+                              </div>
+                            ) : null}
                           </div>
 
                           {pkg.features.length > 0 ? (
@@ -896,8 +1115,9 @@ export function MembershipsModulePage() {
                 <div className={staffPackagesGridClass}>
                   {packages.map((pkg) => {
                     const billing = getPackageBillingPeriod(pkg);
-                    const displayedPrice =
-                      billing === 'yearly' ? pkg.yearlyPrice : pkg.monthlyPrice;
+                    const quantity = getPackageQuantity(pkg, billing);
+                    const quote = calculatePackageQuote(pkg, billing, quantity);
+                    const displayedPrice = quote?.unitPrice ?? null;
                     const isFeatured = featuredPackageId !== null && pkg.id === featuredPackageId;
 
                     return (
@@ -1145,10 +1365,18 @@ export function MembershipsModulePage() {
                       tone: 'slate' as StatusTone,
                     };
                     const canRenew = ['completed', 'expired'].includes(status);
+                    const canUpgrade =
+                      status === 'completed' &&
+                      sub.endDate.slice(0, 10) >= today &&
+                      activePackages.some((p) => p.id !== sub.packageId);
                     const canCancel =
                       ['pending', 'completed', 'suspended'].includes(status) &&
                       sub.endDate.slice(0, 10) >= today;
                     const isMemberActivePass = isMember && sub.isActive && status === 'completed';
+                    const changeTypeLabel =
+                      sub.changeType && sub.changeType !== 'new'
+                        ? (CHANGE_TYPE_LABELS[sub.changeType] ?? sub.changeType)
+                        : null;
 
                     if (isMemberActivePass) {
                       return (
@@ -1184,22 +1412,48 @@ export function MembershipsModulePage() {
                               <span>
                                 Chu kỳ:{' '}
                                 {sub.billingPeriod === 'yearly'
-                                  ? 'Hàng năm'
+                                  ? `${sub.quantity > 1 ? `${sub.quantity} năm` : 'Hàng năm'}`
                                   : sub.billingPeriod === 'monthly'
-                                    ? 'Hàng tháng'
+                                    ? `${sub.quantity > 1 ? `${sub.quantity} tháng` : 'Hàng tháng'}`
                                     : (sub.billingPeriod ?? '—')}
                               </span>
+                              {changeTypeLabel ? (
+                                <span className="rounded-[2px] border border-white/20 bg-white/10 px-1.5 py-0.5 text-[10px] font-bold text-[#D6FF68]">
+                                  {changeTypeLabel}
+                                </span>
+                              ) : null}
+                              {sub.creditApplied > 0 ? (
+                                <span className="tabular-nums text-[#D6FF68]">
+                                  Đã khấu trừ: {sub.creditApplied.toLocaleString('vi-VN')}₫
+                                </span>
+                              ) : null}
                               <span>Tự gia hạn: {sub.autoRenew ? 'Bật' : 'Tắt'}</span>
                             </div>
                           </div>
 
                           <div className="flex flex-wrap items-center gap-2 pl-2 sm:pl-0">
+                            {canUpgrade ? (
+                              <button
+                                type="button"
+                                disabled={saving}
+                                onClick={() => openUpgradeModal(sub)}
+                                className="inline-flex h-8 items-center gap-1.5 rounded-[2px] border border-[#D6FF68] bg-transparent px-3 text-xs font-extrabold tracking-wider text-[#D6FF68] uppercase transition-colors hover:bg-[#D6FF68] hover:text-[#0A0806] disabled:opacity-55"
+                              >
+                                <ArrowUpCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                                Nâng cấp gói
+                              </button>
+                            ) : null}
+
                             {canRenew ? (
                               <>
                                 <select
                                   aria-label="Chu kỳ gia hạn"
                                   value={renewalBillingPeriod}
-                                  onChange={(e) => setRenewalBillingPeriod(e.target.value)}
+                                  onChange={(e) => {
+                                    const nextPeriod = e.target.value as 'monthly' | 'yearly';
+                                    setRenewalBillingPeriod(nextPeriod);
+                                    setRenewalQuantity((q) => clampQuantity(nextPeriod, q));
+                                  }}
                                   className="h-8 rounded-[2px] border border-white/25 bg-white/10 px-2.5 text-xs font-semibold text-white focus:border-[#D6FF68] focus:outline-none"
                                 >
                                   <option value="monthly" className="bg-[#0A0806] text-white">
@@ -1208,6 +1462,22 @@ export function MembershipsModulePage() {
                                   <option value="yearly" className="bg-[#0A0806] text-white">
                                     Theo năm
                                   </option>
+                                </select>
+                                <select
+                                  aria-label="Số lượng chu kỳ gia hạn"
+                                  value={renewalQuantity}
+                                  onChange={(e) => setRenewalQuantity(Number(e.target.value))}
+                                  className="h-8 rounded-[2px] border border-white/25 bg-white/10 px-2 text-xs font-semibold text-white focus:border-[#D6FF68] focus:outline-none"
+                                >
+                                  {getQuantityOptions(renewalBillingPeriod).map((qty) => (
+                                    <option
+                                      key={qty}
+                                      value={qty}
+                                      className="bg-[#0A0806] text-white"
+                                    >
+                                      {formatQuantityOptionLabel(renewalBillingPeriod, qty)}
+                                    </option>
+                                  ))}
                                 </select>
                                 <button
                                   type="button"
@@ -1219,6 +1489,7 @@ export function MembershipsModulePage() {
                                           sub.id,
                                           renewalBillingPeriod,
                                           paymentMethod,
+                                          renewalQuantity,
                                         ),
                                       'Đã gửi yêu cầu gia hạn subscription.',
                                     )
@@ -1279,11 +1550,21 @@ export function MembershipsModulePage() {
                             <span>
                               Chu kỳ:{' '}
                               {sub.billingPeriod === 'yearly'
-                                ? 'Hàng năm'
+                                ? `${sub.quantity > 1 ? `${sub.quantity} năm` : 'Hàng năm'}`
                                 : sub.billingPeriod === 'monthly'
-                                  ? 'Hàng tháng'
+                                  ? `${sub.quantity > 1 ? `${sub.quantity} tháng` : 'Hàng tháng'}`
                                   : (sub.billingPeriod ?? '—')}
                             </span>
+                            {changeTypeLabel ? (
+                              <span className="rounded-full border border-[var(--scms-accent-border)] bg-[var(--scms-accent-bg)] px-2 py-0.5 text-[10px] font-bold text-[var(--scms-accent-text)]">
+                                {changeTypeLabel}
+                              </span>
+                            ) : null}
+                            {sub.creditApplied > 0 ? (
+                              <span className="font-semibold text-[var(--scms-accent-text)] tabular-nums">
+                                Đã khấu trừ: {sub.creditApplied.toLocaleString('vi-VN')}₫
+                              </span>
+                            ) : null}
                             <span>Tự gia hạn: {sub.autoRenew ? 'Bật' : 'Tắt'}</span>
                           </div>
                         </div>
@@ -1302,16 +1583,44 @@ export function MembershipsModulePage() {
                             </Button>
                           ) : null}
 
+                          {canUpgrade ? (
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              disabled={saving}
+                              leftIcon={<ArrowUpCircle className="h-3.5 w-3.5" />}
+                              onClick={() => openUpgradeModal(sub)}
+                            >
+                              Nâng cấp gói
+                            </Button>
+                          ) : null}
+
                           {canRenew ? (
                             <>
                               <select
                                 aria-label="Chu kỳ gia hạn"
                                 value={renewalBillingPeriod}
-                                onChange={(e) => setRenewalBillingPeriod(e.target.value)}
+                                onChange={(e) => {
+                                  const nextPeriod = e.target.value as 'monthly' | 'yearly';
+                                  setRenewalBillingPeriod(nextPeriod);
+                                  setRenewalQuantity((q) => clampQuantity(nextPeriod, q));
+                                }}
                                 className="scms-select w-auto py-1.5 text-xs"
                               >
                                 <option value="monthly">Theo tháng</option>
                                 <option value="yearly">Theo năm</option>
+                              </select>
+                              <select
+                                aria-label="Số lượng chu kỳ gia hạn"
+                                value={renewalQuantity}
+                                onChange={(e) => setRenewalQuantity(Number(e.target.value))}
+                                className="scms-select w-auto py-1.5 text-xs"
+                              >
+                                {getQuantityOptions(renewalBillingPeriod).map((qty) => (
+                                  <option key={qty} value={qty}>
+                                    {formatQuantityOptionLabel(renewalBillingPeriod, qty)}
+                                  </option>
+                                ))}
                               </select>
                               <Button
                                 variant="primary"
@@ -1324,6 +1633,7 @@ export function MembershipsModulePage() {
                                         sub.id,
                                         renewalBillingPeriod,
                                         paymentMethod,
+                                        renewalQuantity,
                                       ),
                                     'Đã gửi yêu cầu gia hạn subscription.',
                                   )
@@ -1539,23 +1849,37 @@ export function MembershipsModulePage() {
                       <label htmlFor="prof-goal" className="scms-label">
                         Mục tiêu tập luyện
                       </label>
-                      <input
+                      <select
                         id="prof-goal"
                         name="trainingGoal"
-                        defaultValue={profile.trainingGoal ?? ''}
-                        className="scms-input"
-                      />
+                        defaultValue={normalizeOptionValue(profile.trainingGoal, TRAINING_GOAL_OPTIONS)}
+                        className="scms-select"
+                      >
+                        <option value="">-- Chọn mục tiêu tập luyện --</option>
+                        {TRAINING_GOAL_OPTIONS.map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </option>
+                        ))}
+                      </select>
                     </div>
                     <div className="space-y-1.5">
                       <label htmlFor="prof-level" className="scms-label">
                         Trình độ
                       </label>
-                      <input
+                      <select
                         id="prof-level"
                         name="trainingLevel"
-                        defaultValue={profile.trainingLevel ?? ''}
-                        className="scms-input"
-                      />
+                        defaultValue={normalizeOptionValue(profile.trainingLevel, TRAINING_LEVEL_OPTIONS)}
+                        className="scms-select"
+                      >
+                        <option value="">-- Chọn trình độ --</option>
+                        {TRAINING_LEVEL_OPTIONS.map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </option>
+                        ))}
+                      </select>
                     </div>
                   </>
                 ) : null}
@@ -1769,6 +2093,223 @@ export function MembershipsModulePage() {
                     {sports.find((sport) => sport.id === id)?.name ?? 'Bộ môn không còn hoạt động'}
                   </span>
                 ))}
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+      </ModalDialog>
+
+      <ModalDialog
+        open={upgradeSourceSub !== null}
+        onClose={closeUpgradeModal}
+        title="Nâng cấp gói tập (Proration)"
+        subtitle={
+          upgradeSourceSub
+            ? `Từ gói hiện tại: ${upgradeSourceSub.packageName ?? upgradeSourceSub.packageId ?? 'Gói hội viên'}`
+            : undefined
+        }
+        maxWidth="xl"
+        footer={
+          <div className="flex items-center justify-end gap-2">
+            <Button variant="secondary" onClick={closeUpgradeModal} disabled={saving}>
+              Hủy
+            </Button>
+            <Button
+              variant="primary"
+              loading={saving}
+              disabled={saving || upgradePreviewLoading || upgradePreview === null}
+              leftIcon={<ArrowUpCircle className="h-4 w-4" />}
+              onClick={() => void handleConfirmUpgrade()}
+            >
+              Xác nhận nâng cấp
+            </Button>
+          </div>
+        }
+      >
+        {upgradeSourceSub ? (
+          <div className="space-y-4">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5 sm:col-span-2">
+                <label htmlFor="upgrade-target-pkg" className="scms-label">
+                  Chọn gói đích muốn nâng cấp
+                </label>
+                <select
+                  id="upgrade-target-pkg"
+                  value={upgradeTargetPackageId}
+                  onChange={(e) => {
+                    const nextId = e.target.value;
+                    setUpgradeTargetPackageId(nextId);
+                    const targetPkg = activePackages.find((p) => p.id === nextId);
+                    if (targetPkg) {
+                      if (upgradeBillingPeriod === 'monthly' && targetPkg.monthlyPrice === null) {
+                        setUpgradeBillingPeriod('yearly');
+                        setUpgradeQuantity((q) => clampQuantity('yearly', q));
+                      } else if (
+                        upgradeBillingPeriod === 'yearly' &&
+                        targetPkg.yearlyPrice === null
+                      ) {
+                        setUpgradeBillingPeriod('monthly');
+                        setUpgradeQuantity((q) => clampQuantity('monthly', q));
+                      }
+                    }
+                  }}
+                  className="scms-select"
+                >
+                  {activePackages
+                    .filter((p) => p.id !== upgradeSourceSub.packageId)
+                    .map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                        {p.monthlyPrice !== null
+                          ? ` — ${p.monthlyPrice.toLocaleString('vi-VN')}₫/tháng`
+                          : ''}
+                        {p.yearlyPrice !== null
+                          ? ` · ${p.yearlyPrice.toLocaleString('vi-VN')}₫/năm`
+                          : ''}
+                      </option>
+                    ))}
+                </select>
+              </div>
+
+              <div className="space-y-1.5">
+                <label htmlFor="upgrade-billing-period" className="scms-label">
+                  Chu kỳ thanh toán
+                </label>
+                <select
+                  id="upgrade-billing-period"
+                  value={upgradeBillingPeriod}
+                  onChange={(e) => {
+                    const nextPeriod = e.target.value as 'monthly' | 'yearly';
+                    setUpgradeBillingPeriod(nextPeriod);
+                    setUpgradeQuantity((q) => clampQuantity(nextPeriod, q));
+                  }}
+                  className="scms-select"
+                >
+                  {(() => {
+                    const targetPkg = activePackages.find((p) => p.id === upgradeTargetPackageId);
+                    return (
+                      <>
+                        {targetPkg?.monthlyPrice !== null ? (
+                          <option value="monthly">Theo tháng</option>
+                        ) : null}
+                        {targetPkg?.yearlyPrice !== null ? (
+                          <option value="yearly">Theo năm</option>
+                        ) : null}
+                      </>
+                    );
+                  })()}
+                </select>
+              </div>
+
+              <div className="space-y-1.5">
+                <label htmlFor="upgrade-quantity" className="scms-label">
+                  Số lượng chu kỳ
+                </label>
+                <select
+                  id="upgrade-quantity"
+                  value={upgradeQuantity}
+                  onChange={(e) => setUpgradeQuantity(Number(e.target.value))}
+                  className="scms-select"
+                >
+                  {getQuantityOptions(upgradeBillingPeriod).map((qty) => (
+                    <option key={qty} value={qty}>
+                      {formatQuantityOptionLabel(upgradeBillingPeriod, qty)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="space-y-1.5 sm:col-span-2">
+                <label htmlFor="upgrade-payment-method" className="scms-label">
+                  Phương thức thanh toán
+                </label>
+                <select
+                  id="upgrade-payment-method"
+                  value={upgradePaymentMethod}
+                  onChange={(e) => setUpgradePaymentMethod(e.target.value)}
+                  className="scms-select"
+                >
+                  <option value="bank_transfer">VNPay QR / Chuyển khoản</option>
+                  <option value="cash">Tiền mặt tại quầy</option>
+                </select>
+              </div>
+            </div>
+
+            {upgradePreviewError !== null ? (
+              <ApiProblemAlert
+                error={upgradePreviewError}
+                fallback="Không thể nâng cấp sang gói đã chọn."
+              />
+            ) : null}
+
+            {upgradePreviewLoading ? (
+              <div className="rounded-[var(--scms-radius-card)] border border-[var(--scms-border)] bg-[var(--scms-surface-alt)] p-4 text-xs text-[var(--scms-text-muted)]">
+                Đang tính toán khấu trừ theo tỷ lệ ngày còn lại...
+              </div>
+            ) : upgradePreview ? (
+              <div className="rounded-[var(--scms-radius-card)] border border-[var(--scms-border)] bg-[var(--scms-surface-alt)] p-4">
+                <h4 className="text-xs font-extrabold tracking-wider text-[var(--scms-text)] uppercase">
+                  Bảng tính khấu trừ nâng cấp (Proration)
+                </h4>
+                <p className="mt-1 text-xs text-[var(--scms-text-muted)]">
+                  Gói cũ đã sử dụng{' '}
+                  <strong className="text-[var(--scms-text)] tabular-nums">
+                    {upgradePreview.usedDays}/{upgradePreview.totalDays} ngày
+                  </strong>{' '}
+                  (còn lại{' '}
+                  <strong className="text-[var(--scms-accent-text)] tabular-nums">
+                    {upgradePreview.remainingDays} ngày
+                  </strong>
+                  ).
+                </p>
+
+                <div className="mt-3 divide-y divide-[var(--scms-border)] text-sm">
+                  <div className="flex items-center justify-between py-2">
+                    <span className="text-[var(--scms-text-secondary)]">
+                      Giá gói mới ({upgradePreview.targetPackageName} ×{' '}
+                      {formatQuantityOptionLabel(
+                        upgradePreview.billingPeriod === 'yearly' ? 'yearly' : 'monthly',
+                        upgradePreview.quantity,
+                      )}
+                      )
+                    </span>
+                    <span className="font-semibold text-[var(--scms-text)] tabular-nums">
+                      {upgradePreview.targetGrossAmount.toLocaleString('vi-VN')}₫
+                    </span>
+                  </div>
+                  {upgradePreview.targetDiscountAmount > 0 ? (
+                    <div className="flex items-center justify-between py-2">
+                      <span className="text-[var(--scms-text-secondary)]">
+                        Ưu đãi mua nhiều chu kỳ
+                      </span>
+                      <span className="font-semibold text-emerald-600 tabular-nums">
+                        −{upgradePreview.targetDiscountAmount.toLocaleString('vi-VN')}₫
+                      </span>
+                    </div>
+                  ) : null}
+                  <div className="flex items-center justify-between py-2">
+                    <span className="text-[var(--scms-text-secondary)]">
+                      Giá trị còn lại gói cũ ({upgradePreview.originalAmount.toLocaleString('vi-VN')}
+                      ₫ − {upgradePreview.usedValue.toLocaleString('vi-VN')}₫ đã dùng)
+                    </span>
+                    <span className="font-semibold text-emerald-600 tabular-nums">
+                      −{upgradePreview.creditApplied.toLocaleString('vi-VN')}₫
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between pt-3">
+                    <span className="font-extrabold text-[var(--scms-text)]">
+                      Tiền cần trả thêm
+                    </span>
+                    <span className="font-display text-2xl font-extrabold text-[var(--scms-accent-text)] tabular-nums">
+                      {upgradePreview.amountDue.toLocaleString('vi-VN')}₫
+                    </span>
+                  </div>
+                </div>
+
+                <p className="mt-3 text-xs text-[var(--scms-text-muted)] tabular-nums">
+                  Hiệu lực gói mới dự kiến: {upgradePreview.newStartDate.slice(0, 10)} →{' '}
+                  {upgradePreview.newEndDate.slice(0, 10)}
+                </p>
               </div>
             ) : null}
           </div>

@@ -9,6 +9,7 @@ import type {
   CreateClassRequest,
   FacilityOption,
   RejectClassProposalRequest,
+  RoomAvailability,
   SchedulePreviewRequest,
   SchedulePreviewResult,
   SportCoachOption,
@@ -102,5 +103,10 @@ export const schedulingApi = {
   getCoachSports: (coachId: string, includeInactive = false) =>
     apiClient.get<CoachSportAssignment>(`/api/coaches/${coachId}/sports`, {
       query: includeInactive ? { includeInactive: true } : undefined,
+    }),
+
+  getRoomAvailability: (facilityId: string, roomId: string, date: string, coachId?: string) =>
+    apiClient.get<RoomAvailability>(`/api/facilities/${facilityId}/rooms/${roomId}/availability`, {
+      query: { date, ...(coachId ? { coachId } : {}) },
     }),
 };

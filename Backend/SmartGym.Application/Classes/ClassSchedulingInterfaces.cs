@@ -6,7 +6,16 @@ public sealed record SportReference(Guid Id, string Name, bool IsActive);
 
 public sealed record FacilityReference(Guid Id, string Name, bool IsActive);
 
-public sealed record CoachReference(Guid Id, Guid? UserId, string FullName, bool IsActive);
+public sealed record CoachReference(Guid Id, Guid? UserId, string FullName, bool IsActive, Guid? FacilityId = null);
+
+public sealed record RoomReference(
+    Guid Id,
+    Guid FacilityId,
+    string Name,
+    int MaxCapacity,
+    string RoomType,
+    bool IsActive,
+    IReadOnlyList<Guid> SportIds);
 
 public interface IClassService
 {
@@ -23,6 +32,12 @@ public interface IClassService
     Task<ClassActionResponse> RejectClassAsync(Guid classId, RejectClassProposalRequest request, CancellationToken cancellationToken = default);
     Task<ClassResponse> UpdateClassAsync(Guid classId, UpdateClassRequest request, CancellationToken cancellationToken = default);
     Task<ClassActionResponse> CancelClassAsync(Guid classId, CancellationToken cancellationToken = default);
+    Task<RoomAvailabilityResponse> GetRoomAvailabilityAsync(
+        Guid facilityId,
+        Guid roomId,
+        DateOnly date,
+        Guid? coachId = null,
+        CancellationToken cancellationToken = default);
 }
 
 public interface IClassSchedulingRepository
@@ -79,6 +94,8 @@ public interface ISchedulingReferenceReader
     Task<FacilityReference?> GetFacilityAsync(Guid facilityId, CancellationToken cancellationToken = default);
     Task<CoachReference?> GetCoachAsync(Guid coachId, CancellationToken cancellationToken = default);
     Task<CoachReference?> GetCoachByUserIdAsync(Guid userId, CancellationToken cancellationToken = default);
+    Task<RoomReference?> GetRoomAsync(Guid roomId, CancellationToken cancellationToken = default) =>
+        Task.FromResult<RoomReference?>(null);
     Task<bool> HasCoachSportSpecializationAsync(Guid coachId, Guid sportId, CancellationToken cancellationToken = default);
 
     Task<IReadOnlyDictionary<Guid, string>> GetSportNamesAsync(

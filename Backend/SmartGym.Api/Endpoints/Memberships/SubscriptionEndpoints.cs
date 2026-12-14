@@ -36,6 +36,39 @@ public static class SubscriptionEndpoints
             CancellationToken cancellationToken) =>
             Results.Ok(await service.RenewAsync(subscriptionId, request, cancellationToken)));
 
+        group.MapPost("/{subscriptionId:guid}/upgrade-preview", async (
+            Guid subscriptionId,
+            UpgradePreviewRequest request,
+            ISubscriptionService service,
+            CancellationToken cancellationToken) =>
+            Results.Ok(await service.PreviewUpgradeAsync(subscriptionId, request, cancellationToken)))
+            .WithName("PreviewSubscriptionUpgrade")
+            .WithSummary("Xem trước chi phí nâng cấp gói tập theo tỷ lệ ngày còn lại (Proration)")
+            .Produces<UpgradePreviewResponse>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict);
+
+        group.MapPost("/{subscriptionId:guid}/upgrade", async (
+            Guid subscriptionId,
+            UpgradeSubscriptionRequest request,
+            ISubscriptionService service,
+            CancellationToken cancellationToken) =>
+        {
+            var created = await service.UpgradeAsync(subscriptionId, request, cancellationToken);
+            return Results.Created($"/api/subscriptions/{created.Id}", created);
+        })
+            .WithName("UpgradeSubscription")
+            .WithSummary("Tạo yêu cầu nâng cấp gói tập mới từ gói đang hiệu lực")
+            .Produces<SubscriptionResponse>(StatusCodes.Status201Created)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict);
+
         group.MapPost("/{subscriptionId:guid}/suspend", async (
             Guid subscriptionId,
             ISubscriptionService service,

@@ -63,6 +63,20 @@ public static partial class ClassEndpoints
         MapClassManagementRoutes(group);
         MapClassProposalRoutes(group);
 
+        app.MapGet("/api/facilities/{facilityId:guid}/rooms/{roomId:guid}/availability", async (
+                Guid facilityId,
+                Guid roomId,
+                DateOnly date,
+                Guid? coachId,
+                IClassService classService,
+                CancellationToken cancellationToken) =>
+            Results.Ok(await classService.GetRoomAvailabilityAsync(facilityId, roomId, date, coachId, cancellationToken)))
+            .RequireRoles(UserRole.CenterManager, UserRole.Coach)
+            .WithTags("Classes")
+            .WithName("GetRoomAvailability")
+            .WithSummary("Xem khung giờ bận và trống của phòng tập (và HLV) theo ngày")
+            .Produces<RoomAvailabilityResponse>(StatusCodes.Status200OK);
+
         return app;
     }
 

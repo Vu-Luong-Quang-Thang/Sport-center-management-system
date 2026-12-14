@@ -47,7 +47,7 @@ public sealed class SchedulingReferenceReader(SmartGymDbContext db) : ISchedulin
 
         return await ExecuteSingleAsync(
             """
-            SELECT c.id, c.user_id, COALESCE(u.full_name, 'Coach') AS full_name, c.status
+            SELECT c.id, c.user_id, COALESCE(u.full_name, 'Coach') AS full_name, c.status, c.facility_id
             FROM public.coaches c
             LEFT JOIN public.users u ON u.id = c.user_id
             WHERE c.id = @id
@@ -58,7 +58,8 @@ public sealed class SchedulingReferenceReader(SmartGymDbContext db) : ISchedulin
                 reader.GetGuid(0),
                 reader.IsDBNull(1) ? null : reader.GetGuid(1),
                 reader.GetString(2),
-                reader.GetBoolean(3)),
+                reader.GetBoolean(3),
+                reader.IsDBNull(4) ? null : reader.GetGuid(4)),
             cancellationToken);
     }
 
@@ -69,7 +70,7 @@ public sealed class SchedulingReferenceReader(SmartGymDbContext db) : ISchedulin
 
         return await ExecuteSingleAsync(
             """
-            SELECT c.id, c.user_id, COALESCE(u.full_name, 'Coach') AS full_name, c.status
+            SELECT c.id, c.user_id, COALESCE(u.full_name, 'Coach') AS full_name, c.status, c.facility_id
             FROM public.coaches c
             LEFT JOIN public.users u ON u.id = c.user_id
             WHERE c.user_id = @userId
@@ -80,8 +81,33 @@ public sealed class SchedulingReferenceReader(SmartGymDbContext db) : ISchedulin
                 reader.GetGuid(0),
                 reader.IsDBNull(1) ? null : reader.GetGuid(1),
                 reader.GetString(2),
-                reader.GetBoolean(3)),
+                reader.GetBoolean(3),
+                reader.IsDBNull(4) ? null : reader.GetGuid(4)),
             cancellationToken);
+    }
+
+    public async Task<RoomReference?> GetRoomAsync(Guid roomId, CancellationToken cancellationToken = default)
+    {
+        var room = await db.Rooms
+            .AsNoTracking()
+            .Include(r => r.RoomSports)
+            .FirstOrDefaultAsync(r => r.Id == roomId, cancellationToken);
+
+        if (room is null)
+            return null;
+
+        var sportIds = room.RoomSports.Select(rs => rs.SportId).Distinct().ToList();
+        if (room.SportId.HasValue && !sportIds.Contains(room.SportId.Value))
+            sportIds.Add(room.SportId.Value);
+
+        return new RoomReference(
+            room.Id,
+            room.FacilityId,
+            room.Name,
+            room.MaxCapacity,
+            room.RoomType,
+            room.Status,
+            sportIds);
     }
 
     public async Task<bool> HasCoachSportSpecializationAsync(

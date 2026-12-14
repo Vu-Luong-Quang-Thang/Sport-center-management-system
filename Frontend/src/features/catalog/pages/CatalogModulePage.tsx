@@ -1,18 +1,20 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Navigate, NavLink, Route, Routes } from 'react-router-dom';
-import { Award, Building2, Dumbbell, Tag } from 'lucide-react';
+import { Award, Building2, DoorOpen, Dumbbell, Tag } from 'lucide-react';
 import { PageHeader, StatCard, StatusBadge } from '@/components/ui';
 import { useAuth } from '@/features/auth';
 import { ROLE_LABELS, STAFF_ROLES, USER_ROLES } from '@/lib/roles';
 import { catalogApi } from '../api/catalogApi';
 import { CoachSpecializationsSection } from '../components/CoachSpecializationsSection';
 import { FacilitiesSection } from '../components/FacilitiesSection';
+import { RoomsSection } from '../components/RoomsSection';
 import { SportPricingSection } from '../components/SportPricingSection';
 import { SportsSection } from '../components/SportsSection';
 
 const CATALOG_TABS = [
-  { to: '/catalog', label: 'Bộ môn thể thao', icon: Dumbbell, end: true },
-  { to: '/catalog/facilities', label: 'Cơ sở & Phòng tập', icon: Building2, end: false },
+  { to: '/catalog', label: 'Cơ sở', icon: Building2, end: true },
+  { to: '/catalog/rooms', label: 'Phòng tập', icon: DoorOpen, end: false },
+  { to: '/catalog/sports', label: 'Bộ môn thể thao', icon: Dumbbell, end: false },
   { to: '/catalog/coaches', label: 'Chuyên môn HLV', icon: Award, end: false },
   { to: '/catalog/pricing', label: 'Bảng giá theo bộ môn', icon: Tag, end: false },
 ] as const;
@@ -169,17 +171,19 @@ export function CatalogModulePage() {
         <Route
           index
           element={
-            <SportsSection
+            <FacilitiesSection
               isManager={isManager}
               isMember={isMember}
               onDataChanged={() => void refreshSummary()}
             />
           }
         />
+        <Route path="facilities" element={<Navigate to="/catalog" replace />} />
+        <Route path="rooms" element={<RoomsSection isManager={isManager} />} />
         <Route
-          path="facilities"
+          path="sports"
           element={
-            <FacilitiesSection
+            <SportsSection
               isManager={isManager}
               isMember={isMember}
               onDataChanged={() => void refreshSummary()}

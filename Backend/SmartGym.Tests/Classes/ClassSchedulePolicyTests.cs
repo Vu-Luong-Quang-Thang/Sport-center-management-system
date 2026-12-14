@@ -54,12 +54,46 @@ public sealed class ClassSchedulePolicyTests
             StartTime = new TimeOnly(8, 0),
             DurationMinutes = 60,
             DaysOfWeek = [DayOfWeek.Monday, DayOfWeek.Thursday],
-            EndMode = "BY_END_DATE",
+            EndMode = "BY_YEAR",
             Weeks = 4,
         }, Now);
 
         Assert.False(result.IsValid);
-        Assert.Contains(result.Errors, error => error.Contains("chỉ hỗ trợ sinh lịch theo tuần"));
+        Assert.Contains(result.Errors, error => error.Contains("BY_WEEKS"));
+    }
+
+    [Fact]
+    public void Recurring_supports_by_sessions_and_by_end_date()
+    {
+        var bySessions = _policy.Preview(new SchedulePreviewRequest
+        {
+            ScheduleType = "RECURRING",
+            StartDate = new DateOnly(2026, 11, 2),
+            StartTime = new TimeOnly(8, 0),
+            DurationMinutes = 60,
+            DaysOfWeek = [DayOfWeek.Monday, DayOfWeek.Thursday],
+            EndMode = "BY_SESSIONS",
+            TotalSessions = 5,
+        }, Now);
+
+        Assert.True(bySessions.IsValid);
+        Assert.Equal(5, bySessions.TotalSessions);
+        Assert.Equal(5, bySessions.Sessions.Count);
+
+        var byEndDate = _policy.Preview(new SchedulePreviewRequest
+        {
+            ScheduleType = "RECURRING",
+            StartDate = new DateOnly(2026, 11, 2),
+            StartTime = new TimeOnly(8, 0),
+            DurationMinutes = 60,
+            DaysOfWeek = [DayOfWeek.Monday, DayOfWeek.Thursday],
+            EndMode = "BY_END_DATE",
+            EndDate = new DateOnly(2026, 11, 16),
+        }, Now);
+
+        Assert.True(byEndDate.IsValid);
+        Assert.Equal(5, byEndDate.TotalSessions);
+        Assert.Equal(new DateOnly(2026, 11, 16), byEndDate.CalculatedEndDate);
     }
 
     [Fact]

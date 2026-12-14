@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowUpRight,
+  Calculator,
   ChevronLeft,
   ChevronRight,
   Download,
@@ -29,6 +31,7 @@ import {
   formatDateVn,
   formatInteger,
   formatPercent,
+  formatVndExact,
   getMonthStartIso,
   getReportErrorMessage,
   getSubscriptionStatusBarColor,
@@ -873,6 +876,125 @@ export function MemberReportSection({
           </SectionCard>
         </div>
       )}
+
+      {!loading && report ? (
+        <>
+          {/* Billing Cycle Breakdown + Plan Changes (Upgrade & Renewal) */}
+          <div className="grid gap-5 xl:grid-cols-3">
+            <SectionCard
+              className="xl:col-span-2"
+              title="Phân bổ Gói Tháng / Nhiều tháng / Gói Năm"
+              subtitle="Phân tích số lượng gói đã thanh toán và hội viên theo từng chu kỳ trong kỳ"
+            >
+              {(report.byBillingCycle ?? []).length === 0 ? (
+                <p className="text-sm text-[var(--scms-text-muted)]">
+                  Chưa có dữ liệu phân bổ chu kỳ gói tập trong kỳ này.
+                </p>
+              ) : (
+                <div className="grid gap-3 sm:grid-cols-3">
+                  {(report.byBillingCycle ?? []).map((cycle, idx) => (
+                    <div
+                      key={cycle.cycleKey}
+                      className="flex flex-col justify-between gap-2 rounded-[var(--scms-radius-card)] border border-[var(--scms-border)] bg-[var(--scms-surface-alt)] p-4"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-bold text-[var(--scms-text)]">
+                          {cycle.displayName}
+                        </span>
+                        <span className="text-xs font-extrabold text-[var(--scms-accent-text)] tabular-nums">
+                          {formatPercent(cycle.sharePercent)}
+                        </span>
+                      </div>
+                      <p className="font-display text-2xl font-extrabold text-[var(--scms-text)] tabular-nums">
+                        {formatInteger(cycle.subscriptionCount)} gói
+                      </p>
+                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--scms-border)]">
+                        <div
+                          style={{
+                            width: `${Math.min(100, cycle.sharePercent)}%`,
+                            background: SMARTGYM_DONUT_COLORS[idx % SMARTGYM_DONUT_COLORS.length],
+                          }}
+                          className="h-full rounded-full transition-all"
+                        />
+                      </div>
+                      <p className="text-[11px] text-[var(--scms-text-muted)] tabular-nums">
+                        {formatInteger(cycle.distinctMembers)} HV · {formatVndExact(cycle.revenue)}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </SectionCard>
+
+            <SectionCard
+              title="Thống kê Nâng cấp (Upgrade) & Gia hạn"
+              subtitle="Số lượt đăng ký mới, gia hạn và nâng cấp gói trong kỳ"
+              actions={<ArrowUpRight className="h-4 w-4 text-[var(--scms-accent-text)]" />}
+            >
+              {!report.planChanges ? (
+                <p className="text-sm text-[var(--scms-text-muted)]">
+                  Chưa có dữ liệu chuyển đổi gói tập.
+                </p>
+              ) : (
+                <div className="space-y-3">
+                  <div className="grid grid-cols-3 gap-2 text-center">
+                    <div className="rounded-[var(--scms-radius-card)] border border-[var(--scms-border)] bg-[var(--scms-surface-alt)] p-3">
+                      <p className="text-[11px] text-[var(--scms-text-muted)]">Gói mới</p>
+                      <p className="mt-1 font-display text-xl font-extrabold text-[var(--scms-text)] tabular-nums">
+                        {formatInteger(report.planChanges.newSubscriptionsCount)}
+                      </p>
+                    </div>
+                    <div className="rounded-[var(--scms-radius-card)] border border-[var(--scms-border)] bg-[var(--scms-surface-alt)] p-3">
+                      <p className="text-[11px] text-[var(--scms-text-muted)]">Gia hạn</p>
+                      <p className="mt-1 font-display text-xl font-extrabold text-[var(--scms-info-text)] tabular-nums">
+                        {formatInteger(report.planChanges.renewalsCount)}
+                      </p>
+                    </div>
+                    <div className="rounded-[var(--scms-radius-card)] border border-[var(--scms-accent-border)] bg-[var(--scms-accent-bg)] p-3">
+                      <p className="text-[11px] font-semibold text-[var(--scms-accent-text)]">
+                        Nâng cấp
+                      </p>
+                      <p className="mt-1 font-display text-xl font-extrabold text-[var(--scms-text)] tabular-nums">
+                        {formatInteger(report.planChanges.upgradesCount)}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-between rounded-[var(--scms-radius-card)] border border-[var(--scms-accent-border)] bg-[var(--scms-accent-bg)] px-3.5 py-2.5 text-xs">
+                    <span className="font-semibold text-[var(--scms-accent-text)]">
+                      Doanh thu từ nâng cấp gói
+                    </span>
+                    <span className="font-extrabold text-[var(--scms-text)] tabular-nums">
+                      {formatVndExact(report.planChanges.upgradeRevenue)}
+                    </span>
+                  </div>
+                </div>
+              )}
+            </SectionCard>
+          </div>
+
+          {/* Accounting & Cash-Flow Note */}
+          <SectionCard>
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--scms-radius-btn)] border border-[var(--scms-accent-border)] bg-[var(--scms-accent-bg)] text-[var(--scms-accent-text)]">
+                <Calculator className="h-4 w-4" aria-hidden="true" />
+              </div>
+              <div className="min-w-0 flex-1 space-y-1">
+                <h3 className="text-sm font-bold text-[var(--scms-text)]">
+                  Mô hình Kế toán &amp; Dòng tiền
+                </h3>
+                <p className="text-xs leading-relaxed text-[var(--scms-text-secondary)]">
+                  Doanh thu gói tập áp dụng nguyên tắc{' '}
+                  <strong className="text-[var(--scms-text)]">
+                    Doanh thu gộp − Giảm giá = Doanh thu thuần (Dòng tiền thực thu)
+                  </strong>
+                  . Chỉ tiêu <strong>Lợi nhuận ròng (Net Profit / P&amp;L)</strong> yêu cầu phân hệ
+                  theo dõi chi phí vận hành (P1).
+                </p>
+              </div>
+            </div>
+          </SectionCard>
+        </>
+      ) : null}
     </div>
   );
 }

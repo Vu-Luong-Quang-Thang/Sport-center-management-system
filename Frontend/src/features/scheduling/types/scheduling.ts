@@ -1,5 +1,7 @@
 export type ScheduleType = 'ONE_TIME' | 'RECURRING';
 
+export type ScheduleEndMode = 'BY_WEEKS' | 'BY_END_DATE' | 'BY_SESSIONS';
+
 export type ApprovalStatus = 'pending' | 'approved' | 'rejected' | 'withdrawn';
 
 export interface SchedulePreviewRequest {
@@ -8,8 +10,10 @@ export interface SchedulePreviewRequest {
   startTime: string;
   durationMinutes: number;
   daysOfWeek?: number[];
-  endMode?: 'BY_WEEKS';
+  endMode?: ScheduleEndMode;
   weeks?: number;
+  endDate?: string;
+  totalSessions?: number;
 }
 
 export interface ScheduledSessionPreview {
@@ -38,9 +42,13 @@ export interface CreateClassRequest {
   capacity: number;
   level?: string | null;
   room?: string | null;
+  roomId?: string | null;
+  classType?: string | null;
   daysOfWeek?: number[];
-  endMode?: 'BY_WEEKS';
+  endMode?: ScheduleEndMode;
   weeks?: number;
+  endDate?: string;
+  totalSessions?: number;
 }
 
 export type CreateClassProposalRequest = Omit<CreateClassRequest, 'coachId'>;
@@ -93,7 +101,35 @@ export interface ClassItem {
   approvalStatus: ApprovalStatus | string;
   level: string | null;
   room: string | null;
+  roomId?: string | null;
+  classType?: string | null;
   createdAt: string;
+}
+
+export interface BusyTimeSlot {
+  classId: string;
+  className: string;
+  conflictSource: 'room' | 'coach' | 'both' | string;
+  startAt: string;
+  endAt: string;
+  startTimeLabel: string;
+  endTimeLabel: string;
+}
+
+export interface FreeTimeSlot {
+  startTimeLabel: string;
+  endTimeLabel: string;
+  durationMinutes: number;
+}
+
+export interface RoomAvailability {
+  facilityId: string;
+  roomId: string;
+  roomName: string;
+  maxCapacity: number;
+  date: string;
+  busySlots: BusyTimeSlot[];
+  freeSlots: FreeTimeSlot[];
 }
 
 export interface EnrolledMemberSummary {

@@ -246,6 +246,14 @@ public sealed class RoleAuthorizationTests
         public Task<SubscriptionResponse> ReactivateAsync(Guid subscriptionId, CancellationToken cancellationToken = default) =>
             Task.FromResult(CreateResponse(subscriptionId));
 
+        public Task<UpgradePreviewResponse> PreviewUpgradeAsync(Guid subscriptionId, UpgradePreviewRequest request, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new UpgradePreviewResponse(
+                subscriptionId, "Test", request.TargetPackageId, "Target", request.BillingPeriod, request.Quantity,
+                30, 0, 30, 0m, 0m, 0m, 0m, 0m, 0m, 0m, DateTime.UtcNow.Date, DateTime.UtcNow.Date.AddMonths(1)));
+
+        public Task<SubscriptionResponse> UpgradeAsync(Guid subscriptionId, UpgradeSubscriptionRequest request, CancellationToken cancellationToken = default) =>
+            Task.FromResult(CreateResponse(Guid.NewGuid()));
+
         private static SubscriptionResponse CreateResponse(Guid id) => new(
             id, Guid.NewGuid(), "test", "Test", "monthly", 0m, "cash",
             SubscriptionPaymentStatuses.Completed, DateTime.UtcNow.Date, DateTime.UtcNow.Date.AddDays(1), false, true);

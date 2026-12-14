@@ -27,6 +27,13 @@ import {
 import { useAuth } from '@/features/auth';
 import { ROLE_LABELS, USER_ROLES, type UserRole } from '@/lib/roles';
 import {
+  TRAINING_GOAL_OPTIONS,
+  TRAINING_LEVEL_OPTIONS,
+  getTrainingGoalLabel,
+  getTrainingLevelLabel,
+  normalizeOptionValue,
+} from '@/lib/trainingOptions';
+import {
   membershipApi,
   type CreateStaffAccount,
   type UserProfile,
@@ -765,23 +772,37 @@ export function UsersManagementModulePage() {
                     <label htmlFor="edit-goal" className="scms-label">
                       Mục tiêu tập luyện
                     </label>
-                    <input
+                    <select
                       id="edit-goal"
                       name="trainingGoal"
-                      defaultValue={selectedUser.trainingGoal ?? ''}
-                      className="scms-input"
-                    />
+                      defaultValue={normalizeOptionValue(selectedUser.trainingGoal, TRAINING_GOAL_OPTIONS)}
+                      className="scms-select"
+                    >
+                      <option value="">-- Chọn mục tiêu tập luyện --</option>
+                      {TRAINING_GOAL_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
                   </div>
                   <div className="space-y-1.5">
                     <label htmlFor="edit-level" className="scms-label">
                       Trình độ
                     </label>
-                    <input
+                    <select
                       id="edit-level"
                       name="trainingLevel"
-                      defaultValue={selectedUser.trainingLevel ?? ''}
-                      className="scms-input"
-                    />
+                      defaultValue={normalizeOptionValue(selectedUser.trainingLevel, TRAINING_LEVEL_OPTIONS)}
+                      className="scms-select"
+                    >
+                      <option value="">-- Chọn trình độ --</option>
+                      {TRAINING_LEVEL_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
                   </div>
                 </>
               ) : null}
@@ -879,8 +900,8 @@ export function UsersManagementModulePage() {
                     ['Giới tính', selectedUser.gender],
                     ['Liên hệ khẩn cấp', selectedUser.emergencyContact],
                     ['Địa chỉ', selectedUser.address],
-                    ['Mục tiêu tập luyện', selectedUser.trainingGoal],
-                    ['Trình độ', selectedUser.trainingLevel],
+                    ['Mục tiêu tập luyện', selectedUser.trainingGoal ? getTrainingGoalLabel(selectedUser.trainingGoal) : null],
+                    ['Trình độ', selectedUser.trainingLevel ? getTrainingLevelLabel(selectedUser.trainingLevel) : null],
                   ] as Array<[string, string | null | undefined]>
                 )
                   .filter(([, value]) => value)

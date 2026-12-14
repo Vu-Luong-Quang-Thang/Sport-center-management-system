@@ -17,6 +17,14 @@ public sealed partial class ClassService
         if (!coach.IsActive)
             throw new ConflictException("Hồ sơ huấn luyện viên hiện đang bị khóa.");
 
+        var effectiveFacilityId = request.FacilityId;
+        if (coach.FacilityId.HasValue)
+        {
+            if (effectiveFacilityId != Guid.Empty && effectiveFacilityId != coach.FacilityId.Value)
+                throw new ForbiddenException("Huấn luyện viên chỉ được đề xuất mở lớp tại cơ sở trực thuộc của mình.");
+            effectiveFacilityId = coach.FacilityId.Value;
+        }
+
         var previewRequest = BuildPreviewRequest(
             request.ScheduleType,
             request.StartDate,
@@ -25,11 +33,13 @@ public sealed partial class ClassService
             request.DurationMinutes,
             request.DaysOfWeek,
             request.EndMode,
-            request.Weeks);
+            request.Weeks,
+            request.EndDate,
+            request.TotalSessions);
 
         return await CreateBatchInternalAsync(
             request.SportId,
-            request.FacilityId,
+            effectiveFacilityId,
             coach.Id,
             request.ClassName,
             request.Capacity,
@@ -39,7 +49,9 @@ public sealed partial class ClassService
             approvalStatus: "pending",
             requireLeadTime24Hours: true,
             actorUserId: coachUserId,
-            cancellationToken);
+            cancellationToken,
+            request.RoomId,
+            request.ClassType);
     }
 
     public async Task<IReadOnlyList<ClassResponse>> GetMyProposalsAsync(

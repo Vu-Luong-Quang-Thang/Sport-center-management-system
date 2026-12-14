@@ -12,6 +12,7 @@ public sealed class CoachSportRepository(SmartGymDbContext dbContext) : ICoachSp
         return dbContext.Coaches
             .AsNoTracking()
             .Include(x => x.User)
+            .Include(x => x.Facility)
             .FirstOrDefaultAsync(x => x.Id == coachId, cancellationToken);
     }
 
@@ -22,6 +23,7 @@ public sealed class CoachSportRepository(SmartGymDbContext dbContext) : ICoachSp
         var query = dbContext.Coaches
             .AsNoTracking()
             .Include(c => c.User)
+            .Include(c => c.Facility)
             .AsQueryable();
 
         if (!includeInactive)
@@ -67,6 +69,7 @@ public sealed class CoachSportRepository(SmartGymDbContext dbContext) : ICoachSp
         var query = dbContext.Coaches
             .AsNoTracking()
             .Include(c => c.User)
+            .Include(c => c.Facility)
             .Where(c => coachIds.Contains(c.Id));
 
         if (!includeInactiveCoaches)

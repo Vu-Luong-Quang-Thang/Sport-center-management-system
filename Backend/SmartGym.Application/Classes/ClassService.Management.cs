@@ -23,7 +23,9 @@ public sealed partial class ClassService
             request.DurationMinutes,
             request.DaysOfWeek,
             request.EndMode,
-            request.Weeks);
+            request.Weeks,
+            request.EndDate,
+            request.TotalSessions);
 
         return await CreateBatchInternalAsync(
             request.SportId,
@@ -37,7 +39,9 @@ public sealed partial class ClassService
             approvalStatus: "approved",
             requireLeadTime24Hours: false,
             actorUserId: managerId,
-            cancellationToken);
+            cancellationToken,
+            request.RoomId,
+            request.ClassType);
     }
 
     public async Task<ClassResponse> UpdateClassAsync(
@@ -91,15 +95,24 @@ public sealed partial class ClassService
                         : new[] { request.FacilityId };
 
                     await repository.AcquireSchedulingLocksAsync(coachIds, facilityIds, ct);
-                    await ValidateReferencesAsync(request.SportId, request.FacilityId, request.CoachId.Value, ct);
+                    var (sport, _, _) = await ValidateReferencesAsync(request.SportId, request.FacilityId, request.CoachId.Value, ct);
+
+                    var resolvedRoomName = request.Room;
+                    var effectiveRoomId = request.RoomId ?? target.RoomId;
+                    if (effectiveRoomId.HasValue && effectiveRoomId.Value != Guid.Empty)
+                    {
+                        var roomRef = await ValidateRoomForClassAsync(effectiveRoomId.Value, request.FacilityId, sport, request.Capacity, ct);
+                        resolvedRoomName = roomRef.Name;
+                    }
 
                     await EnsureNoScheduleConflictsAsync(
                         request.CoachId.Value,
                         request.FacilityId,
-                        request.Room,
+                        resolvedRoomName,
                         [(scheduleTimeUtc, endsAtUtc)],
                         excludeClassId: classId,
-                        ct);
+                        ct,
+                        effectiveRoomId);
 
                     var prevCoach = target.CoachId;
                     var prevSchedule = target.ScheduleTime;
@@ -116,7 +129,9 @@ public sealed partial class ClassService
                         request.DurationMinutes,
                         request.Capacity,
                         request.Level,
-                        request.Room);
+                        resolvedRoomName,
+                        effectiveRoomId,
+                        request.ClassType);
 
                     await repository.SaveChangesAsync(ct);
 

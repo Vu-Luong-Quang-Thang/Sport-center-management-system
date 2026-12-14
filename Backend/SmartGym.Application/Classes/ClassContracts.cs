@@ -9,6 +9,8 @@ public sealed record SchedulePreviewRequest
     public IReadOnlyCollection<DayOfWeek>? DaysOfWeek { get; init; }
     public string? EndMode { get; init; }
     public int? Weeks { get; init; }
+    public DateOnly? EndDate { get; init; }
+    public int? TotalSessions { get; init; }
 }
 
 public sealed record ScheduledSessionPreview(
@@ -37,9 +39,13 @@ public sealed record CreateClassRequest
     public int Capacity { get; init; }
     public string? Level { get; init; }
     public string? Room { get; init; }
+    public Guid? RoomId { get; init; }
+    public string? ClassType { get; init; }
     public IReadOnlyCollection<DayOfWeek>? DaysOfWeek { get; init; }
     public string? EndMode { get; init; }
     public int? Weeks { get; init; }
+    public DateOnly? EndDate { get; init; }
+    public int? TotalSessions { get; init; }
 }
 
 public sealed record CreateClassProposalRequest
@@ -55,9 +61,13 @@ public sealed record CreateClassProposalRequest
     public int Capacity { get; init; }
     public string? Level { get; init; }
     public string? Room { get; init; }
+    public Guid? RoomId { get; init; }
+    public string? ClassType { get; init; }
     public IReadOnlyCollection<DayOfWeek>? DaysOfWeek { get; init; }
     public string? EndMode { get; init; }
     public int? Weeks { get; init; }
+    public DateOnly? EndDate { get; init; }
+    public int? TotalSessions { get; init; }
 }
 
 public sealed record UpdateClassRequest
@@ -71,6 +81,8 @@ public sealed record UpdateClassRequest
     public int Capacity { get; init; }
     public string? Level { get; init; }
     public string? Room { get; init; }
+    public Guid? RoomId { get; init; }
+    public string? ClassType { get; init; }
     public string? Reason { get; init; }
 }
 
@@ -108,7 +120,9 @@ public sealed record ClassResponse(
     string ApprovalStatus,
     string? Level,
     string? Room,
-    DateTimeOffset CreatedAt);
+    DateTimeOffset CreatedAt,
+    Guid? RoomId = null,
+    string? ClassType = null);
 
 public sealed record EnrolledMemberSummary(
     Guid UserId,
@@ -136,7 +150,32 @@ public sealed record ClassDetailResponse(
     string? Level,
     string? Room,
     DateTimeOffset CreatedAt,
-    IReadOnlyList<EnrolledMemberSummary> EnrolledMembers);
+    IReadOnlyList<EnrolledMemberSummary> EnrolledMembers,
+    Guid? RoomId = null,
+    string? ClassType = null);
+
+public sealed record BusyTimeSlotResponse(
+    Guid ClassId,
+    string ClassName,
+    string ConflictSource,
+    DateTimeOffset StartAt,
+    DateTimeOffset EndAt,
+    string StartTimeLabel,
+    string EndTimeLabel);
+
+public sealed record FreeTimeSlotResponse(
+    string StartTimeLabel,
+    string EndTimeLabel,
+    int DurationMinutes);
+
+public sealed record RoomAvailabilityResponse(
+    Guid FacilityId,
+    Guid RoomId,
+    string RoomName,
+    int MaxCapacity,
+    DateOnly Date,
+    IReadOnlyList<BusyTimeSlotResponse> BusySlots,
+    IReadOnlyList<FreeTimeSlotResponse> FreeSlots);
 
 public sealed record ClassActionResponse(
     Guid Id,

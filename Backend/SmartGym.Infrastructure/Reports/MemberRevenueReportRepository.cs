@@ -23,6 +23,7 @@ public sealed class MemberRevenueReportRepository(SmartGymDbContext db) : IMembe
                 i.UserId,
                 i.SubscriptionId,
                 i.TotalAmount,
+                i.InvoiceType,
                 i.Status,
                 i.PaymentMethod,
                 i.GatewayTransactionReference,
@@ -55,7 +56,12 @@ public sealed class MemberRevenueReportRepository(SmartGymDbContext db) : IMembe
                     s.Id,
                     s.PackageId,
                     s.SportId,
-                    s.DiscountAmount))
+                    s.DiscountAmount,
+                    s.BillingPeriod,
+                    s.Quantity,
+                    s.DurationMonths,
+                    s.ChangeType,
+                    s.CreditApplied))
                 .ToListAsync(cancellationToken);
 
             foreach (var s in subs)
@@ -156,7 +162,13 @@ public sealed class MemberRevenueReportRepository(SmartGymDbContext db) : IMembe
                 PackageName: pkg?.Name,
                 PackageType: pkg?.PackageType,
                 Sports: resolvedSports,
-                GatewayTransactionReference: inv.GatewayTransactionReference));
+                GatewayTransactionReference: inv.GatewayTransactionReference,
+                BillingPeriod: sub?.BillingPeriod,
+                Quantity: sub is { Quantity: > 0 } ? sub.Quantity : 1,
+                DurationMonths: sub?.DurationMonths,
+                ChangeType: sub?.ChangeType,
+                CreditApplied: sub?.CreditApplied ?? 0m,
+                InvoiceType: string.IsNullOrWhiteSpace(inv.InvoiceType) ? InvoiceTypes.Membership : inv.InvoiceType));
         }
 
         return result;
@@ -213,7 +225,13 @@ public sealed class MemberRevenueReportRepository(SmartGymDbContext db) : IMembe
                 s.EndDate,
                 s.AutoRenew,
                 s.CreatedAt,
-                s.PaidAt
+                s.PaidAt,
+                s.BillingPeriod,
+                s.Quantity,
+                s.DurationMonths,
+                s.ChangeType,
+                s.TotalAmount,
+                s.CreditApplied
             })
             .ToListAsync(cancellationToken);
 
@@ -298,7 +316,13 @@ public sealed class MemberRevenueReportRepository(SmartGymDbContext db) : IMembe
                     s.PackageId,
                     subSportsBySubId,
                     pkgSportsByPkgId,
-                    sportNamesById)))
+                    sportNamesById),
+                BillingPeriod: s.BillingPeriod,
+                Quantity: s.Quantity > 0 ? s.Quantity : 1,
+                DurationMonths: s.DurationMonths,
+                ChangeType: s.ChangeType,
+                TotalAmount: s.TotalAmount,
+                CreditApplied: s.CreditApplied))
             .ToArray();
     }
 
@@ -353,6 +377,15 @@ public sealed class MemberRevenueReportRepository(SmartGymDbContext db) : IMembe
             .ToArray();
     }
 
-    private sealed record SubscriptionLookup(Guid Id, string? PackageId, Guid? SportId, decimal DiscountAmount);
+    private sealed record SubscriptionLookup(
+        Guid Id,
+        string? PackageId,
+        Guid? SportId,
+        decimal DiscountAmount,
+        string? BillingPeriod,
+        int Quantity,
+        int? DurationMonths,
+        string? ChangeType,
+        decimal CreditApplied);
     private sealed record PackageLookup(string Id, string Name, string PackageType);
 }

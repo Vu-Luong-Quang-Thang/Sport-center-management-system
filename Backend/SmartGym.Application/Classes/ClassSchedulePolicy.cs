@@ -6,6 +6,9 @@ public sealed class ClassSchedulePolicy
     public const int MaxDurationMinutes = 180;
     public const int MinWeeks = 1;
     public const int MaxWeeks = 24;
+    public const int MinSessions = 1;
+    public const int MaxSessions = 72;
+    public const int MaxRangeDays = 180;
 
     private static readonly TimeSpan VietnamOffset = TimeSpan.FromHours(7);
     private static readonly TimeOnly OpeningTime = new(6, 0);
@@ -130,15 +133,38 @@ public sealed class ClassSchedulePolicy
         if (request.DaysOfWeek == null || request.DaysOfWeek.Count == 0)
             errors.Add("days_of_week là bắt buộc cho lịch RECURRING.");
 
-        if (!request.Weeks.HasValue)
-            errors.Add("weeks là bắt buộc cho lịch RECURRING.");
-        else if (request.Weeks is < MinWeeks or > MaxWeeks)
-            errors.Add("weeks phải trong khoảng 1 đến 24.");
+        var mode = string.IsNullOrWhiteSpace(request.EndMode)
+            ? "BY_WEEKS"
+            : request.EndMode.Trim().ToUpperInvariant();
 
-        if (!string.IsNullOrWhiteSpace(request.EndMode) &&
-            !string.Equals(request.EndMode, "BY_WEEKS", StringComparison.OrdinalIgnoreCase))
+        switch (mode)
         {
-            errors.Add("Hệ thống chỉ hỗ trợ sinh lịch theo tuần (BY_WEEKS).");
+            case "BY_WEEKS":
+                if (!request.Weeks.HasValue)
+                    errors.Add("weeks là bắt buộc cho lịch RECURRING (BY_WEEKS).");
+                else if (request.Weeks is < MinWeeks or > MaxWeeks)
+                    errors.Add("weeks phải trong khoảng 1 đến 24.");
+                break;
+
+            case "BY_END_DATE":
+                if (!request.EndDate.HasValue)
+                    errors.Add("end_date là bắt buộc khi chọn kết thúc theo ngày (BY_END_DATE).");
+                else if (request.EndDate.Value < request.StartDate)
+                    errors.Add("Ngày kết thúc không được nhỏ hơn ngày bắt đầu.");
+                else if (request.EndDate.Value.DayNumber - request.StartDate.DayNumber > MaxRangeDays)
+                    errors.Add($"Khoảng thời gian khóa học không được vượt quá {MaxRangeDays} ngày.");
+                break;
+
+            case "BY_SESSIONS":
+                if (!request.TotalSessions.HasValue)
+                    errors.Add("total_sessions là bắt buộc khi chọn kết thúc theo tổng số buổi (BY_SESSIONS).");
+                else if (request.TotalSessions is < MinSessions or > MaxSessions)
+                    errors.Add($"Tổng số buổi phải trong khoảng {MinSessions} đến {MaxSessions}.");
+                break;
+
+            default:
+                errors.Add("end_mode chỉ hỗ trợ BY_WEEKS, BY_END_DATE hoặc BY_SESSIONS.");
+                break;
         }
 
         return errors;
@@ -149,7 +175,25 @@ public sealed class ClassSchedulePolicy
         HashSet<DayOfWeek> selectedDays)
     {
         var result = new List<ScheduledSessionPreview>();
-        var finalDate = request.StartDate.AddDays(request.Weeks!.Value * 7 - 1);
+        var mode = string.IsNullOrWhiteSpace(request.EndMode)
+            ? "BY_WEEKS"
+            : request.EndMode.Trim().ToUpperInvariant();
+
+        if (mode == "BY_SESSIONS")
+        {
+            var targetCount = request.TotalSessions!.Value;
+            var maxDate = request.StartDate.AddDays(MaxRangeDays * 2);
+            for (var date = request.StartDate; date <= maxDate && result.Count < targetCount; date = date.AddDays(1))
+            {
+                if (selectedDays.Contains(date.DayOfWeek))
+                    result.Add(CreateSession(result.Count + 1, date, request.StartTime, request.DurationMinutes));
+            }
+            return result;
+        }
+
+        var finalDate = mode == "BY_END_DATE"
+            ? request.EndDate!.Value
+            : request.StartDate.AddDays(request.Weeks!.Value * 7 - 1);
 
         for (var date = request.StartDate; date <= finalDate; date = date.AddDays(1))
         {

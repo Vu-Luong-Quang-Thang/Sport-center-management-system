@@ -31,6 +31,13 @@ public sealed class PaymentService(IPaymentRepository repository, ICurrentUserSe
         }
 
         var nowUtc = DateTime.UtcNow;
+        var invoiceType = ResolveInvoiceType(subscription.ChangeType);
+        var quantity = Math.Max(1, subscription.Quantity);
+        var unitPrice = quantity > 1
+            ? Math.Round(subscription.TotalAmount / quantity, 2, MidpointRounding.AwayFromZero)
+            : subscription.TotalAmount;
+        var lineDescription = BuildLineDescription(subscription, quantity);
+
         var invoice = new Invoice(
             Guid.NewGuid(),
             subscription.UserId,
@@ -38,9 +45,15 @@ public sealed class PaymentService(IPaymentRepository repository, ICurrentUserSe
             subscription.TotalAmount,
             nowUtc,
             createdBy: actorId,
-            facilityId: subscription.FacilityId);
+            facilityId: subscription.FacilityId,
+            invoiceType: invoiceType);
 
-        var lineItem = new InvoiceLineItem(Guid.NewGuid(), invoice.Id, quantity: 1, unitPrice: subscription.TotalAmount);
+        var lineItem = new InvoiceLineItem(
+            Guid.NewGuid(),
+            invoice.Id,
+            quantity: quantity,
+            unitPrice: unitPrice,
+            description: lineDescription);
         var audit = new AuditLog
         {
             ActorId = actorId,
@@ -50,6 +63,7 @@ public sealed class PaymentService(IPaymentRepository repository, ICurrentUserSe
             NewValue = JsonSerializer.Serialize(new
             {
                 invoice.InvoiceNumber,
+                invoice.InvoiceType,
                 invoice.SubscriptionId,
                 invoice.UserId,
                 invoice.TotalAmount,
@@ -241,6 +255,36 @@ public sealed class PaymentService(IPaymentRepository repository, ICurrentUserSe
         };
     }
 
+    private static string ResolveInvoiceType(string? changeType) =>
+        SubscriptionChangeTypes.Normalize(changeType) switch
+        {
+            SubscriptionChangeTypes.Upgrade => InvoiceTypes.Upgrade,
+            SubscriptionChangeTypes.Renew => InvoiceTypes.Renew,
+            SubscriptionChangeTypes.Downgrade => InvoiceTypes.Downgrade,
+            _ => InvoiceTypes.Membership
+        };
+
+    private static string BuildLineDescription(Subscription subscription, int quantity)
+    {
+        var pkgName = !string.IsNullOrWhiteSpace(subscription.Package?.Name)
+            ? subscription.Package.Name.Trim()
+            : !string.IsNullOrWhiteSpace(subscription.PackageId)
+                ? subscription.PackageId.Trim()
+                : "Gói hội viên";
+
+        var periodLabel = string.Equals(subscription.BillingPeriod, "yearly", StringComparison.OrdinalIgnoreCase)
+            ? "Gói năm"
+            : "Gói tháng";
+
+        var description = $"Gói {pkgName} ({periodLabel} x{quantity})";
+        if (subscription.CreditApplied > 0m)
+        {
+            description += $" - Đã khấu trừ {subscription.CreditApplied:N0} đ từ gói cũ";
+        }
+
+        return description.Length <= 300 ? description : description[..300];
+    }
+
     private static InvoiceItem Map(
         Invoice invoice,
         string? memberName = null,
@@ -260,5 +304,6 @@ public sealed class PaymentService(IPaymentRepository repository, ICurrentUserSe
         invoice.Note,
         memberName,
         memberCode,
-        packageName);
+        packageName,
+        invoice.InvoiceType);
 }

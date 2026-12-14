@@ -177,7 +177,9 @@ public sealed class CoachSportService(
         c.Specialty,
         c.ExperienceYears,
         c.Rating,
-        c.Status && (c.User?.Status ?? true));
+        c.Status && (c.User?.Status ?? true),
+        c.FacilityId,
+        c.Facility?.Name);
 
     private static CoachSportAssignmentResponse MapAssignment(Coach coach, IReadOnlyList<Sport> assignedSports) => new(
         coach.Id,

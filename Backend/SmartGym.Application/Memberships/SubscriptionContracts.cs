@@ -1,7 +1,35 @@
 namespace SmartGym.Application.Memberships;
 
-public sealed record SubscriptionWriteRequest(string PackageId, string BillingPeriod, string PaymentMethod = "cash");
-public sealed record SubscriptionRenewalRequest(string BillingPeriod, string PaymentMethod = "cash");
+public sealed record SubscriptionWriteRequest(string PackageId, string BillingPeriod, string PaymentMethod = "cash", int Quantity = 1);
+public sealed record SubscriptionRenewalRequest(string BillingPeriod, string PaymentMethod = "cash", int Quantity = 1);
+
+public sealed record UpgradePreviewRequest(string TargetPackageId, string BillingPeriod, int Quantity = 1);
+
+public sealed record UpgradePreviewResponse(
+    Guid CurrentSubscriptionId,
+    string CurrentPackageName,
+    string TargetPackageId,
+    string TargetPackageName,
+    string BillingPeriod,
+    int Quantity,
+    int TotalDays,
+    int UsedDays,
+    int RemainingDays,
+    decimal OriginalAmount,
+    decimal UsedValue,
+    decimal CreditApplied,
+    decimal TargetGrossAmount,
+    decimal TargetDiscountAmount,
+    decimal TargetNetAmount,
+    decimal AmountDue,
+    DateTime NewStartDate,
+    DateTime NewEndDate);
+
+public sealed record UpgradeSubscriptionRequest(
+    string TargetPackageId,
+    string BillingPeriod,
+    int Quantity = 1,
+    string PaymentMethod = "cash");
 
 public sealed record SubscriptionResponse(
     Guid Id,
@@ -15,7 +43,10 @@ public sealed record SubscriptionResponse(
     DateTime StartDate,
     DateTime EndDate,
     bool AutoRenew,
-    bool IsActive);
+    bool IsActive,
+    int Quantity = 1,
+    string ChangeType = "new",
+    decimal CreditApplied = 0m);
 
 public sealed class FrontDeskRegistrationRequest
 {

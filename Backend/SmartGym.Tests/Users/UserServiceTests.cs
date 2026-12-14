@@ -18,7 +18,7 @@ public sealed class UserServiceTests
 
         var result = await service.UpdateMyProfileAsync(new UpdateMyProfileRequest(
             "  Nguyen Van A  ", "  A@EXAMPLE.COM  ", " 0900000000 ", null, null,
-            null, null, "  Ho Chi Minh  ", "  Strength  ", "  Beginner  ",
+            null, null, "  Ho Chi Minh  ", "  muscle_gain  ", "  Beginner  ",
             null, null, null, null));
 
         Assert.Equal("Nguyen Van A", result.FullName);
@@ -26,9 +26,27 @@ public sealed class UserServiceTests
         Assert.Equal("a@example.com", repository.LastEmailChecked);
         Assert.Equal("0900000000", result.PhoneNumber);
         Assert.Equal("Ho Chi Minh", result.Address);
-        Assert.Equal("Strength", result.TrainingGoal);
-        Assert.Equal("Beginner", result.TrainingLevel);
+        Assert.Equal(TrainingGoals.MuscleGain, result.TrainingGoal);
+        Assert.Equal(TrainingLevels.Beginner, result.TrainingLevel);
         Assert.Equal(1, repository.SaveChangesCount);
+    }
+
+    [Fact]
+    public async Task UpdateMyProfileAsync_RejectsCustomFreeTextTrainingGoalOrLevel()
+    {
+        var user = CreateUser(RoleNames.Member);
+        var repository = new FakeUserRepository(user);
+        var service = CreateService(repository, user.Id, RoleNames.Member);
+
+        await Assert.ThrowsAsync<ArgumentException>(() => service.UpdateMyProfileAsync(new UpdateMyProfileRequest(
+            "Nguyen Van A", null, null, null, null,
+            null, null, null, "Custom free text goal", null,
+            null, null, null, null)));
+
+        await Assert.ThrowsAsync<ArgumentException>(() => service.UpdateMyProfileAsync(new UpdateMyProfileRequest(
+            "Nguyen Van A", null, null, null, null,
+            null, null, null, null, "Super Pro Max",
+            null, null, null, null)));
     }
 
     [Fact]

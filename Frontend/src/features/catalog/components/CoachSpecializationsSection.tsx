@@ -22,6 +22,7 @@ import {
 import { catalogApi } from '../api/catalogApi';
 import type {
   CoachSportAssignment,
+  FacilityItem,
   SportCoachSummary,
   SportItem,
 } from '../types/catalog';
@@ -40,6 +41,8 @@ export function CoachSpecializationsSection({
 }: CoachSpecializationsSectionProps) {
   const [coaches, setCoaches] = useState<SportCoachSummary[]>([]);
   const [sports, setSports] = useState<SportItem[]>([]);
+  const [facilities, setFacilities] = useState<FacilityItem[]>([]);
+  const [savingFacility, setSavingFacility] = useState(false);
   const [loadingList, setLoadingList] = useState(true);
   const [includeInactive, setIncludeInactive] = useState(false);
   const [search, setSearch] = useState('');
@@ -70,12 +73,14 @@ export function CoachSpecializationsSection({
     setLoadingList(true);
     setFeedback(null);
     try {
-      const [coachList, sportList] = await Promise.all([
+      const [coachList, sportList, facilityList] = await Promise.all([
         catalogApi.getCoaches(isManager && includeInactive),
         catalogApi.getSports(false),
+        catalogApi.getFacilities(false),
       ]);
       setCoaches(coachList);
       setSports(sportList);
+      setFacilities(facilityList);
 
       setSelectedCoachId((prev) => {
         if (prev && coachList.some((c) => c.coachId === prev)) {
@@ -210,6 +215,33 @@ export function CoachSpecializationsSection({
     setDraftSportIds((prev) =>
       prev.includes(sportId) ? prev.filter((id) => id !== sportId) : [...prev, sportId],
     );
+  };
+
+  const handleAssignFacility = async (newFacilityId: string) => {
+    if (!selectedCoachId || !newFacilityId) return;
+    setSavingFacility(true);
+    setFeedback(null);
+    try {
+      const updated = await catalogApi.assignCoachFacility(selectedCoachId, newFacilityId);
+      setCoaches((prev) =>
+        prev.map((c) =>
+          c.coachId === selectedCoachId
+            ? { ...c, facilityId: updated.facilityId, facilityName: updated.facilityName }
+            : c,
+        ),
+      );
+      setFeedback({
+        variant: 'success',
+        message: `Đã gán HLV ${updated.fullName} trực thuộc cơ sở '${updated.facilityName ?? ''}'.`,
+      });
+    } catch (error) {
+      setFeedback({
+        variant: 'error',
+        message: getErrorMessage(error, 'Không thể cập nhật cơ sở trực thuộc của huấn luyện viên.'),
+      });
+    } finally {
+      setSavingFacility(false);
+    }
   };
 
   const handleSaveAssignments = async () => {
@@ -459,9 +491,10 @@ export function CoachSpecializationsSection({
                           {selectedCoach.fullName}
                         </h3>
                       </div>
-                      {selectedCoach.email || selectedCoach.specialty ? (
+                      {selectedCoach.email || selectedCoach.specialty || selectedCoach.facilityName ? (
                         <p className="mt-1 text-xs text-[var(--scms-text-muted)]">
                           {[
+                            selectedCoach.facilityName ? `Cơ sở trực thuộc: ${selectedCoach.facilityName}` : null,
                             selectedCoach.email,
                             selectedCoach.specialty ? `Chuyên ngành: ${selectedCoach.specialty}` : null,
                           ]
@@ -479,6 +512,35 @@ export function CoachSpecializationsSection({
 
                   {isManager ? (
                     <div className="space-y-4">
+                      <div className="rounded-[var(--scms-radius-card)] border border-[var(--scms-border)] bg-[var(--scms-surface-alt)] p-3.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <p className="text-xs font-bold tracking-wider text-[var(--scms-text-secondary)] uppercase">
+                              Cơ sở trực thuộc (1 HLV = 1 cơ sở)
+                            </p>
+                            <p className="mt-0.5 text-[11px] text-[var(--scms-text-muted)]">
+                              HLV chỉ được giảng dạy tại đúng cơ sở trực thuộc (chặn đổi nếu còn lớp sắp diễn ra ở cơ sở cũ).
+                            </p>
+                          </div>
+                          <select
+                            aria-label="Chọn cơ sở trực thuộc cho HLV"
+                            value={selectedCoach.facilityId ?? ''}
+                            disabled={savingFacility || !selectedCoach.isActive}
+                            onChange={(e) => void handleAssignFacility(e.target.value)}
+                            className="scms-select w-auto min-w-[210px]"
+                          >
+                            <option value="" disabled>
+                              -- Chọn cơ sở --
+                            </option>
+                            {facilities.map((fac) => (
+                              <option key={fac.id} value={fac.id}>
+                                {fac.name}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+
                       <div>
                         <p className="text-xs font-bold tracking-wider text-[var(--scms-text-secondary)] uppercase">
                           Chọn các bộ môn HLV được phép giảng dạy

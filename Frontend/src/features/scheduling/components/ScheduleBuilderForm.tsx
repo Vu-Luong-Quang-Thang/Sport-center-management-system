@@ -1,16 +1,19 @@
 import { useEffect, useMemo, useState } from 'react';
-import { CalendarPlus, CheckCircle2, Eye, Send, Sparkles, XCircle } from 'lucide-react';
+import { CalendarPlus, CheckCircle2, Clock, Eye, Send, Sparkles, XCircle } from 'lucide-react';
 import { AlertBanner, Button, SectionCard } from '@/components/ui';
 import { ApiError } from '@/lib/apiClient';
+import { catalogApi } from '@/features/catalog/api/catalogApi';
+import type { FacilityCoachSummary, RoomItem } from '@/features/catalog/types/catalog';
+import { CLASS_TYPE_OPTIONS, TRAINING_LEVEL_OPTIONS } from '@/lib/trainingOptions';
 import { schedulingApi } from '../api/schedulingApi';
 import {
-  CLASS_LEVEL_SUGGESTIONS,
   DAY_OF_WEEK_OPTIONS,
   type ClassItem,
   type FacilityOption,
+  type RoomAvailability,
+  type ScheduleEndMode,
   type SchedulePreviewResult,
   type ScheduleType,
-  type SportCoachOption,
   type SportOption,
 } from '../types/scheduling';
 import {
@@ -43,23 +46,34 @@ export function ScheduleBuilderForm({
   const defaultDate = useMemo(() => getDefaultFutureVietnamDate(mode === 'coach' ? 2 : 1), [mode]);
   const defaultWeekday = useMemo(() => getWeekdayNumberFromDateString(defaultDate) ?? 1, [defaultDate]);
 
-  const [sportId, setSportId] = useState('');
+  // Cascading order: Facility -> Sport -> Room & Coach -> Schedule
   const [facilityId, setFacilityId] = useState('');
+  const [lockedCoachFacilityId, setLockedCoachFacilityId] = useState<string | null>(null);
+  const [sportId, setSportId] = useState('');
+  const [roomId, setRoomId] = useState('');
   const [coachId, setCoachId] = useState('');
   const [className, setClassName] = useState('');
+  const [classType, setClassType] = useState('group');
   const [scheduleType, setScheduleType] = useState<ScheduleType>('ONE_TIME');
   const [startDate, setStartDate] = useState(defaultDate);
   const [startTime, setStartTime] = useState('09:00');
   const [durationMinutes, setDurationMinutes] = useState(60);
-  const [capacity, setCapacity] = useState(15);
-  const [level, setLevel] = useState('All Levels');
-  const [room, setRoom] = useState('');
+  const [capacity, setCapacity] = useState(12);
+  const [level, setLevel] = useState('all_levels');
+  const [endMode, setEndMode] = useState<ScheduleEndMode>('BY_WEEKS');
   const [weeks, setWeeks] = useState(4);
+  const [totalSessions, setTotalSessions] = useState(8);
+  const [endDate, setEndDate] = useState(() => getDefaultFutureVietnamDate(30));
   const [daysOfWeek, setDaysOfWeek] = useState<number[]>([defaultWeekday]);
 
-  const [sportCoaches, setSportCoaches] = useState<SportCoachOption[]>([]);
+  const [rooms, setRooms] = useState<RoomItem[]>([]);
+  const [loadingRooms, setLoadingRooms] = useState(false);
+  const [facilityCoaches, setFacilityCoaches] = useState<FacilityCoachSummary[]>([]);
   const [loadingCoaches, setLoadingCoaches] = useState(false);
   const [qualifiedCoachSportIds, setQualifiedCoachSportIds] = useState<Set<string> | null>(null);
+
+  const [availability, setAvailability] = useState<RoomAvailability | null>(null);
+  const [loadingAvailability, setLoadingAvailability] = useState(false);
 
   const [previewResult, setPreviewResult] = useState<SchedulePreviewResult | null>(null);
   const [previewing, setPreviewing] = useState(false);
@@ -67,52 +81,38 @@ export function ScheduleBuilderForm({
   const [formError, setFormError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
+  // 1. Default Facility (or Coach's locked facility)
   useEffect(() => {
-    if (!sportId && activeSports.length > 0) {
-      setSportId(activeSports[0].id);
+    if (mode === 'coach' && coachIdFromAuth) {
+      let active = true;
+      catalogApi
+        .getCoaches(false)
+        .then((list) => {
+          if (!active) return;
+          const me = list.find((c) => c.coachId === coachIdFromAuth);
+          if (me?.facilityId) {
+            setLockedCoachFacilityId(me.facilityId);
+            setFacilityId(me.facilityId);
+          } else if (!facilityId && activeFacilities.length > 0) {
+            setFacilityId(activeFacilities[0].id);
+          }
+        })
+        .catch(() => {
+          if (active && !facilityId && activeFacilities.length > 0) {
+            setFacilityId(activeFacilities[0].id);
+          }
+        });
+      return () => {
+        active = false;
+      };
     }
-  }, [activeSports, sportId]);
 
-  useEffect(() => {
     if (!facilityId && activeFacilities.length > 0) {
       setFacilityId(activeFacilities[0].id);
     }
-  }, [activeFacilities, facilityId]);
+  }, [activeFacilities, coachIdFromAuth, facilityId, mode]);
 
-  useEffect(() => {
-    if (mode !== 'manager' || !sportId) {
-      setSportCoaches([]);
-      return;
-    }
-
-    let active = true;
-    setLoadingCoaches(true);
-
-    schedulingApi
-      .getSportCoaches(sportId, false)
-      .then((list) => {
-        if (!active) return;
-        const activeList = list.filter((c) => c.isActive);
-        setSportCoaches(activeList);
-        setCoachId((prev) =>
-          prev && activeList.some((c) => c.coachId === prev) ? prev : activeList[0]?.coachId ?? '',
-        );
-      })
-      .catch(() => {
-        if (active) {
-          setSportCoaches([]);
-          setCoachId('');
-        }
-      })
-      .finally(() => {
-        if (active) setLoadingCoaches(false);
-      });
-
-    return () => {
-      active = false;
-    };
-  }, [mode, sportId]);
-
+  // 2. Coach's qualified sports (when in Coach mode)
   useEffect(() => {
     if (mode !== 'coach' || !coachIdFromAuth) {
       setQualifiedCoachSportIds(null);
@@ -139,6 +139,115 @@ export function ScheduleBuilderForm({
     };
   }, [coachIdFromAuth, mode]);
 
+  // Default Sport for Manager
+  useEffect(() => {
+    if (mode === 'manager' && !sportId && activeSports.length > 0) {
+      setSportId(activeSports[0].id);
+    }
+  }, [activeSports, mode, sportId]);
+
+  // 3. Cascading Rooms by Facility + Sport
+  useEffect(() => {
+    if (!facilityId) {
+      setRooms([]);
+      setRoomId('');
+      return;
+    }
+
+    let active = true;
+    setLoadingRooms(true);
+    catalogApi
+      .getFacilityRooms(facilityId, { includeInactive: false, sportId: sportId || undefined })
+      .then((list) => {
+        if (!active) return;
+        setRooms(list);
+        setRoomId((prev) => (prev && list.some((r) => r.id === prev) ? prev : list[0]?.id ?? ''));
+      })
+      .catch(() => {
+        if (active) {
+          setRooms([]);
+          setRoomId('');
+        }
+      })
+      .finally(() => {
+        if (active) setLoadingRooms(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [facilityId, sportId]);
+
+  // 4. Cascading Coaches by Facility + Sport (Manager mode)
+  useEffect(() => {
+    if (mode !== 'manager' || !facilityId || !sportId) {
+      setFacilityCoaches([]);
+      return;
+    }
+
+    let active = true;
+    setLoadingCoaches(true);
+    catalogApi
+      .getFacilityCoaches(facilityId, { sportId, includeInactive: false })
+      .then((list) => {
+        if (!active) return;
+        setFacilityCoaches(list);
+        setCoachId((prev) =>
+          prev && list.some((c) => c.coachId === prev) ? prev : list[0]?.coachId ?? '',
+        );
+      })
+      .catch(() => {
+        if (active) {
+          setFacilityCoaches([]);
+          setCoachId('');
+        }
+      })
+      .finally(() => {
+        if (active) setLoadingCoaches(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [facilityId, mode, sportId]);
+
+  // 5. Live Room Availability Timeline (06:00–22:00)
+  useEffect(() => {
+    if (!facilityId || !roomId || !startDate) {
+      setAvailability(null);
+      return;
+    }
+
+    let active = true;
+    setLoadingAvailability(true);
+    const activeCoachId = mode === 'manager' ? coachId || undefined : coachIdFromAuth || undefined;
+    schedulingApi
+      .getRoomAvailability(facilityId, roomId, startDate, activeCoachId)
+      .then((data) => {
+        if (active) setAvailability(data);
+      })
+      .catch(() => {
+        if (active) setAvailability(null);
+      })
+      .finally(() => {
+        if (active) setLoadingAvailability(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [coachId, coachIdFromAuth, facilityId, mode, roomId, startDate]);
+
+  const selectedRoom = useMemo(() => rooms.find((r) => r.id === roomId) ?? null, [roomId, rooms]);
+  const capacityExceedsRoom = selectedRoom !== null && capacity > selectedRoom.maxCapacity;
+
+  const selectableSports = useMemo(() => {
+    if (mode === 'coach' && qualifiedCoachSportIds && qualifiedCoachSportIds.size > 0) {
+      return activeSports.filter((s) => qualifiedCoachSportIds.has(s.id));
+    }
+    return activeSports;
+  }, [activeSports, mode, qualifiedCoachSportIds]);
+
   const handleStartDateChange = (nextDate: string) => {
     setStartDate(nextDate);
     setPreviewResult(null);
@@ -164,8 +273,10 @@ export function ScheduleBuilderForm({
     startTime: toBackendTimeOnly(startTime),
     durationMinutes: Number(durationMinutes),
     daysOfWeek: scheduleType === 'RECURRING' ? daysOfWeek : undefined,
-    endMode: scheduleType === 'RECURRING' ? ('BY_WEEKS' as const) : undefined,
-    weeks: scheduleType === 'RECURRING' ? Number(weeks) : undefined,
+    endMode: scheduleType === 'RECURRING' ? endMode : undefined,
+    weeks: scheduleType === 'RECURRING' && endMode === 'BY_WEEKS' ? Number(weeks) : undefined,
+    endDate: scheduleType === 'RECURRING' && endMode === 'BY_END_DATE' ? endDate : undefined,
+    totalSessions: scheduleType === 'RECURRING' && endMode === 'BY_SESSIONS' ? Number(totalSessions) : undefined,
   });
 
   const handlePreview = async () => {
@@ -192,12 +303,16 @@ export function ScheduleBuilderForm({
     setFormError(null);
     setSuccessMessage(null);
 
-    if (!sportId || !facilityId) {
-      setFormError('Vui lòng chọn Bộ môn và Cơ sở tập luyện.');
+    if (!facilityId || !sportId) {
+      setFormError('Vui lòng chọn Cơ sở tập luyện và Bộ môn.');
+      return;
+    }
+    if (!roomId || !selectedRoom) {
+      setFormError('Vui lòng chọn Phòng tập phù hợp.');
       return;
     }
     if (mode === 'manager' && !coachId) {
-      setFormError('Vui lòng chọn Huấn luyện viên có chuyên môn phụ trách.');
+      setFormError('Vui lòng chọn Huấn luyện viên trực thuộc cơ sở và có chuyên môn phụ trách.');
       return;
     }
     if (className.trim().length === 0) {
@@ -206,6 +321,12 @@ export function ScheduleBuilderForm({
     }
     if (capacity <= 0) {
       setFormError('Sĩ số tối đa phải lớn hơn 0.');
+      return;
+    }
+    if (capacityExceedsRoom) {
+      setFormError(
+        `Sĩ số lớp (${capacity} người) vượt quá sức chứa phòng '${selectedRoom.name}' (tối đa ${selectedRoom.maxCapacity} người).`,
+      );
       return;
     }
 
@@ -220,11 +341,15 @@ export function ScheduleBuilderForm({
         startTime: toBackendTimeOnly(startTime),
         durationMinutes: Number(durationMinutes),
         capacity: Number(capacity),
-        level: level.trim() || null,
-        room: room.trim() || null,
+        level,
+        room: selectedRoom.name,
+        roomId: selectedRoom.id,
+        classType,
         daysOfWeek: scheduleType === 'RECURRING' ? daysOfWeek : undefined,
-        endMode: scheduleType === 'RECURRING' ? ('BY_WEEKS' as const) : undefined,
-        weeks: scheduleType === 'RECURRING' ? Number(weeks) : undefined,
+        endMode: scheduleType === 'RECURRING' ? endMode : undefined,
+        weeks: scheduleType === 'RECURRING' && endMode === 'BY_WEEKS' ? Number(weeks) : undefined,
+        endDate: scheduleType === 'RECURRING' && endMode === 'BY_END_DATE' ? endDate : undefined,
+        totalSessions: scheduleType === 'RECURRING' && endMode === 'BY_SESSIONS' ? Number(totalSessions) : undefined,
       };
 
       const created =
@@ -234,8 +359,8 @@ export function ScheduleBuilderForm({
 
       setSuccessMessage(
         mode === 'manager'
-          ? `Đã tạo thành công ${created.length} buổi lớp "${created[0]?.className ?? className}" ở trạng thái Đã duyệt.`
-          : `Đã gửi đề xuất ${created.length} buổi lớp "${created[0]?.className ?? className}" chờ Quản lý phê duyệt.`,
+          ? `Đã tạo thành công ${created.length} buổi lớp "${created[0]?.className ?? className}" tại phòng ${selectedRoom.name} (Đã duyệt).`
+          : `Đã gửi đề xuất ${created.length} buổi lớp "${created[0]?.className ?? className}" tại phòng ${selectedRoom.name} chờ Quản lý duyệt.`,
       );
       setClassName('');
       setPreviewResult(null);
@@ -261,11 +386,11 @@ export function ScheduleBuilderForm({
     <div className="grid gap-6 lg:grid-cols-12">
       <SectionCard
         className="lg:col-span-7"
-        title={mode === 'manager' ? 'Tạo lớp học đơn hoặc định kỳ' : 'Đề xuất mở lớp học mới'}
+        title={mode === 'manager' ? 'Tạo lịch lớp chính thức (Quản lý)' : 'Gửi đề xuất mở lớp (Huấn luyện viên)'}
         subtitle={
           mode === 'manager'
-            ? 'Lớp do Quản lý tạo được kích hoạt ngay và tự động kiểm tra trùng lịch HLV/phòng.'
-            : 'Đề xuất mở lớp sẽ gửi lên Quản lý phê duyệt và cần hẹn buổi đầu tiên cách hiện tại tối thiểu 24 giờ.'
+            ? 'Lọc dây chuyền: Cơ sở → Bộ môn → Phòng phù hợp & HLV trực thuộc. Hệ thống tự chặn vượt sức chứa phòng và trùng lịch.'
+            : 'HLV chỉ gửi đề xuất mở lớp tại cơ sở trực thuộc và các bộ môn đã được gán chuyên môn (cần hẹn trước tối thiểu 24 giờ).'
         }
         actions={
           <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--scms-accent-border)] bg-[var(--scms-accent-bg)] px-3 py-1 text-[11px] font-semibold text-[var(--scms-accent-text)]">
@@ -279,6 +404,148 @@ export function ScheduleBuilderForm({
           {successMessage ? <AlertBanner variant="success" title="Thành công" message={successMessage} /> : null}
 
           <div className="grid gap-4 sm:grid-cols-2">
+            {/* Step 1: Facility FIRST */}
+            <div>
+              <label htmlFor="builder-facility" className="scms-label mb-1.5">
+                1. Cơ sở tập luyện <span className="text-[var(--scms-danger)]">*</span>
+              </label>
+              <select
+                id="builder-facility"
+                value={facilityId}
+                disabled={mode === 'coach' && Boolean(lockedCoachFacilityId)}
+                onChange={(e) => {
+                  setFacilityId(e.target.value);
+                  setRoomId('');
+                  setCoachId('');
+                  setPreviewResult(null);
+                }}
+                className="scms-select"
+              >
+                <option value="">-- Chọn cơ sở --</option>
+                {activeFacilities.map((f) => (
+                  <option key={f.id} value={f.id}>
+                    {f.name}
+                  </option>
+                ))}
+              </select>
+              {mode === 'coach' && lockedCoachFacilityId ? (
+                <p className="mt-1 text-[11px] text-[var(--scms-text-muted)]">
+                  Tự động khóa theo cơ sở trực thuộc của bạn (1 HLV = 1 cơ sở).
+                </p>
+              ) : null}
+            </div>
+
+            {/* Step 2: Sport */}
+            <div>
+              <label htmlFor="builder-sport" className="scms-label mb-1.5">
+                2. Bộ môn <span className="text-[var(--scms-danger)]">*</span>
+              </label>
+              <select
+                id="builder-sport"
+                value={sportId}
+                onChange={(e) => {
+                  setSportId(e.target.value);
+                  setRoomId('');
+                  setCoachId('');
+                  setPreviewResult(null);
+                }}
+                className="scms-select"
+              >
+                <option value="">-- Chọn bộ môn --</option>
+                {selectableSports.map((sport) => (
+                  <option key={sport.id} value={sport.id}>
+                    {sport.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Step 3: Room (filtered by Facility + Sport, shows maxCapacity!) */}
+            <div>
+              <label htmlFor="builder-room" className="scms-label mb-1.5">
+                3. Phòng tập phù hợp <span className="text-[var(--scms-danger)]">*</span>
+              </label>
+              <select
+                id="builder-room"
+                value={roomId}
+                disabled={loadingRooms || rooms.length === 0}
+                onChange={(e) => {
+                  const nextId = e.target.value;
+                  setRoomId(nextId);
+                  const found = rooms.find((r) => r.id === nextId);
+                  if (found && capacity > found.maxCapacity) {
+                    setCapacity(found.maxCapacity);
+                  }
+                  setPreviewResult(null);
+                }}
+                className="scms-select"
+              >
+                {loadingRooms ? (
+                  <option value="">Đang tải phòng tập...</option>
+                ) : rooms.length === 0 ? (
+                  <option value="">Chưa có phòng phù hợp bộ môn này</option>
+                ) : (
+                  rooms.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.name} (Tối đa {r.maxCapacity} người)
+                    </option>
+                  ))
+                )}
+              </select>
+              {selectedRoom ? (
+                <p className="mt-1 text-[11px] font-medium text-[var(--scms-text-muted)]">
+                  Sức chứa phòng: <strong className="text-[var(--scms-text)]">{selectedRoom.maxCapacity} người</strong>
+                </p>
+              ) : null}
+            </div>
+
+            {/* Step 4: Coach (Manager mode only, filtered by Facility + Sport) */}
+            {mode === 'manager' ? (
+              <div>
+                <label htmlFor="builder-coach" className="scms-label mb-1.5">
+                  4. Huấn luyện viên phụ trách <span className="text-[var(--scms-danger)]">*</span>
+                </label>
+                <select
+                  id="builder-coach"
+                  value={coachId}
+                  onChange={(e) => setCoachId(e.target.value)}
+                  disabled={loadingCoaches || facilityCoaches.length === 0}
+                  className="scms-select"
+                >
+                  {loadingCoaches ? (
+                    <option value="">Đang tải HLV tại cơ sở...</option>
+                  ) : facilityCoaches.length === 0 ? (
+                    <option value="">Chưa có HLV thuộc cơ sở dạy môn này</option>
+                  ) : (
+                    facilityCoaches.map((c) => (
+                      <option key={c.coachId} value={c.coachId}>
+                        {c.fullName}
+                        {c.specialty ? ` · ${c.specialty}` : ''}
+                      </option>
+                    ))
+                  )}
+                </select>
+              </div>
+            ) : (
+              <div>
+                <label htmlFor="builder-class-type" className="scms-label mb-1.5">
+                  Loại lớp học
+                </label>
+                <select
+                  id="builder-class-type"
+                  value={classType}
+                  onChange={(e) => setClassType(e.target.value)}
+                  className="scms-select"
+                >
+                  {CLASS_TYPE_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
             <div className="sm:col-span-2">
               <label htmlFor="builder-class-name" className="scms-label mb-1.5">
                 Tên lớp học <span className="text-[var(--scms-danger)]">*</span>
@@ -295,139 +562,46 @@ export function ScheduleBuilderForm({
             </div>
 
             <div>
-              <label htmlFor="builder-sport" className="scms-label mb-1.5">
-                Bộ môn <span className="text-[var(--scms-danger)]">*</span>
+              <label htmlFor="builder-level" className="scms-label mb-1.5">
+                Trình độ lớp (Cố định)
               </label>
               <select
-                id="builder-sport"
-                value={sportId}
-                onChange={(e) => {
-                  setSportId(e.target.value);
-                  setPreviewResult(null);
-                }}
+                id="builder-level"
+                value={level}
+                onChange={(e) => setLevel(e.target.value)}
                 className="scms-select"
               >
-                <option value="">-- Chọn bộ môn --</option>
-                {activeSports.map((sport) => {
-                  const isQualified = qualifiedCoachSportIds?.has(sport.id);
-                  return (
-                    <option key={sport.id} value={sport.id}>
-                      {sport.name}
-                      {mode === 'coach' && qualifiedCoachSportIds
-                        ? isQualified
-                          ? ' (Chuyên môn của bạn)'
-                          : ' (Chưa gán chuyên môn)'
-                        : ''}
-                    </option>
-                  );
-                })}
-              </select>
-              {mode === 'coach' && qualifiedCoachSportIds && sportId && !qualifiedCoachSportIds.has(sportId) ? (
-                <p className="mt-1.5 text-[11px] font-medium text-[var(--scms-warn-text)]">
-                  Lưu ý: Tài khoản HLV của bạn chưa được gán chuyên môn bộ môn này. Hệ thống sẽ từ chối nếu huấn luyện viên chưa được phân công bộ môn này.
-                </p>
-              ) : null}
-            </div>
-
-            <div>
-              <label htmlFor="builder-facility" className="scms-label mb-1.5">
-                Cơ sở tập luyện <span className="text-[var(--scms-danger)]">*</span>
-              </label>
-              <select
-                id="builder-facility"
-                value={facilityId}
-                onChange={(e) => setFacilityId(e.target.value)}
-                className="scms-select"
-              >
-                <option value="">-- Chọn cơ sở --</option>
-                {activeFacilities.map((f) => (
-                  <option key={f.id} value={f.id}>
-                    {f.name}
+                {TRAINING_LEVEL_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
                   </option>
                 ))}
               </select>
             </div>
 
-            {mode === 'manager' ? (
-              <div>
-                <label htmlFor="builder-coach" className="scms-label mb-1.5">
-                  Huấn luyện viên phụ trách <span className="text-[var(--scms-danger)]">*</span>
-                </label>
-                <select
-                  id="builder-coach"
-                  value={coachId}
-                  onChange={(e) => setCoachId(e.target.value)}
-                  disabled={loadingCoaches || sportCoaches.length === 0}
-                  className="scms-select"
-                >
-                  {loadingCoaches ? (
-                    <option value="">Đang tải HLV đủ chuyên môn...</option>
-                  ) : sportCoaches.length === 0 ? (
-                    <option value="">Bộ môn chưa có HLV phụ trách</option>
-                  ) : (
-                    sportCoaches.map((c) => (
-                      <option key={c.coachId} value={c.coachId}>
-                        {c.fullName}
-                        {c.specialty ? ` · ${c.specialty}` : ''}
-                      </option>
-                    ))
-                  )}
-                </select>
-              </div>
-            ) : null}
-
-            <div>
-              <label htmlFor="builder-room" className="scms-label mb-1.5">
-                Phòng tập
-              </label>
-              <input
-                id="builder-room"
-                type="text"
-                value={room}
-                onChange={(e) => setRoom(e.target.value)}
-                placeholder="VD: Studio A (để trống = khóa cả cơ sở)"
-                maxLength={100}
-                className="scms-input"
-              />
-            </div>
-
-            <div>
-              <label htmlFor="builder-level" className="scms-label mb-1.5">
-                Trình độ
-              </label>
-              <input
-                id="builder-level"
-                type="text"
-                list="create-class-level-options"
-                value={level}
-                onChange={(e) => setLevel(e.target.value)}
-                placeholder="All Levels / Beginner / Intermediate"
-                maxLength={50}
-                className="scms-input"
-              />
-              <datalist id="create-class-level-options">
-                {CLASS_LEVEL_SUGGESTIONS.map((lvl) => (
-                  <option key={lvl} value={lvl} />
-                ))}
-              </datalist>
-            </div>
-
             <div>
               <label htmlFor="builder-capacity" className="scms-label mb-1.5">
-                Sĩ số tối đa <span className="text-[var(--scms-danger)]">*</span>
+                Sĩ số tối đa {selectedRoom ? `(1–${selectedRoom.maxCapacity})` : ''}{' '}
+                <span className="text-[var(--scms-danger)]">*</span>
               </label>
               <input
                 id="builder-capacity"
                 type="number"
                 min={1}
-                max={500}
+                max={selectedRoom?.maxCapacity ?? 500}
                 value={capacity}
                 onChange={(e) => setCapacity(Number(e.target.value))}
-                className="scms-input tabular-nums"
+                className={`scms-input tabular-nums ${capacityExceedsRoom ? 'border-[var(--scms-danger)]' : ''}`}
               />
+              {capacityExceedsRoom && selectedRoom ? (
+                <p className="mt-1 text-[11px] font-semibold text-[var(--scms-danger-text)]">
+                  Vượt sức chứa phòng '{selectedRoom.name}' (tối đa {selectedRoom.maxCapacity} người).
+                </p>
+              ) : null}
             </div>
           </div>
 
+          {/* Schedule configuration */}
           <div className="space-y-4 rounded-[var(--scms-radius-card)] border border-[var(--scms-border)] bg-[var(--scms-surface-alt)] p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs font-bold tracking-wider text-[var(--scms-text-secondary)] uppercase">
@@ -448,7 +622,7 @@ export function ScheduleBuilderForm({
                         : 'font-medium text-[var(--scms-text-secondary)] hover:bg-[var(--scms-surface-alt)] hover:text-[var(--scms-text)]'
                     }`}
                   >
-                    {type === 'ONE_TIME' ? 'Một buổi' : 'Định kỳ hàng tuần'}
+                    {type === 'ONE_TIME' ? 'Một buổi' : 'Khóa định kỳ'}
                   </button>
                 ))}
               </div>
@@ -504,57 +678,175 @@ export function ScheduleBuilderForm({
               </div>
             </div>
 
+            {/* Live Room Availability Slots */}
+            {selectedRoom && startDate ? (
+              <div className="space-y-2 rounded-[var(--scms-radius-btn)] border border-[var(--scms-border)] bg-[var(--scms-surface)] p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--scms-text)]">
+                    <Clock className="h-3.5 w-3.5 text-[var(--scms-accent-text)]" />
+                    Tình trạng phòng {selectedRoom.name} ngày {formatDateOnlyDisplay(startDate)}
+                  </span>
+                  {loadingAvailability ? (
+                    <span className="text-[11px] text-[var(--scms-text-muted)]">Đang kiểm tra...</span>
+                  ) : null}
+                </div>
+
+                {availability ? (
+                  <div className="space-y-2">
+                    <div className="flex flex-wrap gap-1.5">
+                      <span className="text-[11px] font-semibold text-[var(--scms-text-muted)]">Giờ trống (bấm để chọn):</span>
+                      {availability.freeSlots.length === 0 ? (
+                        <span className="text-[11px] font-semibold text-[var(--scms-danger-text)]">Hết khung giờ trống</span>
+                      ) : (
+                        availability.freeSlots.map((slot) => (
+                          <button
+                            key={`${slot.startTimeLabel}-${slot.endTimeLabel}`}
+                            type="button"
+                            onClick={() => {
+                              setStartTime(slot.startTimeLabel);
+                              setPreviewResult(null);
+                            }}
+                            className="rounded-md border border-[var(--scms-accent-border)] bg-[var(--scms-accent-bg)] px-2 py-0.5 font-mono text-[11px] font-semibold text-[var(--scms-accent-text)] hover:opacity-80"
+                          >
+                            {slot.startTimeLabel}–{slot.endTimeLabel}
+                          </button>
+                        ))
+                      )}
+                    </div>
+
+                    {availability.busySlots.length > 0 ? (
+                      <div className="space-y-1 border-t border-[var(--scms-border)] pt-2">
+                        <p className="text-[11px] font-semibold text-[var(--scms-danger-text)]">
+                          Khung giờ đã kín ({availability.busySlots.length}):
+                        </p>
+                        <div className="flex flex-wrap gap-1.5">
+                          {availability.busySlots.map((busy) => (
+                            <span
+                              key={busy.classId}
+                              className="inline-flex items-center rounded-md border border-[var(--scms-danger-border)] bg-[var(--scms-danger-bg)] px-2 py-0.5 text-[11px] font-medium text-[var(--scms-danger-text)]"
+                            >
+                              {busy.startTimeLabel}–{busy.endTimeLabel} · {busy.className}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    ) : (
+                      <p className="text-[11px] text-[var(--scms-accent-text)]">
+                        Phòng hiện trống cả ngày (06:00–22:00).
+                      </p>
+                    )}
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+
             {scheduleType === 'RECURRING' ? (
               <div className="space-y-3 border-t border-[var(--scms-border)] pt-3">
-                <div className="grid gap-4 sm:grid-cols-3">
-                  <div className="sm:col-span-2">
-                    <label className="scms-label mb-1.5">
-                      Các thứ lặp trong tuần (Buổi 1 phải thuộc danh sách này)
-                    </label>
-                    <div className="flex flex-wrap gap-1.5">
-                      {DAY_OF_WEEK_OPTIONS.map((day) => {
-                        const selected = daysOfWeek.includes(day.value);
-                        return (
-                          <button
-                            key={day.value}
-                            type="button"
-                            onClick={() => toggleDayOfWeek(day.value)}
-                            className={`rounded-[var(--scms-radius-btn)] border px-3 py-1.5 text-xs transition-all ${
-                              selected
-                                ? 'border-[var(--scms-accent-hover)] bg-[var(--scms-accent)] font-bold text-[var(--scms-accent-ink)] shadow-xs'
-                                : 'border-[var(--scms-border)] bg-[var(--scms-surface)] font-medium text-[var(--scms-text-secondary)] hover:border-[var(--scms-border-strong)] hover:text-[var(--scms-text)]'
-                            }`}
-                            title={day.fullLabel}
-                          >
-                            {day.shortLabel}
-                          </button>
-                        );
-                      })}
-                    </div>
-                    {startDayNotSelected ? (
-                      <p className="mt-1.5 text-[11px] font-medium text-[var(--scms-danger-text)]">
-                        Ngày bắt đầu đang chọn chưa nằm trong các thứ lặp lại.
-                      </p>
-                    ) : null}
+                <div>
+                  <label className="scms-label mb-1.5">
+                    Các thứ lặp trong tuần (Buổi 1 phải thuộc danh sách này)
+                  </label>
+                  <div className="flex flex-wrap gap-1.5">
+                    {DAY_OF_WEEK_OPTIONS.map((day) => {
+                      const selected = daysOfWeek.includes(day.value);
+                      return (
+                        <button
+                          key={day.value}
+                          type="button"
+                          onClick={() => toggleDayOfWeek(day.value)}
+                          className={`rounded-[var(--scms-radius-btn)] border px-3 py-1.5 text-xs transition-all ${
+                            selected
+                              ? 'border-[var(--scms-accent-hover)] bg-[var(--scms-accent)] font-bold text-[var(--scms-accent-ink)] shadow-xs'
+                              : 'border-[var(--scms-border)] bg-[var(--scms-surface)] font-medium text-[var(--scms-text-secondary)] hover:border-[var(--scms-border-strong)] hover:text-[var(--scms-text)]'
+                          }`}
+                          title={day.fullLabel}
+                        >
+                          {day.shortLabel}
+                        </button>
+                      );
+                    })}
                   </div>
+                  {startDayNotSelected ? (
+                    <p className="mt-1.5 text-[11px] font-medium text-[var(--scms-danger-text)]">
+                      Ngày bắt đầu đang chọn chưa nằm trong các thứ lặp lại.
+                    </p>
+                  ) : null}
+                </div>
 
+                <div className="grid gap-4 sm:grid-cols-2">
                   <div>
-                    <label htmlFor="builder-weeks" className="scms-label mb-1.5">
-                      Số tuần lặp (1–24)
+                    <label htmlFor="builder-end-mode" className="scms-label mb-1.5">
+                      Cách kết thúc khóa học
                     </label>
-                    <input
-                      id="builder-weeks"
-                      type="number"
-                      min={1}
-                      max={24}
-                      value={weeks}
+                    <select
+                      id="builder-end-mode"
+                      value={endMode}
                       onChange={(e) => {
-                        setWeeks(Number(e.target.value));
+                        setEndMode(e.target.value as ScheduleEndMode);
                         setPreviewResult(null);
                       }}
-                      className="scms-input tabular-nums"
-                    />
+                      className="scms-select"
+                    >
+                      <option value="BY_WEEKS">Theo số tuần lặp (1–24 tuần)</option>
+                      <option value="BY_SESSIONS">Theo tổng số buổi (1–72 buổi)</option>
+                      <option value="BY_END_DATE">Theo ngày kết thúc cụ thể</option>
+                    </select>
                   </div>
+
+                  {endMode === 'BY_WEEKS' ? (
+                    <div>
+                      <label htmlFor="builder-weeks" className="scms-label mb-1.5">
+                        Số tuần lặp (1–24)
+                      </label>
+                      <input
+                        id="builder-weeks"
+                        type="number"
+                        min={1}
+                        max={24}
+                        value={weeks}
+                        onChange={(e) => {
+                          setWeeks(Number(e.target.value));
+                          setPreviewResult(null);
+                        }}
+                        className="scms-input tabular-nums"
+                      />
+                    </div>
+                  ) : endMode === 'BY_SESSIONS' ? (
+                    <div>
+                      <label htmlFor="builder-total-sessions" className="scms-label mb-1.5">
+                        Tổng số buổi (1–72)
+                      </label>
+                      <input
+                        id="builder-total-sessions"
+                        type="number"
+                        min={1}
+                        max={72}
+                        value={totalSessions}
+                        onChange={(e) => {
+                          setTotalSessions(Number(e.target.value));
+                          setPreviewResult(null);
+                        }}
+                        className="scms-input tabular-nums"
+                      />
+                    </div>
+                  ) : (
+                    <div>
+                      <label htmlFor="builder-end-date" className="scms-label mb-1.5">
+                        Ngày kết thúc khóa học
+                      </label>
+                      <input
+                        id="builder-end-date"
+                        type="date"
+                        min={startDate}
+                        value={endDate}
+                        onChange={(e) => {
+                          setEndDate(e.target.value);
+                          setPreviewResult(null);
+                        }}
+                        className="scms-input"
+                      />
+                    </div>
+                  )}
                 </div>
               </div>
             ) : null}
@@ -577,9 +869,10 @@ export function ScheduleBuilderForm({
               size="md"
               type="submit"
               loading={submitting}
+              disabled={capacityExceedsRoom}
               leftIcon={mode === 'manager' ? <CalendarPlus className="h-4 w-4" /> : <Send className="h-4 w-4" />}
             >
-              {mode === 'manager' ? 'Tạo lớp ngay' : 'Gửi đề xuất mở lớp'}
+              {mode === 'manager' ? 'Tạo lớp chính thức' : 'Gửi đề xuất mở lớp'}
             </Button>
           </div>
         </form>
@@ -588,7 +881,7 @@ export function ScheduleBuilderForm({
       <SectionCard
         className="lg:col-span-5"
         title="Kết quả xem trước lịch"
-        subtitle="Hệ thống kiểm tra quy tắc khung giờ 06:00–22:00 và liệt kê toàn bộ danh sách buổi dự kiến trước khi lưu."
+        subtitle="Hiển thị rõ ngày bắt đầu, ngày kết thúc dự kiến và tổng số buổi trước khi lưu."
       >
         {!previewResult ? (
           <div className="rounded-[var(--scms-radius-card)] border border-dashed border-[var(--scms-border-strong)] bg-[var(--scms-surface-alt)] px-5 py-12 text-center">
@@ -597,8 +890,8 @@ export function ScheduleBuilderForm({
             </div>
             <p className="mt-3 text-sm font-bold text-[var(--scms-text)]">Chưa chạy xem trước lịch</p>
             <p className="mt-1 text-xs leading-relaxed text-[var(--scms-text-muted)]">
-              Chọn ngày/giờ và bấm{' '}
-              <strong className="text-[var(--scms-accent-text)]">Xem trước lịch học</strong> để kiểm tra quy tắc khung giờ 06:00–22:00 và toàn bộ danh sách buổi sinh ra.
+              Chọn phòng, ngày/giờ và bấm{' '}
+              <strong className="text-[var(--scms-accent-text)]">Xem trước lịch học</strong> để kiểm tra khung giờ 06:00–22:00 và toàn bộ danh sách buổi sinh ra.
             </p>
           </div>
         ) : !previewResult.isValid ? (

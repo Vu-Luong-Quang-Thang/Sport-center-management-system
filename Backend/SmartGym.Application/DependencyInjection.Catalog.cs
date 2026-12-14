@@ -10,6 +10,7 @@ public static partial class DependencyInjection
     {
         services.AddScoped<ISportService, SportService>();
         services.AddScoped<IFacilityService, FacilityService>();
+        services.AddScoped<IRoomService, RoomService>();
         services.AddScoped<ICoachSportService, CoachSportService>();
         return services;
     }
