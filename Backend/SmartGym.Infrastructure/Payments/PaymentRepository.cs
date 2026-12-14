@@ -256,6 +256,27 @@ public sealed class PaymentRepository(SmartGymDbContext db) : IPaymentRepository
             subscription.PaymentStatus = SubscriptionPaymentStatuses.Completed;
             subscription.PaidAt = normalizedUtcNow;
 
+            if (subscription.PreviousSubscriptionId is { } previousSubscriptionId
+                && string.Equals(subscription.ChangeType, SubscriptionChangeTypes.Upgrade, StringComparison.OrdinalIgnoreCase))
+            {
+                var previousSubscription = isRelational
+                    ? await db.Subscriptions.FromSqlInterpolated($"SELECT * FROM public.subscriptions WHERE id = {previousSubscriptionId} FOR UPDATE")
+                        .SingleOrDefaultAsync(ct)
+                    : await db.Subscriptions.SingleOrDefaultAsync(x => x.Id == previousSubscriptionId, ct);
+
+                if (previousSubscription is null
+                    || !string.Equals(previousSubscription.PaymentStatus, SubscriptionPaymentStatuses.Completed, StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new ConflictException("Gói tập gốc đã được nâng cấp hoặc không còn hiệu lực nên không thể áp dụng khấu trừ lần nữa.");
+                }
+
+                previousSubscription.PaymentStatus = SubscriptionPaymentStatuses.Upgraded;
+                previousSubscription.EndDate = previousSubscription.StartDate.Date > todayVn.AddDays(-1)
+                    ? previousSubscription.StartDate.Date
+                    : todayVn.AddDays(-1);
+                previousSubscription.AutoRenew = false;
+            }
+
             db.AuditLogs.Add(new AuditLog
             {
                 ActorId = collectorId ?? invoice.UserId
@@ -408,7 +429,8 @@ public sealed class PaymentRepository(SmartGymDbContext db) : IPaymentRepository
                 inv.Note,
                 memberName,
                 memberCode,
-                packageName);
+                packageName,
+                inv.InvoiceType);
         }).ToArray();
     }
 }

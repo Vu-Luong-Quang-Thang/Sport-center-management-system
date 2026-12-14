@@ -74,6 +74,22 @@ export interface RevenueBySportItem {
   sharePercent: number;
 }
 
+export interface BillingCycleBreakdownItem {
+  cycleKey: string;
+  displayName: string;
+  subscriptionCount: number;
+  distinctMembers: number;
+  revenue: number;
+  sharePercent: number;
+}
+
+export interface PlanChangesSummary {
+  newSubscriptionsCount: number;
+  renewalsCount: number;
+  upgradesCount: number;
+  upgradeRevenue: number;
+}
+
 export interface RevenueReportResponse {
   fromDate: string;
   toDate: string;
@@ -85,6 +101,8 @@ export interface RevenueReportResponse {
   byPaymentMethod: RevenueByPaymentMethodItem[];
   byPackage: RevenueByPackageItem[];
   bySport: RevenueBySportItem[];
+  byBillingCycle?: BillingCycleBreakdownItem[];
+  planChanges?: PlanChangesSummary;
 }
 
 export interface MemberReportFilters {
@@ -164,6 +182,8 @@ export interface MemberReportResponse {
   subscriptionStatusBreakdown: SubscriptionStatusBreakdownItem[];
   byPackage: MemberPackageBreakdownItem[];
   expiringSoonSubscriptions: ExpiringSubscriptionItem[];
+  byBillingCycle?: BillingCycleBreakdownItem[];
+  planChanges?: PlanChangesSummary;
 }
 
 export interface ReportPackageOption {

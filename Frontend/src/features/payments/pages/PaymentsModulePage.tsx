@@ -40,9 +40,11 @@ import {
   VnPayQrModal,
   type VnPayQrSession,
 } from '../components/VnPayQrModal';
+import { PackageCheckoutWizard } from '../components/PackageCheckoutWizard';
 import {
   formatVnd,
   getInvoiceStatusMeta,
+  getInvoiceTypeMeta,
   type InvoiceItem,
   type PaymentMethod,
   type PendingSubscriptionItem,
@@ -493,6 +495,17 @@ function PaymentsHubOverview() {
         />
       )}
 
+      {/* 3-Step Package-First Checkout Wizard for Members */}
+      {!isFrontDesk ? (
+        <PackageCheckoutWizard
+          onOpenVnPayModal={(session) => setVnpayModal(session)}
+          onCompleted={async (message) => {
+            setFeedback({ variant: 'success', message });
+            await loadInvoices();
+          }}
+        />
+      ) : null}
+
       {/* KPI Strip */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <StatCard
@@ -648,6 +661,19 @@ function PaymentsHubOverview() {
                             >
                               {item.packageName ?? 'Gói hội viên'}
                             </p>
+                            {(() => {
+                              const typeMeta = getInvoiceTypeMeta(item.invoiceType);
+                              return (
+                                <div className="mt-1">
+                                  <StatusBadge
+                                    label={typeMeta.label}
+                                    tone={typeMeta.tone}
+                                    dot={false}
+                                    className="px-1.5 py-0 text-[10px] whitespace-nowrap"
+                                  />
+                                </div>
+                              );
+                            })()}
                           </td>
                           <td className="scms-td px-2.5 py-2.5 text-right text-xs font-extrabold whitespace-nowrap text-[var(--scms-text)] tabular-nums">
                             {formatVnd(item.totalAmount)}

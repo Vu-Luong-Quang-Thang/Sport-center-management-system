@@ -40,6 +40,20 @@ public sealed record ReportFileResult(
 
 // ── Revenue Report DTOs ──
 
+public sealed record BillingCycleBreakdownItem(
+    string CycleKey,
+    string DisplayName,
+    int SubscriptionCount,
+    int DistinctMembers,
+    decimal Revenue,
+    decimal SharePercent);
+
+public sealed record PlanChangesSummary(
+    int NewSubscriptionsCount,
+    int RenewalsCount,
+    int UpgradesCount,
+    decimal UpgradeRevenue);
+
 public sealed record RevenueReportResponse(
     DateOnly FromDate,
     DateOnly ToDate,
@@ -50,7 +64,9 @@ public sealed record RevenueReportResponse(
     IReadOnlyList<RevenueTimelinePoint> Timeline,
     IReadOnlyList<RevenueByPaymentMethodItem> ByPaymentMethod,
     IReadOnlyList<RevenueByPackageItem> ByPackage,
-    IReadOnlyList<RevenueBySportItem> BySport);
+    IReadOnlyList<RevenueBySportItem> BySport,
+    IReadOnlyList<BillingCycleBreakdownItem>? ByBillingCycle = null,
+    PlanChangesSummary? PlanChanges = null);
 
 public sealed record RevenueReportFilters(
     string? PaymentMethod,
@@ -114,7 +130,9 @@ public sealed record MemberReportResponse(
     IReadOnlyList<MemberGrowthPoint> GrowthTimeline,
     IReadOnlyList<SubscriptionStatusBreakdownItem> SubscriptionStatusBreakdown,
     IReadOnlyList<MemberPackageBreakdownItem> ByPackage,
-    IReadOnlyList<ExpiringSubscriptionItem> ExpiringSoonSubscriptions);
+    IReadOnlyList<ExpiringSubscriptionItem> ExpiringSoonSubscriptions,
+    IReadOnlyList<BillingCycleBreakdownItem>? ByBillingCycle = null,
+    PlanChangesSummary? PlanChanges = null);
 
 public sealed record MemberReportFilters(
     string? PackageId,
@@ -193,7 +211,13 @@ public sealed record RevenueInvoiceRecord(
     string? PackageName,
     string? PackageType,
     IReadOnlyList<ReportSportRef> Sports,
-    string? GatewayTransactionReference = null);
+    string? GatewayTransactionReference = null,
+    string? BillingPeriod = null,
+    int Quantity = 1,
+    int? DurationMonths = null,
+    string? ChangeType = null,
+    decimal CreditApplied = 0m,
+    string InvoiceType = "membership");
 
 public sealed record MemberAccountRecord(
     Guid UserId,
@@ -220,7 +244,13 @@ public sealed record MemberSubscriptionRecord(
     bool AutoRenew,
     DateTime CreatedAtUtc,
     DateTime? PaidAtUtc,
-    IReadOnlyList<ReportSportRef> Sports);
+    IReadOnlyList<ReportSportRef> Sports,
+    string? BillingPeriod = null,
+    int Quantity = 1,
+    int? DurationMonths = null,
+    string? ChangeType = null,
+    decimal TotalAmount = 0m,
+    decimal CreditApplied = 0m);
 
 // ── Abstractions ──
 
