@@ -812,7 +812,13 @@ export function EnrollmentModulePage() {
                       </span>
                     ) : null}
                   </div>
-                  <BookingStatusBadge status={entry.bookingStatus} />
+                  {entry.isCancelled && entry.bookingStatus === null ? (
+                    <span className="inline-flex rounded-full bg-red-100 px-2.5 py-1 text-xs font-semibold text-red-700">
+                      Lớp đã hủy
+                    </span>
+                  ) : (
+                    <BookingStatusBadge status={entry.bookingStatus} />
+                  )}
                 </article>
               ))}
             </div>

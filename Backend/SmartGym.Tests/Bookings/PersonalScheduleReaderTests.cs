@@ -81,6 +81,70 @@ public sealed class PersonalScheduleReaderTests
     }
 
     [Fact]
+    public async Task GetMemberScheduleAsync_ReflectsRescheduledTimeAndRoom()
+    {
+        await using var db = CreateDbContext();
+        var memberId = Guid.NewGuid();
+        var groupClass = CreateClass();
+        var newRoom = new Room
+        {
+            Id = Guid.NewGuid(),
+            FacilityId = groupClass.FacilityId!.Value,
+            Name = "Studio B",
+            MaxCapacity = 12
+        };
+        var newStart = DateTimeOffset.UtcNow.AddDays(2);
+        groupClass.UpdateAndReschedule(
+            groupClass.SportId!.Value,
+            groupClass.CoachId,
+            groupClass.FacilityId.Value,
+            groupClass.ClassName,
+            newStart,
+            90,
+            10,
+            level: null,
+            room: newRoom.Name,
+            roomId: newRoom.Id);
+
+        db.Rooms.Add(newRoom);
+        db.Classes.Add(groupClass);
+        db.ClassBookings.Add(new ClassBooking(
+            Guid.NewGuid(), memberId, groupClass.Id, null,
+            BookingStatus.Confirmed, DateTimeOffset.UtcNow));
+        await db.SaveChangesAsync();
+
+        var entry = Assert.Single(await new PersonalScheduleReader(db)
+            .GetMemberScheduleAsync(memberId, CancellationToken.None));
+
+        Assert.Equal(newStart.ToUniversalTime(), entry.StartsAt);
+        Assert.Equal(newStart.ToUniversalTime().AddMinutes(90), entry.EndsAt);
+        Assert.Equal(newRoom.Id, entry.RoomId);
+        Assert.Equal("Studio B", entry.RoomName);
+    }
+
+    [Fact]
+    public async Task GetMemberScheduleAsync_KeepsCancelledClassVisibleWithCancelledStatus()
+    {
+        await using var db = CreateDbContext();
+        var memberId = Guid.NewGuid();
+        var groupClass = CreateClass();
+        var booking = new ClassBooking(
+            Guid.NewGuid(), memberId, groupClass.Id, null,
+            BookingStatus.Confirmed, DateTimeOffset.UtcNow);
+        groupClass.CancelClass();
+        booking.MarkClassCancelled(DateTimeOffset.UtcNow);
+
+        db.Classes.Add(groupClass);
+        db.ClassBookings.Add(booking);
+        await db.SaveChangesAsync();
+
+        var entry = Assert.Single(await new PersonalScheduleReader(db)
+            .GetMemberScheduleAsync(memberId, CancellationToken.None));
+
+        Assert.Equal(BookingStatus.ClassCancelled, entry.BookingStatus);
+    }
+
+    [Fact]
     public async Task GetCoachScheduleAsync_ExcludesPendingClass()
     {
         await using var db = CreateDbContext();
@@ -96,6 +160,23 @@ public sealed class PersonalScheduleReaderTests
 
         var entry = Assert.Single(schedule);
         Assert.Equal(approvedClass.Id, entry.ClassId);
+    }
+
+    [Fact]
+    public async Task GetCoachScheduleAsync_KeepsCancelledClassVisibleAndMarked()
+    {
+        await using var db = CreateDbContext();
+        var coachId = Guid.NewGuid();
+        var cancelledClass = CreateClass(coachId);
+        cancelledClass.CancelClass();
+        db.Classes.Add(cancelledClass);
+        await db.SaveChangesAsync();
+
+        var entry = Assert.Single(await new PersonalScheduleReader(db)
+            .GetCoachScheduleAsync(coachId, CancellationToken.None));
+
+        Assert.Equal(cancelledClass.Id, entry.ClassId);
+        Assert.True(entry.IsCancelled);
     }
 
     private static SmartGymDbContext CreateDbContext()

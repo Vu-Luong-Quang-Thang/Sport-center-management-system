@@ -38,6 +38,7 @@ public sealed record ScheduleEntry(
     int? RoomMaxCapacity,
     DateTimeOffset StartsAt,
     DateTimeOffset EndsAt,
+    bool IsCancelled,
     BookingStatus? BookingStatus);
 
 public sealed record ClassSportLookup(Guid? SportId);

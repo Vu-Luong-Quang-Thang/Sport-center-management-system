@@ -67,6 +67,7 @@ export interface ScheduleEntry {
   roomMaxCapacity: number | null;
   startsAt: string;
   endsAt: string;
+  isCancelled: boolean;
   bookingStatus: BookingStatus | null;
 }
 
