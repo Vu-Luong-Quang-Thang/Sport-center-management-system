@@ -256,25 +256,61 @@ public sealed class PaymentRepository(SmartGymDbContext db) : IPaymentRepository
             subscription.PaymentStatus = SubscriptionPaymentStatuses.Completed;
             subscription.PaidAt = normalizedUtcNow;
 
-            if (subscription.PreviousSubscriptionId is { } previousSubscriptionId
-                && string.Equals(subscription.ChangeType, SubscriptionChangeTypes.Upgrade, StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(subscription.ChangeType, SubscriptionChangeTypes.Upgrade, StringComparison.OrdinalIgnoreCase))
             {
+                if (subscription.PreviousSubscriptionId is not { } previousSubscriptionId || previousSubscriptionId == Guid.Empty)
+                {
+                    throw new ConflictException("Đăng ký nâng cấp thiếu thông tin gói tập gốc hợp lệ nên không thể kích hoạt.");
+                }
+
                 var previousSubscription = isRelational
                     ? await db.Subscriptions.FromSqlInterpolated($"SELECT * FROM public.subscriptions WHERE id = {previousSubscriptionId} FOR UPDATE")
                         .SingleOrDefaultAsync(ct)
                     : await db.Subscriptions.SingleOrDefaultAsync(x => x.Id == previousSubscriptionId, ct);
 
                 if (previousSubscription is null
+                    || previousSubscription.UserId != subscription.UserId
                     || !string.Equals(previousSubscription.PaymentStatus, SubscriptionPaymentStatuses.Completed, StringComparison.OrdinalIgnoreCase))
                 {
-                    throw new ConflictException("Gói tập gốc đã được nâng cấp hoặc không còn hiệu lực nên không thể áp dụng khấu trừ lần nữa.");
+                    throw new ConflictException("Gói tập gốc đã được nâng cấp, không thuộc hội viên này hoặc không còn hiệu lực nên không thể áp dụng khấu trừ.");
                 }
+
+                if (previousSubscription.EndDate.Date < todayVn)
+                {
+                    throw new ConflictException("Gói tập gốc đã hết hạn tại thời điểm thanh toán nên không thể áp dụng khấu trừ nâng cấp.");
+                }
+
+                var previousSubOldSnapshot = new
+                {
+                    previousSubscription.PaymentStatus,
+                    previousSubscription.StartDate,
+                    previousSubscription.EndDate,
+                    previousSubscription.AutoRenew
+                };
 
                 previousSubscription.PaymentStatus = SubscriptionPaymentStatuses.Upgraded;
                 previousSubscription.EndDate = previousSubscription.StartDate.Date > todayVn.AddDays(-1)
                     ? previousSubscription.StartDate.Date
                     : todayVn.AddDays(-1);
                 previousSubscription.AutoRenew = false;
+
+                db.AuditLogs.Add(new AuditLog
+                {
+                    ActorId = collectorId ?? invoice.UserId
+                        ?? throw new ConflictException("Không xác định được hội viên hoặc nhân viên thực hiện thanh toán."),
+                    Action = "subscription.upgraded",
+                    EntityType = "subscription",
+                    EntityId = previousSubscription.Id,
+                    OldValue = JsonSerializer.Serialize(previousSubOldSnapshot),
+                    NewValue = JsonSerializer.Serialize(new
+                    {
+                        previousSubscription.PaymentStatus,
+                        previousSubscription.EndDate,
+                        previousSubscription.AutoRenew,
+                        upgradedToSubscriptionId = subscription.Id,
+                        invoiceId = invoice.Id
+                    })
+                });
             }
 
             db.AuditLogs.Add(new AuditLog

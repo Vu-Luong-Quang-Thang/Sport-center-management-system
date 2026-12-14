@@ -876,7 +876,7 @@ export function RevenueReportSection({
             </SectionCard>
 
             <SectionCard
-              title="Thống kê Nâng cấp (Upgrade) & Gia hạn"
+              title="Thống kê Nâng cấp & Gia hạn"
               subtitle="Phân loại giao dịch hoàn tất theo loại chuyển đổi gói"
               actions={<ArrowUpRight className="h-4 w-4 text-[var(--scms-accent-text)]" />}
             >
@@ -929,7 +929,7 @@ export function RevenueReportSection({
               </div>
               <div className="min-w-0 flex-1 space-y-1.5">
                 <h3 className="text-sm font-bold text-[var(--scms-text)]">
-                  Mô hình Kế toán &amp; Dòng tiền (Cash-Flow Recognition)
+                  Mô hình Kế toán &amp; Dòng tiền
                 </h3>
                 <p className="text-xs leading-relaxed text-[var(--scms-text-secondary)]">
                   Công thức ghi nhận thực thu trong kỳ:{' '}

@@ -32,11 +32,14 @@ public sealed class PaymentService(IPaymentRepository repository, ICurrentUserSe
 
         var nowUtc = DateTime.UtcNow;
         var invoiceType = ResolveInvoiceType(subscription.ChangeType);
-        var quantity = Math.Max(1, subscription.Quantity);
-        var unitPrice = quantity > 1
-            ? Math.Round(subscription.TotalAmount / quantity, 2, MidpointRounding.AwayFromZero)
+        var subscriptionQuantity = Math.Max(1, subscription.Quantity);
+        var lineQuantity = string.Equals(invoiceType, InvoiceTypes.Upgrade, StringComparison.OrdinalIgnoreCase)
+            ? 1
+            : subscriptionQuantity;
+        var unitPrice = lineQuantity > 1
+            ? Math.Round(subscription.TotalAmount / lineQuantity, 2, MidpointRounding.AwayFromZero)
             : subscription.TotalAmount;
-        var lineDescription = BuildLineDescription(subscription, quantity);
+        var lineDescription = BuildLineDescription(subscription, subscriptionQuantity);
 
         var invoice = new Invoice(
             Guid.NewGuid(),
@@ -51,7 +54,7 @@ public sealed class PaymentService(IPaymentRepository repository, ICurrentUserSe
         var lineItem = new InvoiceLineItem(
             Guid.NewGuid(),
             invoice.Id,
-            quantity: quantity,
+            quantity: lineQuantity,
             unitPrice: unitPrice,
             description: lineDescription);
         var audit = new AuditLog

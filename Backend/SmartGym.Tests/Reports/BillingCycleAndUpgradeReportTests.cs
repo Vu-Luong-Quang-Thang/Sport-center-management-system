@@ -176,6 +176,51 @@ public sealed class BillingCycleAndUpgradeReportTests
         Assert.Equal(3_200_000m, report.PlanChanges.UpgradeRevenue);
     }
 
+    [Fact]
+    public async Task MemberReport_ClassifiesUpgradedSubscriptionSeparatelyFromFailed()
+    {
+        var member1 = Guid.NewGuid();
+        var repo = new FakeReportRepository
+        {
+            Members =
+            [
+                new MemberAccountRecord(member1, "Nguyen Van A", "HV001", "a@test.com", "0900000001", true, new DateTime(2026, 11, 1, 0, 0, 0, DateTimeKind.Utc)),
+            ],
+            Subscriptions =
+            [
+                new MemberSubscriptionRecord(
+                    Guid.NewGuid(), member1, "Nguyen Van A", "HV001", "a@test.com", "0900000001",
+                    "pkg-basic", "Basic Monthly", "single_sport", SubscriptionPaymentStatuses.Upgraded,
+                    new DateTime(2026, 12, 1), new DateTime(2026, 12, 4), false,
+                    new DateTime(2026, 12, 1, 3, 0, 0, DateTimeKind.Utc),
+                    new DateTime(2026, 12, 1, 3, 5, 0, DateTimeKind.Utc), [],
+                    BillingPeriod: "monthly", Quantity: 1, DurationMonths: 1,
+                    ChangeType: SubscriptionChangeTypes.New, TotalAmount: 490_000m),
+                new MemberSubscriptionRecord(
+                    Guid.NewGuid(), member1, "Nguyen Van A", "HV001", "a@test.com", "0900000001",
+                    "pkg-premium", "Premium All-Access", "all_access", SubscriptionPaymentStatuses.Completed,
+                    new DateTime(2026, 12, 5), new DateTime(2027, 1, 5), false,
+                    new DateTime(2026, 12, 5, 3, 0, 0, DateTimeKind.Utc),
+                    new DateTime(2026, 12, 5, 3, 5, 0, DateTimeKind.Utc), [],
+                    BillingPeriod: "monthly", Quantity: 1, DurationMonths: 1,
+                    ChangeType: SubscriptionChangeTypes.Upgrade, TotalAmount: 1_050_000m)
+            ]
+        };
+
+        var service = new MemberRevenueReportService(repo, new MemberRevenueReportExporter(), FixedClock);
+        var report = await service.GetMemberReportAsync(new MemberReportQuery(
+            From: new DateOnly(2026, 12, 1),
+            To: new DateOnly(2026, 12, 10),
+            GroupBy: "day"));
+
+        Assert.Contains(
+            report.SubscriptionStatusBreakdown,
+            s => s.Status == SubscriptionPaymentStatuses.Upgraded && s.DisplayName == "Đã nâng cấp" && s.Count == 1);
+        Assert.DoesNotContain(
+            report.SubscriptionStatusBreakdown,
+            s => s.Status == SubscriptionPaymentStatuses.Failed);
+    }
+
     private sealed class FakeReportRepository : IMemberRevenueReportRepository
     {
         public IReadOnlyList<RevenueInvoiceRecord> RevenueInvoices { get; init; } = [];

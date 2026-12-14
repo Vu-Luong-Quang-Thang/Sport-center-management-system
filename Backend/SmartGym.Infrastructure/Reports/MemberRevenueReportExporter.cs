@@ -67,6 +67,10 @@ public sealed class MemberRevenueReportExporter : IMemberRevenueReportExporter
             XlsxRow.Data(Cell.Text("Số hóa đơn hủy / lỗi"), Cell.Int(r.Summary.CancelledOrFailedInvoiceCount)),
             XlsxRow.Data(Cell.Text("Số hội viên đã thanh toán"), Cell.Int(r.Summary.DistinctPayingMembers)),
             XlsxRow.Data(Cell.Text("Tổng ưu đãi / chiết khấu (VND)"), Cell.Currency(r.Summary.TotalDiscountGiven)),
+            XlsxRow.Data(Cell.Text("Số giao dịch đăng ký mới"), Cell.Int(r.PlanChanges?.NewSubscriptionsCount ?? 0)),
+            XlsxRow.Data(Cell.Text("Số giao dịch gia hạn"), Cell.Int(r.PlanChanges?.RenewalsCount ?? 0)),
+            XlsxRow.Data(Cell.Text("Số giao dịch nâng cấp gói"), Cell.Int(r.PlanChanges?.UpgradesCount ?? 0)),
+            XlsxRow.Data(Cell.Text("Doanh thu từ nâng cấp gói (VND)"), Cell.Currency(r.PlanChanges?.UpgradeRevenue ?? 0m)),
         };
 
         var timelineRows = new List<XlsxRow>
@@ -131,12 +135,28 @@ public sealed class MemberRevenueReportExporter : IMemberRevenueReportExporter
                 Cell.Percent(item.SharePercent)));
         }
 
+        var billingCycleRows = new List<XlsxRow>
+        {
+            XlsxRow.Title("DOANH THU THEO CHU KỲ GÓI TẬP"),
+            XlsxRow.Header("Chu kỳ", "Số lượt gói", "Số hội viên", "Doanh thu (VND)", "Tỷ trọng (%)"),
+        };
+        foreach (var item in r.ByBillingCycle ?? [])
+        {
+            billingCycleRows.Add(XlsxRow.Data(
+                Cell.Text(item.DisplayName),
+                Cell.Int(item.SubscriptionCount),
+                Cell.Int(item.DistinctMembers),
+                Cell.Currency(item.Revenue),
+                Cell.Percent(item.SharePercent)));
+        }
+
         return XlsxWorkbookBuilder.Build([
             new XlsxSheet("Tong quan", summaryRows, [40, 24]),
             new XlsxSheet("Theo thoi gian", timelineRows, [18, 14, 14, 14, 22]),
             new XlsxSheet("Phuong thuc TT", methodRows, [18, 24, 14, 22, 14]),
             new XlsxSheet("Theo goi tap", packageRows, [20, 28, 16, 16, 14, 22, 14]),
             new XlsxSheet("Theo bo mon", sportRows, [30, 14, 24, 30, 14]),
+            new XlsxSheet("Theo chu ky", billingCycleRows, [30, 14, 14, 22, 14]),
         ]);
     }
 
@@ -165,6 +185,10 @@ public sealed class MemberRevenueReportExporter : IMemberRevenueReportExporter
             XlsxRow.Data(Cell.Text("Gói đã hủy"), Cell.Int(r.Summary.CancelledSubscriptionsCount)),
             XlsxRow.Data(Cell.Text("Gói đăng ký mới trong kỳ"), Cell.Int(r.Summary.NewSubscriptionsInPeriod)),
             XlsxRow.Data(Cell.Text("Tỷ lệ hội viên gia hạn (%)"), Cell.Percent(r.Summary.RenewalRatePercent)),
+            XlsxRow.Data(Cell.Text("Đăng ký mới trong kỳ (đã thanh toán)"), Cell.Int(r.PlanChanges?.NewSubscriptionsCount ?? 0)),
+            XlsxRow.Data(Cell.Text("Gia hạn trong kỳ"), Cell.Int(r.PlanChanges?.RenewalsCount ?? 0)),
+            XlsxRow.Data(Cell.Text("Nâng cấp gói trong kỳ"), Cell.Int(r.PlanChanges?.UpgradesCount ?? 0)),
+            XlsxRow.Data(Cell.Text("Giá trị nâng cấp gói (VND)"), Cell.Currency(r.PlanChanges?.UpgradeRevenue ?? 0m)),
         };
 
         var growthRows = new List<XlsxRow>
@@ -233,12 +257,28 @@ public sealed class MemberRevenueReportExporter : IMemberRevenueReportExporter
                 Cell.Text(item.AutoRenew ? "Có" : "Không")));
         }
 
+        var memberBillingCycleRows = new List<XlsxRow>
+        {
+            XlsxRow.Title("HỘI VIÊN THEO CHU KỲ ĐÓNG PHÍ"),
+            XlsxRow.Header("Chu kỳ", "Số lượt gói", "Số hội viên", "Tổng giá trị (VND)", "Tỷ trọng (%)"),
+        };
+        foreach (var item in r.ByBillingCycle ?? [])
+        {
+            memberBillingCycleRows.Add(XlsxRow.Data(
+                Cell.Text(item.DisplayName),
+                Cell.Int(item.SubscriptionCount),
+                Cell.Int(item.DistinctMembers),
+                Cell.Currency(item.Revenue),
+                Cell.Percent(item.SharePercent)));
+        }
+
         return XlsxWorkbookBuilder.Build([
             new XlsxSheet("Tong quan", summaryRows, [40, 20]),
             new XlsxSheet("Tang truong", growthRows, [18, 14, 14, 15, 22, 18, 24]),
             new XlsxSheet("Trang thai goi", statusRows, [18, 22, 14, 14]),
             new XlsxSheet("Theo goi tap", packageRows, [20, 28, 16, 18, 20, 18, 14]),
             new XlsxSheet("Sap het han", expiringRows, [16, 26, 28, 16, 26, 14, 14, 12]),
+            new XlsxSheet("Theo chu ky", memberBillingCycleRows, [30, 14, 14, 22, 14]),
         ]);
     }
 
@@ -272,7 +312,26 @@ public sealed class MemberRevenueReportExporter : IMemberRevenueReportExporter
                 ["Hoa don huy / loi", r.Summary.CancelledOrFailedInvoiceCount.ToString("N0", CultureInfo.InvariantCulture)],
                 ["So hoi vien thanh toan", r.Summary.DistinctPayingMembers.ToString("N0", CultureInfo.InvariantCulture)],
                 ["Tong uu dai / chiet khau", FormatVnd(r.Summary.TotalDiscountGiven)],
+                ["Dang ky moi / Gia han / Nang cap", $"{r.PlanChanges?.NewSubscriptionsCount ?? 0} / {r.PlanChanges?.RenewalsCount ?? 0} / {r.PlanChanges?.UpgradesCount ?? 0}"],
+                ["Doanh thu nang cap goi", FormatVnd(r.PlanChanges?.UpgradeRevenue ?? 0m)],
             ]);
+
+        if ((r.ByBillingCycle?.Count ?? 0) > 0)
+        {
+            doc.AddSectionTitle("1B. DOANH THU THEO CHU KY GOI TAP");
+            doc.AddTable(
+                ["Chu ky", "So goi", "Hoi vien", "Doanh thu (VND)", "Ty trong"],
+                [190, 65, 65, 130, 65],
+                [false, true, true, true, true],
+                r.ByBillingCycle!.Select(c => new[]
+                {
+                    c.DisplayName,
+                    c.SubscriptionCount.ToString("N0", CultureInfo.InvariantCulture),
+                    c.DistinctMembers.ToString("N0", CultureInfo.InvariantCulture),
+                    FormatVnd(c.Revenue),
+                    $"{c.SharePercent:0.0}%"
+                }).ToList());
+        }
 
         doc.AddSectionTitle("2. DOANH THU THEO PHUONG THUC THANH TOAN");
         if (r.ByPaymentMethod.Count == 0)
@@ -389,7 +448,25 @@ public sealed class MemberRevenueReportExporter : IMemberRevenueReportExporter
                 ["Goi tam ngung / Da huy", $"{r.Summary.SuspendedSubscriptionsCount:N0} / {r.Summary.CancelledSubscriptionsCount:N0}"],
                 ["Goi dang ky moi trong ky", r.Summary.NewSubscriptionsInPeriod.ToString("N0", CultureInfo.InvariantCulture)],
                 ["Ty le gia han goi", $"{r.Summary.RenewalRatePercent:0.0}%"],
+                ["Moi / Gia han / Nang cap trong ky", $"{r.PlanChanges?.NewSubscriptionsCount ?? 0} / {r.PlanChanges?.RenewalsCount ?? 0} / {r.PlanChanges?.UpgradesCount ?? 0}"],
             ]);
+
+        if ((r.ByBillingCycle?.Count ?? 0) > 0)
+        {
+            doc.AddSectionTitle("1B. HOI VIEN THEO CHU KY DONG PHI");
+            doc.AddTable(
+                ["Chu ky", "So goi", "Hoi vien", "Gia tri (VND)", "Ty trong"],
+                [190, 65, 65, 130, 65],
+                [false, true, true, true, true],
+                r.ByBillingCycle!.Select(c => new[]
+                {
+                    c.DisplayName,
+                    c.SubscriptionCount.ToString("N0", CultureInfo.InvariantCulture),
+                    c.DistinctMembers.ToString("N0", CultureInfo.InvariantCulture),
+                    FormatVnd(c.Revenue),
+                    $"{c.SharePercent:0.0}%"
+                }).ToList());
+        }
 
         doc.AddSectionTitle("2. PHAN BO TRANG THAI GOI TAP");
         doc.AddTable(

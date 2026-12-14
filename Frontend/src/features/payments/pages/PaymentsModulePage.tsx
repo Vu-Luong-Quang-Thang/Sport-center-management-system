@@ -32,7 +32,7 @@ import {
 } from '@/components/ui';
 import { useAuth } from '@/features/auth';
 import { membershipApi, type SubscriptionItem } from '@/features/memberships/api/membershipApi';
-import { FRONT_DESK_ROLES, ROLE_LABELS } from '@/lib/roles';
+import { FRONT_DESK_ROLES, ROLE_LABELS, USER_ROLES } from '@/lib/roles';
 import { paymentApi } from '../api/paymentApi';
 import {
   createVnPayQrSessionForInvoice,
@@ -496,7 +496,7 @@ function PaymentsHubOverview() {
       )}
 
       {/* 3-Step Package-First Checkout Wizard for Members */}
-      {!isFrontDesk ? (
+      {role === USER_ROLES.MEMBER ? (
         <PackageCheckoutWizard
           onOpenVnPayModal={(session) => setVnpayModal(session)}
           onCompleted={async (message) => {

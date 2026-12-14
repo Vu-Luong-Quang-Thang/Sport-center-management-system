@@ -233,6 +233,7 @@ public sealed class MemberRevenueReportService(
         var pendingCount = 0;
         var suspendedCount = 0;
         var cancelledCount = 0;
+        var upgradedCount = 0;
         var failedCount = 0;
 
         foreach (var sub in filteredSubscriptions)
@@ -254,6 +255,9 @@ public sealed class MemberRevenueReportService(
                     break;
                 case SubscriptionPaymentStatuses.Cancelled:
                     cancelledCount++;
+                    break;
+                case SubscriptionPaymentStatuses.Upgraded:
+                    upgradedCount++;
                     break;
                 default:
                     failedCount++;
@@ -355,6 +359,10 @@ public sealed class MemberRevenueReportService(
             BuildStatusItem(SubscriptionPaymentStatuses.Suspended, "Tạm ngưng", suspendedCount, totalSubCount),
             BuildStatusItem(SubscriptionPaymentStatuses.Cancelled, "Đã hủy", cancelledCount, totalSubCount),
         };
+        if (upgradedCount > 0)
+        {
+            statusItems.Add(BuildStatusItem(SubscriptionPaymentStatuses.Upgraded, "Đã nâng cấp", upgradedCount, totalSubCount));
+        }
         if (failedCount > 0)
         {
             statusItems.Add(BuildStatusItem(SubscriptionPaymentStatuses.Failed, "Thanh toán lỗi", failedCount, totalSubCount));
@@ -505,6 +513,7 @@ public sealed class MemberRevenueReportService(
         decimal totalRevenue)
     {
         var grouped = completedInvoices
+            .Where(inv => inv.SubscriptionId.HasValue || !string.IsNullOrWhiteSpace(inv.BillingPeriod))
             .GroupBy(inv => ClassifyBillingCycle(inv.BillingPeriod, inv.Quantity, inv.DurationMonths))
             .ToDictionary(g => g.Key, g => g.ToArray(), StringComparer.Ordinal);
 
@@ -546,6 +555,8 @@ public sealed class MemberRevenueReportService(
                     break;
                 case SubscriptionChangeTypes.Renew:
                     renewCount++;
+                    break;
+                case SubscriptionChangeTypes.Downgrade:
                     break;
                 default:
                     newCount++;
@@ -600,6 +611,8 @@ public sealed class MemberRevenueReportService(
                     break;
                 case SubscriptionChangeTypes.Renew:
                     renewCount++;
+                    break;
+                case SubscriptionChangeTypes.Downgrade:
                     break;
                 default:
                     newCount++;
@@ -733,6 +746,8 @@ public sealed class MemberRevenueReportService(
             return SubscriptionPaymentStatuses.Suspended;
         if (IsStatus(sub.PaymentStatus, SubscriptionPaymentStatuses.Cancelled))
             return SubscriptionPaymentStatuses.Cancelled;
+        if (IsStatus(sub.PaymentStatus, SubscriptionPaymentStatuses.Upgraded))
+            return SubscriptionPaymentStatuses.Upgraded;
 
         return SubscriptionPaymentStatuses.Failed;
     }

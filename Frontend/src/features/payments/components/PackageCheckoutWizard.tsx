@@ -29,9 +29,11 @@ interface PackageCheckoutWizardProps {
 type WizardStep = 1 | 2 | 3;
 
 const PACKAGE_TYPE_LABELS: Record<string, string> = {
+  single_sport: '1 Bộ môn',
   sport: '1 Bộ môn',
   multi_sport: 'Đa bộ môn',
   all_access: 'Toàn hệ thống',
+  membership: 'Hội viên',
 };
 
 export function PackageCheckoutWizard({
@@ -195,7 +197,7 @@ export function PackageCheckoutWizard({
       {expanded ? (
         <div className="space-y-5 p-5 sm:p-6">
           {/* Stepper Indicator */}
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
             {(
               [
                 [1, '1. Giới thiệu gói'],
@@ -484,13 +486,29 @@ export function PackageCheckoutWizard({
                     </div>
                   </div>
 
-                  <div className="flex items-baseline justify-between border-t border-[var(--scms-border)] pt-3">
-                    <span className="text-xs font-semibold text-[var(--scms-text-secondary)]">
-                      Tạm tính ({formatVnd(unitPrice)} × {quantity})
-                    </span>
-                    <span className="font-display text-2xl font-extrabold text-[var(--scms-text)] tabular-nums">
-                      {formatVnd(estimatedTotal)}
-                    </span>
+                  <div className="space-y-1.5 border-t border-[var(--scms-border)] pt-3">
+                    {discountPct > 0 ? (
+                      <>
+                        <div className="flex items-baseline justify-between text-xs text-[var(--scms-text-muted)]">
+                          <span>Giá gốc ({formatVnd(unitPrice)} × {quantity})</span>
+                          <span className="line-through tabular-nums">{formatVnd(grossTotal)}</span>
+                        </div>
+                        <div className="flex items-baseline justify-between text-xs font-semibold text-[var(--scms-accent-text)]">
+                          <span>Ưu đãi mua nhiều tháng (−{discountPct}%)</span>
+                          <span className="tabular-nums">−{formatVnd(discountAmount)}</span>
+                        </div>
+                      </>
+                    ) : null}
+                    <div className="flex items-baseline justify-between">
+                      <span className="text-xs font-semibold text-[var(--scms-text-secondary)]">
+                        {discountPct > 0
+                          ? 'Tổng thanh toán sau ưu đãi'
+                          : `Tạm tính (${formatVnd(unitPrice)} × ${quantity})`}
+                      </span>
+                      <span className="font-display text-2xl font-extrabold text-[var(--scms-text)] tabular-nums">
+                        {formatVnd(estimatedTotal)}
+                      </span>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -547,6 +565,11 @@ export function PackageCheckoutWizard({
                     <p className="font-display mt-0.5 text-2xl font-extrabold text-[#D6FF68] tabular-nums">
                       {formatVnd(estimatedTotal)}
                     </p>
+                    {discountPct > 0 ? (
+                      <p className="mt-0.5 text-[11px] font-semibold text-[#D6FF68]/85 tabular-nums">
+                        Ưu đãi mua nhiều tháng (−{discountPct}%: −{formatVnd(discountAmount)})
+                      </p>
+                    ) : null}
                   </div>
                 </div>
               </div>
