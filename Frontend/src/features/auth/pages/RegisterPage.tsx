@@ -1,14 +1,15 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Eye, EyeOff, Loader2, UserPlus } from 'lucide-react';
-import { AlertBanner } from '@/components/ui/AlertBanner';
+import { Eye, EyeOff, UserPlus } from 'lucide-react';
+import { AlertBanner, Button } from '@/components/ui';
 import { ApiError } from '@/lib/apiClient';
 import { getRoleHomePath } from '@/lib/roles';
 import { AuthShell } from '../components/AuthShell';
+import { GoogleAuthButton } from '../components/GoogleAuthButton';
 import { useAuth } from '../context/AuthContext';
 
 export function RegisterPage() {
-  const { register } = useAuth();
+  const { register, registerWithGoogle } = useAuth();
   const navigate = useNavigate();
 
   const [fullName, setFullName] = useState('');
@@ -70,6 +71,23 @@ export function RegisterPage() {
     }
   };
 
+  const handleGoogleCredential = async (credential: string) => {
+    setError(null);
+    setSubmitting(true);
+    try {
+      const user = await registerWithGoogle(credential);
+      navigate(getRoleHomePath(user.role), { replace: true });
+    } catch (err) {
+      if (err instanceof ApiError) {
+        setError(err.message);
+      } else {
+        setError('Đăng ký bằng Google thất bại. Vui lòng thử lại.');
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   return (
     <AuthShell
       title="Đăng ký tài khoản hội viên"
@@ -77,7 +95,10 @@ export function RegisterPage() {
       footer={
         <p>
           Đã có tài khoản?{' '}
-          <Link to="/login" className="font-semibold text-teal-700 hover:text-teal-800">
+          <Link
+            to="/login"
+            className="font-semibold text-[var(--scms-accent-text)] transition-colors hover:underline"
+          >
             Đăng nhập
           </Link>
         </p>
@@ -87,8 +108,8 @@ export function RegisterPage() {
         {error ? <AlertBanner variant="error" message={error} /> : null}
 
         <div className="space-y-1.5">
-          <label htmlFor="reg-fullname" className="block text-sm font-medium text-slate-700">
-            Họ và tên <span className="text-rose-500">*</span>
+          <label htmlFor="reg-fullname" className="scms-label">
+            Họ và tên <span className="text-[var(--scms-danger)]">*</span>
           </label>
           <input
             id="reg-fullname"
@@ -98,13 +119,13 @@ export function RegisterPage() {
             value={fullName}
             onChange={(e) => setFullName(e.target.value)}
             placeholder="Nguyễn Văn A"
-            className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 focus:outline-none"
+            className="scms-input"
           />
         </div>
 
         <div className="space-y-1.5">
-          <label htmlFor="reg-email" className="block text-sm font-medium text-slate-700">
-            Email <span className="text-rose-500">*</span>
+          <label htmlFor="reg-email" className="scms-label">
+            Email <span className="text-[var(--scms-danger)]">*</span>
           </label>
           <input
             id="reg-email"
@@ -114,13 +135,13 @@ export function RegisterPage() {
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="hoivien@example.com"
-            className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 focus:outline-none"
+            className="scms-input"
           />
         </div>
 
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="space-y-1.5">
-            <label htmlFor="reg-phone" className="block text-sm font-medium text-slate-700">
+            <label htmlFor="reg-phone" className="scms-label">
               Số điện thoại
             </label>
             <input
@@ -130,19 +151,19 @@ export function RegisterPage() {
               value={phoneNumber}
               onChange={(e) => setPhoneNumber(e.target.value)}
               placeholder="0901234567"
-              className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 focus:outline-none"
+              className="scms-input"
             />
           </div>
 
           <div className="space-y-1.5">
-            <label htmlFor="reg-gender" className="block text-sm font-medium text-slate-700">
+            <label htmlFor="reg-gender" className="scms-label">
               Giới tính
             </label>
             <select
               id="reg-gender"
               value={gender}
               onChange={(e) => setGender(e.target.value)}
-              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 focus:outline-none"
+              className="scms-select"
             >
               <option value="">Chọn giới tính</option>
               <option value="male">Nam</option>
@@ -153,7 +174,7 @@ export function RegisterPage() {
         </div>
 
         <div className="space-y-1.5">
-          <label htmlFor="reg-dob" className="block text-sm font-medium text-slate-700">
+          <label htmlFor="reg-dob" className="scms-label">
             Ngày sinh
           </label>
           <input
@@ -162,13 +183,13 @@ export function RegisterPage() {
             max={new Date().toISOString().split('T')[0]}
             value={dateOfBirth}
             onChange={(e) => setDateOfBirth(e.target.value)}
-            className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 focus:outline-none"
+            className="scms-input"
           />
         </div>
 
         <div className="space-y-1.5">
-          <label htmlFor="reg-password" className="block text-sm font-medium text-slate-700">
-            Mật khẩu <span className="text-rose-500">*</span>
+          <label htmlFor="reg-password" className="scms-label">
+            Mật khẩu <span className="text-[var(--scms-danger)]">*</span>
           </label>
           <div className="relative">
             <input
@@ -179,12 +200,12 @@ export function RegisterPage() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="Từ 6 đến 128 ký tự"
-              className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pr-10 pl-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 focus:outline-none"
+              className="scms-input pr-10"
             />
             <button
               type="button"
               onClick={() => setShowPassword((prev) => !prev)}
-              className="absolute top-1/2 right-3 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+              className="absolute top-1/2 right-3 -translate-y-1/2 rounded-md p-1 text-[var(--scms-text-muted)] transition-colors hover:text-[var(--scms-text)] focus-visible:outline-2 focus-visible:outline-[var(--scms-accent-hover)]"
               aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
             >
               {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -193,8 +214,8 @@ export function RegisterPage() {
         </div>
 
         <div className="space-y-1.5">
-          <label htmlFor="reg-confirm" className="block text-sm font-medium text-slate-700">
-            Xác nhận mật khẩu <span className="text-rose-500">*</span>
+          <label htmlFor="reg-confirm" className="scms-label">
+            Xác nhận mật khẩu <span className="text-[var(--scms-danger)]">*</span>
           </label>
           <input
             id="reg-confirm"
@@ -204,18 +225,35 @@ export function RegisterPage() {
             value={confirmPassword}
             onChange={(e) => setConfirmPassword(e.target.value)}
             placeholder="Nhập lại mật khẩu"
-            className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 focus:outline-none"
+            className="scms-input"
           />
         </div>
 
-        <button
+        <Button
           type="submit"
-          disabled={submitting}
-          className="flex w-full items-center justify-center gap-2 rounded-xl bg-teal-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-teal-700 disabled:cursor-not-allowed disabled:opacity-60"
+          variant="primary"
+          size="lg"
+          fullWidth
+          loading={submitting}
+          leftIcon={<UserPlus className="h-4 w-4" />}
         >
-          {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <UserPlus className="h-4 w-4" />}
           {submitting ? 'Đang tạo tài khoản...' : 'Tạo tài khoản'}
-        </button>
+        </Button>
+
+        <div className="relative flex items-center py-1">
+          <div className="flex-1 border-t border-[var(--scms-border)]" />
+          <span className="px-3 text-xs font-medium text-[var(--scms-text-muted)]">
+            hoặc tiếp tục với
+          </span>
+          <div className="flex-1 border-t border-[var(--scms-border)]" />
+        </div>
+
+        <GoogleAuthButton
+          mode="register"
+          disabled={submitting}
+          onCredential={handleGoogleCredential}
+          onError={setError}
+        />
       </form>
     </AuthShell>
   );

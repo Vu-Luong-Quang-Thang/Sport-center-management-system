@@ -10,14 +10,15 @@ import {
 import { CatalogModulePage } from '@/features/catalog';
 import { RoleDashboardPage } from '@/features/dashboard';
 import { EnrollmentModulePage } from '@/features/enrollment';
-import { MemberPortalPage } from '@/features/member';
 import {
   FrontDeskModulePage,
   MembershipsModulePage,
   UsersManagementModulePage,
 } from '@/features/memberships';
 import { PaymentsModulePage } from '@/features/payments';
+import { ReportsModulePage } from '@/features/reports';
 import { SchedulingModulePage } from '@/features/scheduling';
+import { PAYMENT_ROLES } from '@/config/navigation';
 import { FRONT_DESK_ROLES, STAFF_ROLES, USER_ROLES } from '@/lib/roles';
 import { HomePage } from '@/pages/HomePage';
 import { UnauthorizedPage } from '@/pages/UnauthorizedPage';
@@ -47,6 +48,7 @@ export function AppRouter() {
                 element={<RoleDashboardPage expectedRole={USER_ROLES.CENTER_MANAGER} />}
               />
               <Route path="/users/*" element={<UsersManagementModulePage />} />
+              <Route path="/reports/*" element={<ReportsModulePage />} />
             </Route>
 
             <Route element={<ProtectedRoute allowedRoles={[USER_ROLES.RECEPTIONIST]} />}>
@@ -64,7 +66,10 @@ export function AppRouter() {
             </Route>
 
             <Route element={<ProtectedRoute allowedRoles={[USER_ROLES.MEMBER]} />}>
-              <Route path="/dashboard/member" element={<MemberPortalPage />} />
+              <Route
+                path="/dashboard/member"
+                element={<RoleDashboardPage expectedRole={USER_ROLES.MEMBER} />}
+              />
             </Route>
 
             <Route element={<ProtectedRoute allowedRoles={FRONT_DESK_ROLES} />}>
@@ -75,15 +80,14 @@ export function AppRouter() {
               <Route path="/scheduling/*" element={<SchedulingModulePage />} />
             </Route>
 
+            <Route element={<ProtectedRoute allowedRoles={PAYMENT_ROLES} />}>
+              <Route path="/payments/*" element={<PaymentsModulePage />} />
+            </Route>
+
             {/* Module wildcards allow each track to add nested <Routes> without editing AppRouter */}
             <Route path="/memberships/*" element={<MembershipsModulePage />} />
             <Route path="/catalog/*" element={<CatalogModulePage />} />
             <Route path="/bookings/*" element={<EnrollmentModulePage />} />
-            <Route
-              element={<ProtectedRoute allowedRoles={[USER_ROLES.CENTER_MANAGER, USER_ROLES.RECEPTIONIST, USER_ROLES.MEMBER]} />}
-            >
-              <Route path="/payments/*" element={<PaymentsModulePage />} />
-            </Route>
             <Route path="/change-password" element={<ChangePasswordPage />} />
           </Route>
         </Route>

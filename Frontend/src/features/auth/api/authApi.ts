@@ -16,6 +16,10 @@ export interface RegisterPayload {
   roleName?: string | null;
 }
 
+export interface GoogleAuthPayload {
+  credential: string;
+}
+
 export interface AuthResponseDto {
   accessToken: string;
   expiresAtUtc: string;
@@ -68,6 +72,20 @@ export const authApi = {
 
   register: (payload: RegisterPayload) =>
     apiClient.post<AuthResponseDto>('/api/auth/register', payload, { skipAuth: true }),
+
+  loginWithGoogle: (credential: string) =>
+    apiClient.post<AuthResponseDto>(
+      '/api/auth/google',
+      { credential } satisfies GoogleAuthPayload,
+      { skipAuth: true },
+    ),
+
+  registerWithGoogle: (credential: string) =>
+    apiClient.post<AuthResponseDto>(
+      '/api/auth/google/register',
+      { credential } satisfies GoogleAuthPayload,
+      { skipAuth: true },
+    ),
 
   getMe: () => apiClient.get<AuthUser>('/api/auth/me'),
 

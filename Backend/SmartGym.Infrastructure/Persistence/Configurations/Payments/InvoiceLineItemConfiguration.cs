@@ -15,6 +15,7 @@ public sealed class InvoiceLineItemConfiguration : IEntityTypeConfiguration<Invo
         builder.Property(x => x.InvoiceId).HasColumnName("invoice_id").IsRequired();
         builder.Property(x => x.Quantity).HasColumnName("quantity").HasDefaultValue(1).IsRequired();
         builder.Property(x => x.UnitPrice).HasColumnName("unit_price").HasPrecision(12, 2).HasDefaultValue(0m).IsRequired();
+        builder.Property(x => x.Description).HasColumnName("description").HasMaxLength(300);
 
         builder.HasIndex(x => x.InvoiceId);
     }

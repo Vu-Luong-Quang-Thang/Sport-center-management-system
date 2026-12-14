@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Eye, Loader2, RefreshCw, Trash2 } from 'lucide-react';
-import { AlertBanner } from '@/components/ui/AlertBanner';
+import { ClipboardList, Eye, RefreshCw, Trash2 } from 'lucide-react';
+import {
+  AlertBanner,
+  Button,
+  EmptyState,
+  SectionCard,
+  SkeletonCard,
+} from '@/components/ui';
 import { ApiError } from '@/lib/apiClient';
 import { schedulingApi } from '../api/schedulingApi';
 import type { ClassItem } from '../types/scheduling';
@@ -71,26 +77,21 @@ export function MyProposalsPanel({
   };
 
   return (
-    <div className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs sm:p-6">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
-        <div>
-          <h2 className="text-base font-bold text-slate-900">Lớp phụ trách & Đề xuất của tôi</h2>
-          <p className="mt-1 text-xs text-slate-600">
-            Theo dõi trạng thái phê duyệt, xem danh sách học viên lớp bạn dạy và thu hồi đề xuất khi còn ở trạng thái chờ duyệt.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-1">
+    <SectionCard
+      title="Lớp phụ trách & Đề xuất của tôi"
+      subtitle="Theo dõi trạng thái phê duyệt, xem danh sách học viên lớp bạn dạy và thu hồi đề xuất khi còn ở trạng thái chờ duyệt."
+      actions={
+        <>
+          <div className="inline-flex rounded-[var(--scms-radius-btn)] border border-[var(--scms-border)] bg-[var(--scms-surface-alt)] p-1">
             {STATUS_FILTERS.map((opt) => (
               <button
                 key={opt.value || 'all'}
                 type="button"
                 onClick={() => setStatusFilter(opt.value)}
-                className={`rounded-lg px-3 py-1 text-xs font-semibold transition-colors ${
+                className={`rounded-[var(--scms-radius-btn)] px-3 py-1 text-xs transition-all ${
                   statusFilter === opt.value
-                    ? 'bg-slate-900 text-white'
-                    : 'text-slate-600 hover:bg-white'
+                    ? 'bg-[var(--scms-accent)] font-bold text-[var(--scms-accent-ink)] shadow-xs'
+                    : 'font-medium text-[var(--scms-text-secondary)] hover:bg-[var(--scms-surface)] hover:text-[var(--scms-text)]'
                 }`}
               >
                 {opt.label}
@@ -98,109 +99,114 @@ export function MyProposalsPanel({
             ))}
           </div>
 
-          <button
-            type="button"
+          <Button
+            variant="secondary"
+            size="sm"
             onClick={() => void loadProposals()}
             disabled={loading}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-60"
+            leftIcon={<RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />}
           >
-            <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
             Tải lại
-          </button>
-        </div>
-      </div>
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-4">
+        {error ? <AlertBanner variant="error" message={error} /> : null}
 
-      {error ? <AlertBanner variant="error" message={error} /> : null}
+        {loading ? (
+          <SkeletonCard lines={4} />
+        ) : items.length === 0 ? (
+          <EmptyState
+            icon={ClipboardList}
+            title="Không có lớp học hoặc đề xuất phù hợp"
+            description="Thử chuyển sang bộ lọc trạng thái khác hoặc gửi đề xuất mở lớp mới."
+          />
+        ) : (
+          <div className="scms-table-wrap">
+            <table className="scms-table">
+              <thead>
+                <tr>
+                  <th className="scms-th">Lớp học</th>
+                  <th className="scms-th">Bộ môn & Cơ sở</th>
+                  <th className="scms-th">Thời gian (UTC+7)</th>
+                  <th className="scms-th">Sĩ số</th>
+                  <th className="scms-th">Trạng thái</th>
+                  <th className="scms-th text-right">Thao tác</th>
+                </tr>
+              </thead>
+              <tbody>
+                {items.map((item) => {
+                  const isPending = item.approvalStatus.toLowerCase() === 'pending';
 
-      {loading ? (
-        <div className="flex items-center justify-center gap-2 py-10 text-sm text-slate-500">
-          <Loader2 className="h-5 w-5 animate-spin text-emerald-600" />
-          Đang tải danh sách lớp của bạn...
-        </div>
-      ) : items.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 py-10 text-center text-sm text-slate-500">
-          Không có lớp học hoặc đề xuất nào phù hợp bộ lọc hiện tại.
-        </div>
-      ) : (
-        <div className="overflow-x-auto rounded-xl border border-slate-200">
-          <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
-            <thead className="bg-slate-50 font-semibold text-slate-600">
-              <tr>
-                <th className="px-4 py-3">Lớp học</th>
-                <th className="px-4 py-3">Bộ môn & Cơ sở</th>
-                <th className="px-4 py-3">Thời gian (UTC+7)</th>
-                <th className="px-4 py-3">Sĩ số</th>
-                <th className="px-4 py-3">Trạng thái</th>
-                <th className="px-4 py-3 text-right">Thao tác</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 bg-white">
-              {items.map((item) => {
-                const isPending = item.approvalStatus.toLowerCase() === 'pending';
-
-                return (
-                  <tr key={item.id} className="hover:bg-slate-50/70">
-                    <td className="px-4 py-3">
-                      <p className="font-bold text-slate-900">{item.className}</p>
-                      <p className="text-[11px] text-slate-500">
-                        {item.room ?? 'Chưa gán phòng'} · {item.level ?? 'Tất cả trình độ'}
-                      </p>
-                    </td>
-                    <td className="px-4 py-3">
-                      <p className="font-semibold text-slate-800">{item.sportName ?? '—'}</p>
-                      <p className="text-[11px] text-slate-500">{item.facilityName ?? '—'}</p>
-                    </td>
-                    <td className="px-4 py-3">
-                      <p className="font-semibold text-slate-900">{formatCenterDate(item.scheduleTime)}</p>
-                      <p className="font-mono text-[11px] text-slate-600">
-                        {formatCenterTime(item.scheduleTime)}–{formatCenterTime(item.endsAt)}
-                      </p>
-                    </td>
-                    <td className="px-4 py-3 font-mono font-semibold text-slate-800">
-                      {item.currentEnrolled}/{item.capacity}
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="flex flex-wrap gap-1.5">
-                        <ApprovalStatusBadge status={item.approvalStatus} />
-                        <ClassLifecycleBadge
-                          status={item.status}
-                          approvalStatus={item.approvalStatus}
-                          scheduleTime={item.scheduleTime}
-                        />
-                      </div>
-                    </td>
-                    <td className="px-4 py-3 text-right">
-                      <div className="inline-flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => onSelectDetail(item.id)}
-                          className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100"
-                        >
-                          <Eye className="h-3.5 w-3.5" />
-                          Chi tiết
-                        </button>
-                        {isPending ? (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setWithdrawError(null);
-                              setWithdrawTarget(item);
-                            }}
-                            className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+                  return (
+                    <tr key={item.id} className="scms-tr">
+                      <td className="scms-td">
+                        <p className="font-bold text-[var(--scms-text)]">{item.className}</p>
+                        <p className="mt-0.5 text-[11px] text-[var(--scms-text-muted)]">
+                          {item.room ?? 'Chưa gán phòng'} · {item.level ?? 'Tất cả trình độ'}
+                        </p>
+                      </td>
+                      <td className="scms-td">
+                        <p className="font-semibold text-[var(--scms-text)]">{item.sportName ?? '—'}</p>
+                        <p className="mt-0.5 text-[11px] text-[var(--scms-text-muted)]">
+                          {item.facilityName ?? '—'}
+                        </p>
+                      </td>
+                      <td className="scms-td whitespace-nowrap">
+                        <p className="font-semibold text-[var(--scms-text)]">
+                          {formatCenterDate(item.scheduleTime)}
+                        </p>
+                        <span className="mt-1 inline-flex rounded-[var(--scms-radius-btn)] border border-[var(--scms-accent-border)] bg-[var(--scms-accent-bg)] px-2 py-0.5 font-mono text-[11px] font-semibold text-[var(--scms-accent-text)]">
+                          {formatCenterTime(item.scheduleTime)}–{formatCenterTime(item.endsAt)}
+                        </span>
+                      </td>
+                      <td className="scms-td font-mono font-bold tabular-nums text-[var(--scms-text)]">
+                        {item.currentEnrolled}/{item.capacity}
+                      </td>
+                      <td className="scms-td">
+                        <div className="flex flex-wrap gap-1.5">
+                          <ApprovalStatusBadge status={item.approvalStatus} />
+                          <ClassLifecycleBadge
+                            status={item.status}
+                            approvalStatus={item.approvalStatus}
+                            scheduleTime={item.scheduleTime}
+                          />
+                        </div>
+                      </td>
+                      <td className="scms-td text-right whitespace-nowrap">
+                        <div className="inline-flex items-center gap-2">
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            onClick={() => onSelectDetail(item.id)}
+                            leftIcon={<Eye className="h-3.5 w-3.5" />}
                           >
-                            <Trash2 className="h-3.5 w-3.5" />
-                            Thu hồi
-                          </button>
-                        ) : null}
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
+                            Chi tiết
+                          </Button>
+                          {isPending ? (
+                            <Button
+                              variant="danger"
+                              size="sm"
+                              onClick={() => {
+                                setWithdrawError(null);
+                                setWithdrawTarget(item);
+                              }}
+                              leftIcon={<Trash2 className="h-3.5 w-3.5" />}
+                            >
+                              Thu hồi
+                            </Button>
+                          ) : null}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
 
       <ReasonOrConfirmModal
         open={withdrawTarget !== null}
@@ -217,6 +223,6 @@ export function MyProposalsPanel({
         onClose={() => setWithdrawTarget(null)}
         onConfirm={handleConfirmWithdraw}
       />
-    </div>
+    </SectionCard>
   );
 }

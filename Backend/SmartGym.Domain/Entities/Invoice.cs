@@ -14,7 +14,8 @@ public sealed class Invoice
         decimal totalAmount,
         DateTime createdAtUtc,
         Guid? createdBy = null,
-        Guid? facilityId = null)
+        Guid? facilityId = null,
+        string invoiceType = InvoiceTypes.Membership)
     {
         if (userId == Guid.Empty)
             throw new DomainException("UserId không hợp lệ.");
@@ -22,6 +23,9 @@ public sealed class Invoice
             throw new DomainException("SubscriptionId không hợp lệ.");
         if (totalAmount < 0)
             throw new DomainException("Tổng tiền hóa đơn không được âm.");
+        var normalizedInvoiceType = InvoiceTypes.Normalize(invoiceType);
+        if (!InvoiceTypes.IsSupported(normalizedInvoiceType))
+            throw new DomainException("Loại hóa đơn không hợp lệ.");
 
         Id = id;
         UserId = userId;
@@ -29,6 +33,7 @@ public sealed class Invoice
         CreatedBy = createdBy;
         FacilityId = facilityId;
         TotalAmount = totalAmount;
+        InvoiceType = normalizedInvoiceType!;
         Status = InvoiceStatuses.Pending;
         CreatedAt = DateTime.SpecifyKind(createdAtUtc, DateTimeKind.Utc);
     }
@@ -41,6 +46,7 @@ public sealed class Invoice
     public Guid? CreatedBy { get; private set; }
     public Guid? FacilityId { get; private set; }
     public decimal TotalAmount { get; private set; }
+    public string InvoiceType { get; private set; } = InvoiceTypes.Membership;
     public string? PaymentMethod { get; private set; }
     public string Status { get; private set; } = InvoiceStatuses.Pending;
     public DateTime CreatedAt { get; private set; }

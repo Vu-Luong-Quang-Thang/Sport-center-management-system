@@ -1,11 +1,12 @@
 import type { ComponentType } from 'react';
 import {
-  Banknote,
+  BarChart3,
   Building2,
   CalendarDays,
   CreditCard,
   KeyRound,
   LayoutDashboard,
+  Receipt,
   ShieldCheck,
   UserCheck,
   Users,
@@ -18,6 +19,12 @@ import {
   getRoleHomePath,
   type UserRole,
 } from '@/lib/roles';
+
+export const PAYMENT_ROLES: readonly UserRole[] = [
+  USER_ROLES.CENTER_MANAGER,
+  USER_ROLES.RECEPTIONIST,
+  USER_ROLES.MEMBER,
+];
 
 export interface NavigationItem {
   id: string;
@@ -33,7 +40,7 @@ export const SECTION_LABELS: Record<NavigationItem['section'], string> = {
   overview: 'Tổng quan',
   flow1: 'Hội viên & Gói tập',
   flow2: 'Bộ môn & Lớp học',
-  flow3: 'Thanh toán & Hóa đơn',
+  flow3: 'Thanh toán & Báo cáo',
   account: 'Tài khoản',
 };
 
@@ -48,7 +55,7 @@ export function getNavigationItems(role: UserRole | null): NavigationItem[] {
   return [
     {
       id: 'dashboard',
-      label: role === USER_ROLES.MEMBER ? 'Cổng hội viên' : 'Tổng quan',
+      label: 'Tổng quan',
       to: homePath,
       section: 'overview',
       icon: LayoutDashboard,
@@ -108,8 +115,16 @@ export function getNavigationItems(role: UserRole | null): NavigationItem[] {
       label: 'Thanh toán & Hóa đơn',
       to: '/payments',
       section: 'flow3',
-      icon: Banknote,
-      roles: [USER_ROLES.CENTER_MANAGER, USER_ROLES.RECEPTIONIST, USER_ROLES.MEMBER],
+      icon: Receipt,
+      roles: PAYMENT_ROLES,
+    },
+    {
+      id: 'reports',
+      label: 'Báo cáo & Nhật ký',
+      to: '/reports',
+      section: 'flow3',
+      icon: BarChart3,
+      roles: [USER_ROLES.CENTER_MANAGER],
     },
     {
       id: 'change-password',
@@ -133,7 +148,8 @@ const ROUTE_ACCESS_RULES: ReadonlyArray<{ prefix: string; roles: readonly UserRo
   { prefix: '/catalog', roles: ALL_ROLES },
   { prefix: '/memberships', roles: ALL_ROLES },
   { prefix: '/bookings', roles: ALL_ROLES },
-  { prefix: '/payments', roles: [USER_ROLES.CENTER_MANAGER, USER_ROLES.RECEPTIONIST, USER_ROLES.MEMBER] },
+  { prefix: '/payments', roles: PAYMENT_ROLES },
+  { prefix: '/reports', roles: [USER_ROLES.CENTER_MANAGER] },
   { prefix: '/change-password', roles: ALL_ROLES },
 ];
 

@@ -8,22 +8,27 @@ export function UnauthorizedPage() {
   const target = isAuthenticated ? getRoleHomePath(role) : '/login';
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4">
-      <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm">
-        <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-rose-50 text-rose-600">
-          <ShieldAlert className="h-7 w-7" />
+    <div className="flex min-h-screen items-center justify-center bg-[var(--scms-bg)] px-4 text-[var(--scms-text)]">
+      <div className="w-full max-w-md rounded-[var(--scms-radius-card)] border border-[var(--scms-border)] bg-[var(--scms-surface)] p-8 text-center shadow-[var(--scms-shadow-card)]">
+        <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-[var(--scms-danger-border)] bg-[var(--scms-danger-bg)] text-[var(--scms-danger)]">
+          <ShieldAlert className="h-7 w-7" aria-hidden="true" />
         </div>
-        <h1 className="mt-4 text-2xl font-bold text-slate-900">Không có quyền truy cập</h1>
-        <p className="mt-2 text-sm text-slate-600">
+        <p className="mt-4 font-mono text-xs font-bold tracking-widest text-[var(--scms-danger-text)] uppercase">
+          403 · Không đủ quyền hạn
+        </p>
+        <h1 className="mt-1.5 text-2xl font-extrabold tracking-tight text-[var(--scms-text)]">
+          Không có quyền truy cập
+        </h1>
+        <p className="mt-2.5 text-sm leading-relaxed text-[var(--scms-text-muted)]">
           {role
             ? `Vai trò hiện tại của bạn (${ROLE_LABELS[role]}) không được phép mở trang này.`
             : 'Bạn không có quyền truy cập trang này.'}
         </p>
         <Link
           to={target}
-          className="mt-6 inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700"
+          className="mt-6 inline-flex items-center gap-2 rounded-[var(--scms-radius-btn)] bg-[var(--scms-accent)] px-5 py-2.5 text-sm font-bold text-[var(--scms-accent-ink)] transition-colors hover:bg-[var(--scms-accent-hover)]"
         >
-          <ArrowLeft className="h-4 w-4" />
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
           Quay về trang chính
         </Link>
       </div>

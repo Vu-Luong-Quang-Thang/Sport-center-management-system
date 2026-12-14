@@ -30,6 +30,8 @@ interface AuthContextValue {
   isLoading: boolean;
   login: (payload: LoginPayload) => Promise<AuthUser>;
   register: (payload: RegisterPayload) => Promise<AuthUser>;
+  loginWithGoogle: (credential: string) => Promise<AuthUser>;
+  registerWithGoogle: (credential: string) => Promise<AuthUser>;
   logout: () => void;
   refreshUser: () => Promise<AuthUser | null>;
 }
@@ -161,6 +163,32 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [applySession],
   );
 
+  const loginWithGoogle = useCallback(
+    async (credential: string): Promise<AuthUser> => {
+      const response = await authApi.loginWithGoogle(credential);
+      applySession({
+        accessToken: response.accessToken,
+        expiresAtUtc: response.expiresAtUtc,
+        user: response.user,
+      });
+      return response.user;
+    },
+    [applySession],
+  );
+
+  const registerWithGoogle = useCallback(
+    async (credential: string): Promise<AuthUser> => {
+      const response = await authApi.registerWithGoogle(credential);
+      applySession({
+        accessToken: response.accessToken,
+        expiresAtUtc: response.expiresAtUtc,
+        user: response.user,
+      });
+      return response.user;
+    },
+    [applySession],
+  );
+
   const role = useMemo(() => normalizeRole(session?.user.role), [session?.user.role]);
   const coachId = useMemo(() => extractCoachIdFromToken(session?.accessToken), [session?.accessToken]);
 
@@ -175,10 +203,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       isLoading,
       login,
       register,
+      loginWithGoogle,
+      registerWithGoogle,
       logout,
       refreshUser,
     }),
-    [session, role, coachId, isLoading, login, register, logout, refreshUser],
+    [
+      session,
+      role,
+      coachId,
+      isLoading,
+      login,
+      register,
+      loginWithGoogle,
+      registerWithGoogle,
+      logout,
+      refreshUser,
+    ],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

@@ -53,14 +53,28 @@ export function formatPackageTypeLabel(packageType: string): string {
 export function getPackageTypeBadgeClass(packageType: string): string {
   switch (packageType.trim().toLowerCase()) {
     case 'all_access':
-      return 'border-amber-200 bg-amber-50 text-amber-800';
+      return 'border-[var(--scms-warn-border)] bg-[var(--scms-warn-bg)] text-[var(--scms-warn-text)]';
     case 'multi_sport':
-      return 'border-sky-200 bg-sky-50 text-sky-800';
+      return 'border-[var(--scms-info-border)] bg-[var(--scms-info-bg)] text-[var(--scms-info-text)]';
     case 'single_sport':
     case 'sport':
-      return 'border-emerald-200 bg-emerald-50 text-emerald-800';
+      return 'border-[var(--scms-accent-border)] bg-[var(--scms-accent-bg)] text-[var(--scms-accent-text)]';
     default:
-      return 'border-slate-200 bg-slate-100 text-slate-700';
+      return 'border-[var(--scms-border)] bg-[var(--scms-surface-alt)] text-[var(--scms-text-secondary)]';
+  }
+}
+
+export function getPackageTypeTone(packageType: string): 'amber' | 'sky' | 'lime' | 'slate' {
+  switch (packageType.trim().toLowerCase()) {
+    case 'all_access':
+      return 'amber';
+    case 'multi_sport':
+      return 'sky';
+    case 'single_sport':
+    case 'sport':
+      return 'lime';
+    default:
+      return 'slate';
   }
 }
 

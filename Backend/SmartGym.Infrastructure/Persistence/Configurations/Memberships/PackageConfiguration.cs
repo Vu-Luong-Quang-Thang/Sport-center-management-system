@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using SmartGym.Domain.Constants;
 using SmartGym.Domain.Entities;
 
 namespace SmartGym.Infrastructure.Persistence.Configurations.Memberships;
@@ -20,6 +21,9 @@ public sealed class PackageConfiguration : IEntityTypeConfiguration<Package>
         builder.Property(x => x.Description).HasColumnName("description");
         builder.Property(x => x.Status).HasColumnName("status").HasDefaultValue(true);
         builder.Property(x => x.CatalogJson).HasColumnName("catalog_json").HasColumnType("jsonb");
+        builder.Property(x => x.TierRank).HasColumnName("tier_rank").HasDefaultValue(1).IsRequired();
+        builder.Property(x => x.FacilityScope).HasColumnName("facility_scope").HasMaxLength(30).HasDefaultValue(PackageFacilityScopes.AllFacilities).IsRequired();
+        builder.Property(x => x.ClassDiscountPct).HasColumnName("class_discount_pct").HasPrecision(5, 2).HasDefaultValue(0m).IsRequired();
 
         builder.HasMany(x => x.Features).WithOne(x => x.Package)
             .HasForeignKey(x => x.PackageId).OnDelete(DeleteBehavior.Cascade);

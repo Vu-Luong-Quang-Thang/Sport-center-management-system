@@ -1,4 +1,5 @@
 import { getApiBaseUrl } from './env';
+import { normalizeApiErrorMessage } from './errorMessages';
 import { getStoredAccessToken } from './storage';
 
 export interface ProblemDetails {
@@ -59,34 +60,26 @@ function buildUrl(path: string, query?: Record<string, QueryValue>): string {
 
 function extractErrorMessage(problem: ProblemDetails | undefined, status: number): string {
   if (problem?.detail && problem.detail.trim().length > 0) {
-    return problem.detail;
+    return normalizeApiErrorMessage(problem.detail, status);
   }
 
   if (problem?.message && problem.message.trim().length > 0) {
-    return problem.message;
+    return normalizeApiErrorMessage(problem.message, status);
   }
 
   if (problem?.errors) {
     const firstKey = Object.keys(problem.errors)[0];
     const firstMsg = firstKey ? problem.errors[firstKey]?.[0] : undefined;
     if (firstMsg) {
-      return firstMsg;
+      return normalizeApiErrorMessage(firstMsg, status);
     }
   }
 
   if (problem?.title && problem.title.trim().length > 0) {
-    return problem.title;
+    return normalizeApiErrorMessage(problem.title, status);
   }
 
-  if (status === 401) {
-    return 'Phiên đăng nhập không hợp lệ hoặc đã hết hạn.';
-  }
-
-  if (status === 403) {
-    return 'Bạn không có quyền thực hiện thao tác này.';
-  }
-
-  return `Yêu cầu thất bại (HTTP ${status}).`;
+  return normalizeApiErrorMessage(undefined, status);
 }
 
 async function performFetch(
@@ -121,7 +114,7 @@ async function performFetch(
     });
   } catch {
     throw new ApiError(
-      `Không thể kết nối tới máy chủ API (${getApiBaseUrl()}). Hãy kiểm tra Backend đã chạy chưa.`,
+      'Không thể kết nối tới máy chủ hệ thống. Vui lòng kiểm tra kết nối mạng hoặc thử lại sau.',
       0,
     );
   }

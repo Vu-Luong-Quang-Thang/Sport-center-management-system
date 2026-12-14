@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
-import { KeyRound, Loader2 } from 'lucide-react';
-import { AlertBanner } from '@/components/ui/AlertBanner';
+import { Eye, EyeOff, KeyRound, ShieldCheck } from 'lucide-react';
+import { AlertBanner, Button, PageHeader, SectionCard } from '@/components/ui';
 import { ApiError } from '@/lib/apiClient';
 import { authApi } from '../api/authApi';
 
@@ -8,6 +8,7 @@ export function ChangePasswordPage() {
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPasswords, setShowPasswords] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
@@ -47,80 +48,107 @@ export function ChangePasswordPage() {
   };
 
   return (
-    <div className="mx-auto max-w-xl">
-      <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs sm:p-8">
-        <div className="mb-6 flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-teal-50 text-teal-700">
-            <KeyRound className="h-5 w-5" />
-          </div>
-          <div>
-            <h1 className="text-xl font-bold text-slate-900">Đổi mật khẩu</h1>
-            <p className="text-sm text-slate-600">
-              Cập nhật mật khẩu mới để bảo vệ tài khoản SmartGym của bạn.
-            </p>
-          </div>
-        </div>
+    <div className="mx-auto max-w-2xl space-y-6">
+      <PageHeader
+        eyebrow="Bảo mật tài khoản"
+        title="Đổi mật khẩu"
+        description="Cập nhật mật khẩu mới định kỳ để bảo vệ tài khoản SmartGym của bạn."
+      />
 
+      <SectionCard
+        title="Cập nhật thông tin đăng nhập"
+        subtitle="Mật khẩu mới cần có độ dài từ 6 đến 128 ký tự."
+        actions={
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={() => setShowPasswords((prev) => !prev)}
+            leftIcon={
+              showPasswords ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />
+            }
+          >
+            {showPasswords ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+          </Button>
+        }
+      >
         <form onSubmit={handleSubmit} className="space-y-4" noValidate>
           {error ? <AlertBanner variant="error" message={error} /> : null}
           {success ? <AlertBanner variant="success" message={success} /> : null}
 
           <div className="space-y-1.5">
-            <label htmlFor="cp-current" className="block text-sm font-medium text-slate-700">
+            <label htmlFor="cp-current" className="scms-label">
               Mật khẩu hiện tại
             </label>
             <input
               id="cp-current"
-              type="password"
+              type={showPasswords ? 'text' : 'password'}
               autoComplete="current-password"
               required
               value={currentPassword}
               onChange={(e) => setCurrentPassword(e.target.value)}
-              className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 focus:outline-none"
+              placeholder="Nhập mật khẩu đang sử dụng"
+              className="scms-input"
             />
           </div>
 
-          <div className="space-y-1.5">
-            <label htmlFor="cp-new" className="block text-sm font-medium text-slate-700">
-              Mật khẩu mới
-            </label>
-            <input
-              id="cp-new"
-              type="password"
-              autoComplete="new-password"
-              required
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-              placeholder="Từ 6 đến 128 ký tự"
-              className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 focus:outline-none"
-            />
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <label htmlFor="cp-new" className="scms-label">
+                Mật khẩu mới
+              </label>
+              <input
+                id="cp-new"
+                type={showPasswords ? 'text' : 'password'}
+                autoComplete="new-password"
+                required
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                placeholder="Từ 6 đến 128 ký tự"
+                className="scms-input"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label htmlFor="cp-confirm" className="scms-label">
+                Xác nhận mật khẩu mới
+              </label>
+              <input
+                id="cp-confirm"
+                type={showPasswords ? 'text' : 'password'}
+                autoComplete="new-password"
+                required
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                placeholder="Nhập lại mật khẩu mới"
+                className="scms-input"
+              />
+            </div>
           </div>
 
-          <div className="space-y-1.5">
-            <label htmlFor="cp-confirm" className="block text-sm font-medium text-slate-700">
-              Xác nhận mật khẩu mới
-            </label>
-            <input
-              id="cp-confirm"
-              type="password"
-              autoComplete="new-password"
-              required
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
-              className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 focus:outline-none"
+          <div className="flex items-start gap-2.5 rounded-[var(--scms-radius-card)] border border-[var(--scms-border)] bg-[var(--scms-surface-alt)] p-3.5 text-xs text-[var(--scms-text-secondary)]">
+            <ShieldCheck
+              className="mt-0.5 h-4 w-4 shrink-0 text-[var(--scms-accent-text)]"
+              aria-hidden="true"
             />
+            <p>
+              Nên kết hợp chữ hoa, chữ thường và số. Không dùng lại mật khẩu đã sử dụng trên các
+              dịch vụ khác.
+            </p>
           </div>
 
-          <button
+          <Button
             type="submit"
-            disabled={submitting}
-            className="flex w-full items-center justify-center gap-2 rounded-xl bg-teal-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-teal-700 disabled:opacity-60"
+            variant="primary"
+            size="lg"
+            fullWidth
+            loading={submitting}
+            leftIcon={<KeyRound className="h-4 w-4" />}
           >
-            {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <KeyRound className="h-4 w-4" />}
             {submitting ? 'Đang lưu...' : 'Cập nhật mật khẩu'}
-          </button>
+          </Button>
         </form>
-      </div>
+      </SectionCard>
     </div>
   );
 }

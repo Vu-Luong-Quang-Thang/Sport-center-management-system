@@ -2,19 +2,24 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react
 import {
   Dumbbell,
   Eye,
-  Loader2,
   Pencil,
   Plus,
   Power,
   RefreshCw,
   Search,
-  Star,
   Tag,
   Trash2,
   Users,
-  X,
 } from 'lucide-react';
-import { AlertBanner } from '@/components/ui/AlertBanner';
+import {
+  AlertBanner,
+  Button,
+  EmptyState,
+  ModalDialog,
+  SkeletonBlock,
+  SkeletonCard,
+  StatusBadge,
+} from '@/components/ui';
 import { catalogApi } from '../api/catalogApi';
 import type {
   SportCoachSummary,
@@ -26,12 +31,13 @@ import {
   formatPackageTypeLabel,
   formatVnd,
   getErrorMessage,
-  getPackageTypeBadgeClass,
+  getPackageTypeTone,
   resolveSportImage,
 } from './catalogFormatters';
 
 interface SportsSectionProps {
   isManager: boolean;
+  isMember?: boolean;
   onDataChanged: () => void;
 }
 
@@ -49,7 +55,7 @@ const EMPTY_FORM: SportFormState = {
   isActive: true,
 };
 
-export function SportsSection({ isManager, onDataChanged }: SportsSectionProps) {
+export function SportsSection({ isManager, isMember = false, onDataChanged }: SportsSectionProps) {
   const [sports, setSports] = useState<SportItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [includeInactive, setIncludeInactive] = useState(false);
@@ -64,7 +70,7 @@ export function SportsSection({ isManager, onDataChanged }: SportsSectionProps) 
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
-  // Detail drawer/modal state (pricing + coaches)
+  // Detail modal state (pricing + coaches)
   const [detailSport, setDetailSport] = useState<SportItem | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState<string | null>(null);
@@ -233,26 +239,28 @@ export function SportsSection({ isManager, onDataChanged }: SportsSectionProps) 
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+      {/* Toolbar */}
+      <div className="scms-card flex flex-wrap items-center justify-between gap-3 p-4">
         <div className="flex flex-1 flex-wrap items-center gap-3">
           <div className="relative min-w-[220px] flex-1 sm:max-w-xs">
-            <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[var(--scms-text-muted)]" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Tìm tên hoặc mô tả bộ môn..."
-              className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2 pr-3 pl-9 text-sm text-slate-900 placeholder:text-slate-400 focus:border-emerald-500 focus:bg-white focus:outline-none"
+              aria-label="Tìm kiếm bộ môn"
+              className="scms-input pl-10"
             />
           </div>
 
           {isManager ? (
-            <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100">
+            <label className="inline-flex cursor-pointer items-center gap-2 rounded-[var(--scms-radius-btn)] border border-[var(--scms-border)] bg-[var(--scms-surface-alt)] px-3.5 py-2.5 text-xs font-medium text-[var(--scms-text-secondary)] transition-colors hover:border-[var(--scms-border-strong)] hover:text-[var(--scms-text)]">
               <input
                 type="checkbox"
                 checked={includeInactive}
                 onChange={(e) => setIncludeInactive(e.target.checked)}
-                className="h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                className="h-4 w-4 rounded accent-[var(--scms-accent-hover)]"
               />
               Hiện bộ môn ngừng hoạt động
             </label>
@@ -260,25 +268,25 @@ export function SportsSection({ isManager, onDataChanged }: SportsSectionProps) 
         </div>
 
         <div className="flex items-center gap-2">
-          <button
-            type="button"
+          <Button
+            variant="secondary"
+            size="sm"
             onClick={() => void loadSports()}
             disabled={loading}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-50"
+            leftIcon={<RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />}
           >
-            <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
             Tải lại
-          </button>
+          </Button>
 
           {isManager ? (
-            <button
-              type="button"
+            <Button
+              variant="primary"
+              size="sm"
               onClick={openCreateModal}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white shadow-xs transition-colors hover:bg-emerald-500"
+              leftIcon={<Plus className="h-4 w-4" />}
             >
-              <Plus className="h-4 w-4" />
               Thêm bộ môn
-            </button>
+            </Button>
           ) : null}
         </div>
       </div>
@@ -286,30 +294,37 @@ export function SportsSection({ isManager, onDataChanged }: SportsSectionProps) 
       {feedback ? <AlertBanner variant={feedback.variant} message={feedback.message} /> : null}
 
       {loading ? (
-        <div className="flex items-center justify-center rounded-2xl border border-slate-200 bg-white py-16 text-sm text-slate-500">
-          <Loader2 className="mr-2 h-5 w-5 animate-spin text-emerald-600" />
-          Đang tải danh sách bộ môn...
+        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+          <SkeletonCard lines={3} />
+          <SkeletonCard lines={3} />
+          <SkeletonCard lines={3} />
         </div>
       ) : filteredSports.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-12 text-center">
-          <Dumbbell className="mx-auto h-10 w-10 text-slate-300" />
-          <p className="mt-3 text-sm font-semibold text-slate-800">Không tìm thấy bộ môn phù hợp</p>
-          <p className="mt-1 text-xs text-slate-500">
-            Thử đổi từ khóa tìm kiếm hoặc thêm mới bộ môn thể thao cho trung tâm.
-          </p>
-        </div>
+        <EmptyState
+          icon={Dumbbell}
+          title="Không tìm thấy bộ môn phù hợp"
+          description="Thử đổi từ khóa tìm kiếm hoặc thêm mới bộ môn thể thao cho trung tâm."
+          action={
+            isManager ? (
+              <Button variant="primary" size="sm" onClick={openCreateModal} leftIcon={<Plus className="h-4 w-4" />}>
+                Thêm bộ môn mới
+              </Button>
+            ) : undefined
+          }
+        />
       ) : (
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {filteredSports.map((sport, index) => {
             const isBusy = busyId === sport.id;
+            const indexLabel = String(index + 1).padStart(2, '0');
             return (
               <article
                 key={sport.id}
-                className={`group flex flex-col overflow-hidden rounded-2xl border bg-white shadow-xs transition-all hover:shadow-md ${
-                  sport.isActive ? 'border-slate-200' : 'border-amber-200 bg-amber-50/20'
+                className={`scms-card-interactive group flex flex-col overflow-hidden ${
+                  sport.isActive ? '' : 'border-[var(--scms-warn-border)]'
                 }`}
               >
-                <div className="relative h-44 overflow-hidden bg-slate-900">
+                <div className="relative h-44 overflow-hidden bg-[#0A0806]">
                   <img
                     src={resolveSportImage(sport.name, sport.imageUrl, index)}
                     alt={sport.name}
@@ -317,38 +332,50 @@ export function SportsSection({ isManager, onDataChanged }: SportsSectionProps) 
                       e.currentTarget.src = '/images/sport-gym.jpg';
                     }}
                     className={`h-full w-full object-cover transition-transform duration-500 group-hover:scale-105 ${
-                      sport.isActive ? '' : 'grayscale'
+                      sport.isActive ? '' : 'opacity-60 grayscale'
                     }`}
                   />
-                  <div className="absolute inset-0 bg-gradient-to-t from-slate-950/80 via-slate-950/20 to-transparent" />
-                  <span
-                    className={`absolute top-3 right-3 rounded-full px-2.5 py-1 text-[11px] font-bold backdrop-blur-sm ${
-                      sport.isActive
-                        ? 'bg-emerald-500/90 text-slate-950'
-                        : 'bg-amber-400/95 text-slate-950'
+                  <div className="absolute inset-0 bg-gradient-to-t from-[#0A0806]/90 via-[#0A0806]/35 to-transparent" />
+                  {isMember ? (
+                    <span className="font-display absolute top-3 left-3 rounded-[2px] bg-[#0A0806]/80 px-2 py-0.5 text-xs font-extrabold tracking-widest text-[#D6FF68]">
+                      {indexLabel}
+                    </span>
+                  ) : null}
+                  <div className="absolute top-3 right-3">
+                    {sport.isActive ? (
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-[#a3e635] px-2.5 py-0.5 text-[11px] font-bold text-[#090b10] shadow-xs">
+                        <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-[#090b10]" />
+                        Đang hoạt động
+                      </span>
+                    ) : (
+                      <StatusBadge label="Ngừng hoạt động" tone="amber" className="backdrop-blur-xs" />
+                    )}
+                  </div>
+                  <h3
+                    className={`absolute right-4 bottom-3 left-4 tracking-tight text-white ${
+                      isMember
+                        ? 'font-display text-2xl font-extrabold uppercase'
+                        : 'text-lg font-bold'
                     }`}
                   >
-                    {sport.isActive ? 'Đang hoạt động' : 'Ngừng hoạt động'}
-                  </span>
-                  <h3 className="absolute right-4 bottom-3 left-4 text-lg font-bold text-white">
                     {sport.name}
                   </h3>
                 </div>
 
                 <div className="flex flex-1 flex-col justify-between p-4">
-                  <p className="line-clamp-3 text-xs leading-relaxed text-slate-600">
+                  <p className="line-clamp-3 text-xs leading-relaxed text-[var(--scms-text-secondary)]">
                     {sport.description || 'Chưa có mô tả chi tiết cho bộ môn này.'}
                   </p>
 
-                  <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
-                    <button
-                      type="button"
+                  <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--scms-border)] pt-3">
+                    <Button
+                      variant="secondary"
+                      size="sm"
                       onClick={() => void openDetailModal(sport)}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-slate-100 px-2.5 py-1.5 text-xs font-semibold text-slate-800 transition-colors hover:bg-emerald-50 hover:text-emerald-700"
+                      leftIcon={<Eye className="h-3.5 w-3.5 text-[var(--scms-accent-text)]" />}
                     >
-                      <Eye className="h-3.5 w-3.5" />
                       Bảng giá & HLV
-                    </button>
+                    </Button>
 
                     {isManager ? (
                       <div className="flex items-center gap-1">
@@ -357,7 +384,8 @@ export function SportsSection({ isManager, onDataChanged }: SportsSectionProps) 
                           onClick={() => openEditModal(sport)}
                           disabled={isBusy}
                           title="Chỉnh sửa"
-                          className="rounded-lg p-1.5 text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 disabled:opacity-40"
+                          aria-label={`Chỉnh sửa ${sport.name}`}
+                          className="rounded-[var(--scms-radius-btn)] p-2 text-[var(--scms-text-muted)] transition-colors hover:bg-[var(--scms-surface-alt)] hover:text-[var(--scms-text)] disabled:opacity-40"
                         >
                           <Pencil className="h-4 w-4" />
                         </button>
@@ -366,10 +394,11 @@ export function SportsSection({ isManager, onDataChanged }: SportsSectionProps) 
                           onClick={() => void handleToggleStatus(sport)}
                           disabled={isBusy}
                           title={sport.isActive ? 'Ngừng hoạt động' : 'Kích hoạt lại'}
-                          className={`rounded-lg p-1.5 transition-colors disabled:opacity-40 ${
+                          aria-label={sport.isActive ? `Ngừng hoạt động ${sport.name}` : `Kích hoạt lại ${sport.name}`}
+                          className={`rounded-[var(--scms-radius-btn)] p-2 transition-colors disabled:opacity-40 ${
                             sport.isActive
-                              ? 'text-amber-600 hover:bg-amber-50'
-                              : 'text-emerald-600 hover:bg-emerald-50'
+                              ? 'text-[var(--scms-warn-text)] hover:bg-[var(--scms-warn-bg)]'
+                              : 'text-[var(--scms-success-text)] hover:bg-[var(--scms-success-bg)]'
                           }`}
                         >
                           <Power className="h-4 w-4" />
@@ -379,7 +408,8 @@ export function SportsSection({ isManager, onDataChanged }: SportsSectionProps) 
                           onClick={() => void handleDelete(sport)}
                           disabled={isBusy}
                           title="Xóa bộ môn"
-                          className="rounded-lg p-1.5 text-rose-500 transition-colors hover:bg-rose-50 hover:text-rose-700 disabled:opacity-40"
+                          aria-label={`Xóa bộ môn ${sport.name}`}
+                          className="rounded-[var(--scms-radius-btn)] p-2 text-[var(--scms-danger-text)] transition-colors hover:bg-[var(--scms-danger-bg)] disabled:opacity-40"
                         >
                           <Trash2 className="h-4 w-4" />
                         </button>
@@ -394,234 +424,208 @@ export function SportsSection({ isManager, onDataChanged }: SportsSectionProps) 
       )}
 
       {/* Create / Edit Sport Modal */}
-      {modalOpen ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-[1px]">
-          <div className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <h2 className="text-base font-bold text-slate-900">
-                {editingSport ? 'Chỉnh sửa bộ môn thể thao' : 'Thêm bộ môn thể thao mới'}
-              </h2>
-              <button
-                type="button"
-                onClick={() => setModalOpen(false)}
-                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
+      <ModalDialog
+        open={modalOpen}
+        onClose={() => setModalOpen(false)}
+        title={editingSport ? 'Chỉnh sửa bộ môn thể thao' : 'Thêm bộ môn thể thao mới'}
+        subtitle="Thiết lập thông tin hiển thị và trạng thái mở bán cho bộ môn."
+        maxWidth="lg"
+      >
+        <form onSubmit={handleSubmit} className="space-y-4">
+          {formError ? <AlertBanner variant="error" message={formError} /> : null}
 
-            <form onSubmit={handleSubmit} className="mt-4 space-y-4">
-              {formError ? <AlertBanner variant="error" message={formError} /> : null}
-
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-700">
-                  Tên bộ môn <span className="text-rose-500">*</span>
-                </label>
-                <input
-                  type="text"
-                  required
-                  maxLength={200}
-                  value={form.name}
-                  onChange={(e) => setForm((prev) => ({ ...prev, name: e.target.value }))}
-                  placeholder="VD: Yoga & Pilates, Boxing, Bơi lội..."
-                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm text-slate-900 focus:border-emerald-500 focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-700">Mô tả</label>
-                <textarea
-                  rows={3}
-                  value={form.description}
-                  onChange={(e) => setForm((prev) => ({ ...prev, description: e.target.value }))}
-                  placeholder="Mô tả nội dung tập luyện, đối tượng phù hợp..."
-                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm text-slate-900 focus:border-emerald-500 focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-700">
-                  Link ảnh minh họa (tùy chọn)
-                </label>
-                <input
-                  type="url"
-                  value={form.imageUrl}
-                  onChange={(e) => setForm((prev) => ({ ...prev, imageUrl: e.target.value }))}
-                  placeholder="https://..."
-                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm text-slate-900 focus:border-emerald-500 focus:outline-none"
-                />
-                <p className="mt-1 text-[11px] text-slate-500">
-                  Để trống hệ thống sẽ tự chọn ảnh thể thao mặc định phù hợp với tên bộ môn.
-                </p>
-              </div>
-
-              {editingSport ? (
-                <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-700">
-                  <input
-                    type="checkbox"
-                    checked={form.isActive}
-                    onChange={(e) => setForm((prev) => ({ ...prev, isActive: e.target.checked }))}
-                    className="h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
-                  />
-                  Bộ môn đang hoạt động
-                </label>
-              ) : null}
-
-              <div className="flex justify-end gap-2 border-t border-slate-100 pt-4">
-                <button
-                  type="button"
-                  onClick={() => setModalOpen(false)}
-                  className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-                >
-                  Hủy
-                </button>
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-500 disabled:opacity-50"
-                >
-                  {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
-                  {editingSport ? 'Lưu thay đổi' : 'Tạo bộ môn'}
-                </button>
-              </div>
-            </form>
+          <div>
+            <label htmlFor="sport-name" className="scms-label mb-1.5">
+              Tên bộ môn <span className="text-[var(--scms-danger)]">*</span>
+            </label>
+            <input
+              id="sport-name"
+              type="text"
+              required
+              maxLength={200}
+              value={form.name}
+              onChange={(e) => setForm((prev) => ({ ...prev, name: e.target.value }))}
+              placeholder="VD: Yoga & Pilates, Boxing, Bơi lội..."
+              className="scms-input"
+            />
           </div>
-        </div>
-      ) : null}
+
+          <div>
+            <label htmlFor="sport-desc" className="scms-label mb-1.5">
+              Mô tả
+            </label>
+            <textarea
+              id="sport-desc"
+              rows={3}
+              value={form.description}
+              onChange={(e) => setForm((prev) => ({ ...prev, description: e.target.value }))}
+              placeholder="Mô tả nội dung tập luyện, đối tượng phù hợp..."
+              className="scms-textarea"
+            />
+          </div>
+
+          <div>
+            <label htmlFor="sport-image" className="scms-label mb-1.5">
+              Link ảnh minh họa (tùy chọn)
+            </label>
+            <input
+              id="sport-image"
+              type="url"
+              value={form.imageUrl}
+              onChange={(e) => setForm((prev) => ({ ...prev, imageUrl: e.target.value }))}
+              placeholder="https://..."
+              className="scms-input"
+            />
+            <p className="mt-1.5 text-[11px] text-[var(--scms-text-muted)]">
+              Để trống hệ thống sẽ tự chọn ảnh thể thao mặc định phù hợp với tên bộ môn.
+            </p>
+          </div>
+
+          {editingSport ? (
+            <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-[var(--scms-text-secondary)]">
+              <input
+                type="checkbox"
+                checked={form.isActive}
+                onChange={(e) => setForm((prev) => ({ ...prev, isActive: e.target.checked }))}
+                className="h-4 w-4 rounded accent-[var(--scms-accent-hover)]"
+              />
+              Bộ môn đang hoạt động
+            </label>
+          ) : null}
+
+          <div className="flex justify-end gap-2 border-t border-[var(--scms-border)] pt-4">
+            <Button variant="secondary" size="sm" onClick={() => setModalOpen(false)}>
+              Hủy
+            </Button>
+            <Button variant="primary" size="sm" type="submit" loading={saving}>
+              {editingSport ? 'Lưu thay đổi' : 'Tạo bộ môn'}
+            </Button>
+          </div>
+        </form>
+      </ModalDialog>
 
       {/* Sport Detail Modal (Pricing + Qualified Coaches) */}
-      {detailSport ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-[1px]">
-          <div className="max-h-[85vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl">
-            <div className="flex items-start justify-between gap-4 border-b border-slate-100 pb-4">
-              <div>
-                <h2 className="text-lg font-bold text-slate-900">{detailSport.name}</h2>
-                <p className="mt-0.5 text-xs text-slate-600">
-                  {detailSport.description || 'Thông tin gói tập áp dụng và huấn luyện viên phụ trách.'}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setDetailSport(null)}
-                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
+      <ModalDialog
+        open={detailSport !== null}
+        onClose={() => setDetailSport(null)}
+        title={detailSport?.name ?? ''}
+        subtitle={
+          detailSport?.description || 'Thông tin gói tập áp dụng và huấn luyện viên phụ trách.'
+        }
+        maxWidth="2xl"
+      >
+        {detailSport ? (
+          <div className="space-y-6">
+            {detailError ? <AlertBanner variant="error" message={detailError} /> : null}
 
-            <div className="mt-5 space-y-6">
-              {detailError ? <AlertBanner variant="error" message={detailError} /> : null}
-
-              {detailLoading ? (
-                <div className="flex items-center justify-center py-10 text-sm text-slate-500">
-                  <Loader2 className="mr-2 h-5 w-5 animate-spin text-emerald-600" />
-                  Đang tải dữ liệu từ hệ thống...
+            {detailLoading ? (
+              <div className="space-y-4">
+                <SkeletonBlock className="h-5 w-48" />
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <SkeletonCard lines={2} />
+                  <SkeletonCard lines={2} />
                 </div>
-              ) : (
-                <>
-                  <div>
-                    <h3 className="flex items-center gap-2 text-sm font-bold text-slate-900">
-                      <Tag className="h-4 w-4 text-emerald-600" />
-                      Gói tập áp dụng cho bộ môn này
-                    </h3>
-                    {!detailSport.isActive ? (
-                      <p className="mt-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
-                        Bộ môn đang ngừng hoạt động nên không hiển thị bảng giá mở bán.
-                      </p>
-                    ) : !detailPricing || detailPricing.packages.length === 0 ? (
-                      <p className="mt-2 rounded-xl border border-dashed border-slate-200 p-4 text-xs text-slate-500">
-                        Chưa có gói tập đang mở bán nào được gắn với bộ môn này.
-                      </p>
-                    ) : (
-                      <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                        {detailPricing.packages.map((pkg) => (
-                          <div
-                            key={pkg.packageId}
-                            className="rounded-xl border border-slate-200 bg-slate-50 p-3.5"
-                          >
-                            <div className="flex items-center justify-between gap-2">
-                              <p className="text-sm font-bold text-slate-900">{pkg.name}</p>
-                              <span
-                                className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${getPackageTypeBadgeClass(pkg.packageType)}`}
-                              >
-                                {formatPackageTypeLabel(pkg.packageType)}
-                              </span>
-                            </div>
-                            <div className="mt-2 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs">
-                              {pkg.monthlyPrice !== null && pkg.monthlyPrice > 0 ? (
-                                <>
-                                  <span className="font-bold text-emerald-700">
-                                    {formatVnd(pkg.monthlyPrice)} / tháng
-                                  </span>
-                                  {pkg.yearlyPrice !== null && pkg.yearlyPrice > 0 ? (
-                                    <span className="text-slate-500">
-                                      ({formatVnd(pkg.yearlyPrice)} / năm)
-                                    </span>
-                                  ) : null}
-                                </>
-                              ) : pkg.yearlyPrice !== null && pkg.yearlyPrice > 0 ? (
-                                <span className="font-bold text-emerald-700">
-                                  {formatVnd(pkg.yearlyPrice)} / năm
+                <SkeletonBlock className="h-5 w-52" />
+                <SkeletonBlock className="h-14 w-full" />
+              </div>
+            ) : (
+              <>
+                <div>
+                  <h3 className="flex items-center gap-2 text-sm font-bold text-[var(--scms-text)]">
+                    <Tag className="h-4 w-4 text-[var(--scms-accent-text)]" />
+                    Gói tập áp dụng cho bộ môn này
+                  </h3>
+                  {!detailSport.isActive ? (
+                    <p className="mt-2.5 rounded-[var(--scms-radius-card)] border border-[var(--scms-warn-border)] bg-[var(--scms-warn-bg)] p-3.5 text-xs text-[var(--scms-warn-text)]">
+                      Bộ môn đang ngừng hoạt động nên không hiển thị bảng giá mở bán.
+                    </p>
+                  ) : !detailPricing || detailPricing.packages.length === 0 ? (
+                    <p className="mt-2.5 rounded-[var(--scms-radius-card)] border border-dashed border-[var(--scms-border-strong)] bg-[var(--scms-surface-alt)] p-4 text-xs text-[var(--scms-text-muted)]">
+                      Chưa có gói tập đang mở bán nào được gắn với bộ môn này.
+                    </p>
+                  ) : (
+                    <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                      {detailPricing.packages.map((pkg) => (
+                        <div
+                          key={pkg.packageId}
+                          className="rounded-[var(--scms-radius-card)] border border-[var(--scms-border)] bg-[var(--scms-surface-alt)] p-4"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <p className="text-sm font-bold text-[var(--scms-text)]">{pkg.name}</p>
+                            <StatusBadge
+                              label={formatPackageTypeLabel(pkg.packageType)}
+                              tone={getPackageTypeTone(pkg.packageType)}
+                              dot={false}
+                            />
+                          </div>
+                          <div className="mt-2.5 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs">
+                            {pkg.monthlyPrice !== null && pkg.monthlyPrice > 0 ? (
+                              <>
+                                <span className="font-bold tabular-nums text-[var(--scms-accent-text)]">
+                                  {formatVnd(pkg.monthlyPrice)} / tháng
                                 </span>
-                              ) : (
-                                <span className="font-bold text-emerald-700">Liên hệ</span>
-                              )}
-                            </div>
-                            {pkg.tagline ? (
-                              <p className="mt-1.5 text-[11px] text-slate-600">{pkg.tagline}</p>
+                                {pkg.yearlyPrice !== null && pkg.yearlyPrice > 0 ? (
+                                  <span className="tabular-nums text-[var(--scms-text-muted)]">
+                                    ({formatVnd(pkg.yearlyPrice)} / năm)
+                                  </span>
+                                ) : null}
+                              </>
+                            ) : pkg.yearlyPrice !== null && pkg.yearlyPrice > 0 ? (
+                              <span className="font-bold tabular-nums text-[var(--scms-accent-text)]">
+                                {formatVnd(pkg.yearlyPrice)} / năm
+                              </span>
+                            ) : (
+                              <span className="font-bold text-[var(--scms-accent-text)]">Liên hệ</span>
+                            )}
+                          </div>
+                          {pkg.tagline ? (
+                            <p className="mt-1.5 text-[11px] text-[var(--scms-text-muted)]">{pkg.tagline}</p>
+                          ) : null}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div>
+                  <h3 className="flex items-center gap-2 text-sm font-bold text-[var(--scms-text)]">
+                    <Users className="h-4 w-4 text-[var(--scms-accent-text)]" />
+                    Huấn luyện viên đủ chuyên môn ({detailCoaches.length})
+                  </h3>
+                  {detailCoaches.length === 0 ? (
+                    <p className="mt-2.5 rounded-[var(--scms-radius-card)] border border-dashed border-[var(--scms-border-strong)] bg-[var(--scms-surface-alt)] p-4 text-xs text-[var(--scms-text-muted)]">
+                      Chưa có huấn luyện viên nào được phân công phụ trách bộ môn này.
+                    </p>
+                  ) : (
+                    <div className="mt-3 space-y-2">
+                      {detailCoaches.map((coach) => (
+                        <div
+                          key={coach.coachId}
+                          className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--scms-radius-card)] border border-[var(--scms-border)] bg-[var(--scms-surface-alt)] px-4 py-3"
+                        >
+                          <div>
+                            <p className="text-sm font-semibold text-[var(--scms-text)]">{coach.fullName}</p>
+                            {coach.email || coach.specialty ? (
+                              <p className="text-xs text-[var(--scms-text-muted)]">
+                                {[coach.email, coach.specialty].filter(Boolean).join(' · ')}
+                              </p>
                             ) : null}
                           </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-
-                  <div>
-                    <h3 className="flex items-center gap-2 text-sm font-bold text-slate-900">
-                      <Users className="h-4 w-4 text-emerald-600" />
-                      Huấn luyện viên đủ chuyên môn ({detailCoaches.length})
-                    </h3>
-                    {detailCoaches.length === 0 ? (
-                      <p className="mt-2 rounded-xl border border-dashed border-slate-200 p-4 text-xs text-slate-500">
-                        Chưa có huấn luyện viên nào được phân công phụ trách bộ môn này.
-                      </p>
-                    ) : (
-                      <div className="mt-3 space-y-2">
-                        {detailCoaches.map((coach) => (
-                          <div
-                            key={coach.coachId}
-                            className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5"
-                          >
-                            <div>
-                              <p className="text-sm font-semibold text-slate-900">{coach.fullName}</p>
-                              {coach.email || coach.specialty ? (
-                                <p className="text-xs text-slate-500">
-                                  {[coach.email, coach.specialty].filter(Boolean).join(' · ')}
-                                </p>
-                              ) : null}
-                            </div>
-                            <div className="flex items-center gap-3 text-xs text-slate-600">
-                              {coach.experienceYears !== null ? (
-                                <span>{coach.experienceYears} năm KN</span>
-                              ) : null}
-                              {coach.rating !== null ? (
-                                <span className="inline-flex items-center gap-1 font-semibold text-amber-600">
-                                  <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
-                                  {coach.rating.toFixed(1)}
-                                </span>
-                              ) : null}
-                            </div>
+                          <div className="flex items-center gap-3 text-xs text-[var(--scms-text-secondary)]">
+                            {coach.experienceYears !== null ? (
+                              <span className="tabular-nums">{coach.experienceYears} năm KN</span>
+                            ) : null}
                           </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                </>
-              )}
-            </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </>
+            )}
           </div>
-        </div>
-      ) : null}
+        ) : null}
+      </ModalDialog>
     </div>
   );
 }
