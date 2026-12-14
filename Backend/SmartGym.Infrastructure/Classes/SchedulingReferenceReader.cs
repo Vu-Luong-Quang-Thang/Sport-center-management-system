@@ -134,26 +134,13 @@ public sealed class SchedulingReferenceReader(SmartGymDbContext db) : ISchedulin
         IReadOnlyCollection<Guid> roomIds,
         CancellationToken cancellationToken = default)
     {
-        if (roomIds.Count == 0 || !db.Database.IsRelational())
+        if (roomIds.Count == 0)
             return new Dictionary<Guid, RoomReference>();
 
-        var result = new Dictionary<Guid, RoomReference>();
-        await WithOpenConnectionAsync(async (connection, ct) =>
-        {
-            await using var command = connection.CreateCommand();
-            command.Transaction = db.Database.CurrentTransaction?.GetDbTransaction();
-            command.CommandText = "SELECT id, name, max_capacity FROM public.rooms WHERE status = TRUE AND id = ANY(@ids);";
-            AddParameter(command, "ids", roomIds.ToArray());
-
-            await using var reader = await command.ExecuteReaderAsync(ct);
-            while (await reader.ReadAsync(ct))
-            {
-                var room = new RoomReference(reader.GetGuid(0), reader.GetString(1), reader.GetInt32(2));
-                result[room.Id] = room;
-            }
-        }, cancellationToken);
-
-        return result;
+        return await db.Rooms.AsNoTracking()
+            .Where(room => room.Status && roomIds.Contains(room.Id))
+            .Select(room => new RoomReference(room.Id, room.Name, room.MaxCapacity))
+            .ToDictionaryAsync(room => room.Id, cancellationToken);
     }
 
     public async Task<IReadOnlyList<EnrolledMemberSummary>> GetEnrolledMembersAsync(
