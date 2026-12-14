@@ -196,6 +196,27 @@ public sealed class ClassBookingRepositoryPostgresTests : IAsyncLifetime
     }
 
     [DockerFact]
+    public async Task BookAsync_ReturnsUnavailableWhenAssignedRoomIsInactive()
+    {
+        var classId = Guid.NewGuid();
+        var roomId = Guid.NewGuid();
+        var memberId = Guid.NewGuid();
+        await SeedClassAsync(
+            classId,
+            capacity: 10,
+            roomId: roomId,
+            roomMaxCapacity: 10,
+            roomIsActive: false);
+
+        await using var db = CreateDbContext();
+        var result = await new ClassBookingRepository(db, new AlwaysActiveMembershipAccessReader())
+            .BookAsync(memberId, classId, subscriptionId: null, CancellationToken.None);
+
+        Assert.Equal(BookingOutcome.ClassUnavailable, result.Outcome);
+        Assert.False(await db.ClassBookings.AnyAsync(x => x.UserId == memberId && x.ClassId == classId));
+    }
+
+    [DockerFact]
     public async Task CancelAsync_RejectsClassThatAlreadyStarted()
     {
         var classId = Guid.NewGuid();
@@ -302,13 +323,14 @@ public sealed class ClassBookingRepositoryPostgresTests : IAsyncLifetime
         Guid classId,
         int capacity,
         Guid? roomId = null,
-        int? roomMaxCapacity = null)
+        int? roomMaxCapacity = null,
+        bool roomIsActive = true)
     {
         await using var db = CreateDbContext();
         if (roomId.HasValue)
         {
             await db.Database.ExecuteSqlInterpolatedAsync(
-                $"INSERT INTO rooms (id, max_capacity, status) VALUES ({roomId.Value}, {roomMaxCapacity ?? capacity}, TRUE)");
+                $"INSERT INTO rooms (id, max_capacity, status) VALUES ({roomId.Value}, {roomMaxCapacity ?? capacity}, {roomIsActive})");
         }
 
         var groupClass = new GroupClass(

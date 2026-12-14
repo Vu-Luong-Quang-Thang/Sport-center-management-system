@@ -74,6 +74,8 @@ public sealed class ClassBookingRepository(
             return new BookingResult(BookingOutcome.ClassUnavailable, classId);
 
         var roomMaxCapacity = await GetRoomMaxCapacityAsync(groupClass, cancellationToken);
+        if (groupClass.RoomId.HasValue && roomMaxCapacity is <= 0)
+            return new BookingResult(BookingOutcome.ClassUnavailable, classId);
 
         BookingOutcome outcome;
         ClassBooking booking;
