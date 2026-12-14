@@ -13,6 +13,10 @@ public interface ISubscriptionRepository
         DateTime endsAt,
         Guid? excludedSubscriptionId = null,
         CancellationToken cancellationToken = default);
+    Task<bool> TryAddUpgradeWithoutPendingRequestAsync(
+        Subscription subscription,
+        AuditLog auditLog,
+        CancellationToken cancellationToken = default);
     Task<int> CancelPendingInvoicesAsync(Guid subscriptionId, Guid actorId, CancellationToken cancellationToken = default);
     Task SaveChangesAsync(CancellationToken cancellationToken = default);
     Task<int> ExpireOverdueAsync(DateTime utcDate, CancellationToken cancellationToken = default);

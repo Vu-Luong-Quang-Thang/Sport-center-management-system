@@ -252,6 +252,32 @@ public sealed class SubscriptionServiceTests
     }
 
     [Fact]
+    public async Task UpgradeAsync_RejectsAnotherPendingUpgradeForTheSameSubscription()
+    {
+        var oldPackage = CreatePackage();
+        oldPackage.TierRank = 1;
+        var targetPackage = CreatePackage();
+        targetPackage.Id = "premium";
+        targetPackage.TierRank = 2;
+        var current = CreateSubscription(SubscriptionPaymentStatuses.Completed, Guid.NewGuid());
+        current.Package = oldPackage;
+        current.PackageId = oldPackage.Id;
+        var existingUpgrade = CreateSubscription(SubscriptionPaymentStatuses.Pending, current.UserId);
+        existingUpgrade.ChangeType = SubscriptionChangeTypes.Upgrade;
+        existingUpgrade.PreviousSubscriptionId = current.Id;
+        var repository = new FakeSubscriptionRepository(current, existingUpgrade);
+        var audit = new FakeAuditWriter();
+        var service = CreateService(repository, new FakePackageRepository(oldPackage, targetPackage), audit, current.UserId, RoleNames.Member);
+
+        await Assert.ThrowsAsync<ConflictException>(() =>
+            service.UpgradeAsync(current.Id, new SubscriptionUpgradeRequest(targetPackage.Id, "monthly")));
+
+        Assert.Equal(2, repository.Items.Count);
+        Assert.Empty(repository.UpgradeAuditLogs);
+        Assert.Empty(audit.Items);
+    }
+
+    [Fact]
     public async Task PreviewUpgradeAsync_ReturnsProrationWithoutCreatingPendingSubscription()
     {
         var oldPackage = CreatePackage();
@@ -672,6 +698,7 @@ public sealed class SubscriptionServiceTests
     private sealed class FakeSubscriptionRepository(params Subscription[] items) : ISubscriptionRepository
     {
         public List<Subscription> Items { get; } = [.. items];
+        public List<AuditLog> UpgradeAuditLogs { get; } = [];
         public int SaveChangesCount { get; private set; }
         public Task<IReadOnlyList<Subscription>> GetByUserIdAsync(Guid userId, CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<Subscription>>(Items.Where(x => x.UserId == userId).ToArray());
         public Task<Subscription?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) => Task.FromResult(Items.FirstOrDefault(x => x.Id == id));
@@ -688,6 +715,24 @@ public sealed class SubscriptionServiceTests
                 && existing.EndDate.Date >= startsAt.Date);
             if (overlaps) return Task.FromResult(false);
             Items.Add(subscription);
+            return Task.FromResult(true);
+        }
+        public Task<bool> TryAddUpgradeWithoutPendingRequestAsync(Subscription subscription, AuditLog auditLog, CancellationToken cancellationToken = default)
+        {
+            var hasPendingUpgrade = Items.Any(existing =>
+                existing.UserId == subscription.UserId
+                && existing.ChangeType == SubscriptionChangeTypes.Upgrade
+                && existing.PreviousSubscriptionId == subscription.PreviousSubscriptionId
+                && existing.PaymentStatus == SubscriptionPaymentStatuses.Pending);
+            var previousIsActive = Items.Any(existing =>
+                existing.Id == subscription.PreviousSubscriptionId
+                && existing.UserId == subscription.UserId
+                && existing.PaymentStatus == SubscriptionPaymentStatuses.Completed
+                && existing.StartDate.Date <= subscription.StartDate.Date
+                && existing.EndDate.Date >= subscription.StartDate.Date);
+            if (hasPendingUpgrade || !previousIsActive) return Task.FromResult(false);
+            Items.Add(subscription);
+            UpgradeAuditLogs.Add(auditLog);
             return Task.FromResult(true);
         }
         public Task<int> CancelPendingInvoicesAsync(Guid subscriptionId, Guid actorId, CancellationToken cancellationToken = default) => Task.FromResult(0);

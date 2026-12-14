@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore.Storage;
 using SmartGym.Application.Common;
 using SmartGym.Application.Common.Exceptions;
 using SmartGym.Application.Common.Models;
+using SmartGym.Application.Memberships;
 using SmartGym.Application.Payments;
 using SmartGym.Domain.Constants;
 using SmartGym.Domain.Entities;
@@ -245,9 +246,11 @@ public sealed class PaymentRepository(SmartGymDbContext db) : IPaymentRepository
                     || previousSubscription.EndDate.Date < today)
                     throw new ConflictException("Gói cũ không còn hiệu lực; yêu cầu nâng cấp không thể được thu tiền.");
 
-                var totalDays = Math.Max(1, (previousSubscription.EndDate.Date - previousSubscription.StartDate.Date).Days + 1);
-                var remainingDays = Math.Clamp((previousSubscription.EndDate.Date - today).Days + 1, 0, totalDays);
-                var currentCredit = decimal.Round(previousSubscription.TotalAmount * remainingDays / totalDays, 2, MidpointRounding.AwayFromZero);
+                var currentCredit = UpgradeProrationCalculator.Calculate(
+                    previousSubscription.TotalAmount,
+                    previousSubscription.StartDate,
+                    previousSubscription.EndDate,
+                    today).Credit;
                 if (currentCredit != subscription.CreditApplied)
                     throw new ConflictException("Giá trị gói cũ đã thay đổi theo ngày; hãy tạo lại yêu cầu nâng cấp để tính lại số tiền.");
             }
@@ -294,7 +297,10 @@ public sealed class PaymentRepository(SmartGymDbContext db) : IPaymentRepository
                     autoRenew = previousSubscription.AutoRenew
                 };
                 previousSubscription.PaymentStatus = SubscriptionPaymentStatuses.Upgraded;
-                previousSubscription.EndDate = todayVn.AddDays(-1);
+                var dayBeforeUpgrade = todayVn.AddDays(-1);
+                previousSubscription.EndDate = previousSubscription.StartDate.Date > dayBeforeUpgrade
+                    ? previousSubscription.StartDate.Date
+                    : dayBeforeUpgrade;
                 previousSubscription.AutoRenew = false;
                 db.AuditLogs.Add(new AuditLog
                 {

@@ -118,15 +118,25 @@ public sealed class SubscriptionService(
             SportId = x.SportId
         }).ToList();
         upgraded.Package = target;
-        AddAudit(RequireUserId(), upgraded, "subscription.upgrade_requested", new
+        var actorId = RequireUserId();
+        var upgradeAudit = new AuditLog
         {
-            previousSubscriptionId = current.Id,
-            previousPackageId = current.PackageId,
-            targetPackageId = target.Id,
-            creditApplied = credit,
-            totalAmount = upgraded.TotalAmount
-        });
-        await subscriptions.AddAsync(upgraded, cancellationToken);
+            ActorId = actorId,
+            Action = "subscription.upgrade_requested",
+            EntityType = "subscription",
+            EntityId = upgraded.Id,
+            OldValue = JsonSerializer.Serialize(new
+            {
+                previousSubscriptionId = current.Id,
+                previousPackageId = current.PackageId,
+                targetPackageId = target.Id,
+                creditApplied = credit,
+                totalAmount = upgraded.TotalAmount
+            }),
+            NewValue = JsonSerializer.Serialize(Snapshot(upgraded))
+        };
+        if (!await subscriptions.TryAddUpgradeWithoutPendingRequestAsync(upgraded, upgradeAudit, cancellationToken))
+            throw new ConflictException("Đã có yêu cầu nâng cấp đang chờ hoặc gói hiện tại không còn hiệu lực.");
         return Map(upgraded);
     }
 
@@ -171,10 +181,11 @@ public sealed class SubscriptionService(
             throw new ConflictException("Gói được chọn phải có cấp độ cao hơn gói hiện tại.");
 
         var quote = SubscriptionFactory.ValidateAndQuote(target, request.BillingPeriod, request.PaymentMethod, request.Quantity);
-        var totalDays = Math.Max(1, (current.EndDate.Date - current.StartDate.Date).Days + 1);
-        var usedDays = Math.Clamp((today - current.StartDate.Date).Days + 1, 0, totalDays);
-        var usedValue = decimal.Round(current.TotalAmount * usedDays / totalDays, 0, MidpointRounding.AwayFromZero);
-        var credit = current.TotalAmount - usedValue;
+        var credit = UpgradeProrationCalculator.Calculate(
+            current.TotalAmount,
+            current.StartDate,
+            current.EndDate,
+            today).Credit;
         if (credit >= quote.Amount)
             throw new ConflictException("Giá trị còn lại của gói hiện tại lớn hơn hoặc bằng giá gói mới; cần chọn chu kỳ nâng cấp dài hơn.");
 

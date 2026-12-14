@@ -109,6 +109,8 @@ export function MembershipsModulePage() {
   const [renewalQuantity, setRenewalQuantity] = useState(1);
   const [packageQuantities, setPackageQuantities] = useState<Record<string, number>>({});
   const [upgradeTargets, setUpgradeTargets] = useState<Record<string, string>>({});
+  const [upgradeBillingPeriods, setUpgradeBillingPeriods] = useState<Record<string, 'monthly' | 'yearly'>>({});
+  const [upgradeQuantities, setUpgradeQuantities] = useState<Record<string, number>>({});
   const [upgradeQuotes, setUpgradeQuotes] = useState<Record<string, SubscriptionUpgradeQuote>>({});
   const [paymentMethod, setPaymentMethod] = useState('bank_transfer');
   const [vnpaySession, setVnpaySession] = useState<VnPayQrSession | null>(null);
@@ -160,6 +162,18 @@ export function MembershipsModulePage() {
 
   const getPackageQuantity = (pkg: PackageItem) =>
     Math.min(packageQuantities[pkg.id] ?? 1, getPackageBillingPeriod(pkg) === 'yearly' ? 3 : 12);
+
+  const getUpgradeBillingPeriod = (subscriptionId: string, pkg: PackageItem): 'monthly' | 'yearly' => {
+    const selected = upgradeBillingPeriods[subscriptionId];
+    if (selected === 'monthly' && pkg.monthlyPrice !== null) return 'monthly';
+    if (selected === 'yearly' && pkg.yearlyPrice !== null) return 'yearly';
+    return pkg.monthlyPrice !== null ? 'monthly' : 'yearly';
+  };
+
+  const getUpgradeQuantity = (subscriptionId: string, pkg: PackageItem) => {
+    const maximum = getUpgradeBillingPeriod(subscriptionId, pkg) === 'yearly' ? 3 : 12;
+    return Math.min(Math.max(upgradeQuantities[subscriptionId] ?? 1, 1), maximum);
+  };
 
   const load = useCallback(async () => {
     setError(null);
@@ -245,8 +259,9 @@ export function MembershipsModulePage() {
     setError(null);
     setNotice(null);
     try {
-      const period = target.monthlyPrice !== null ? 'monthly' : 'yearly';
-      const quote = await membershipApi.previewUpgrade(subscription.id, target.id, period, paymentMethod);
+      const period = getUpgradeBillingPeriod(subscription.id, target);
+      const quantity = getUpgradeQuantity(subscription.id, target);
+      const quote = await membershipApi.previewUpgrade(subscription.id, target.id, period, paymentMethod, quantity);
       setUpgradeQuotes((quotes) => ({ ...quotes, [subscription.id]: quote }));
     } catch (err) {
       setError(err instanceof Error ? err : 'Không tính được giá nâng cấp.');
@@ -1257,6 +1272,15 @@ export function MembershipsModulePage() {
                     const upgradeCandidates = currentPackage
                       ? activePackages.filter((pkg) => pkg.tierRank > currentPackage.tierRank)
                       : [];
+                    const selectedUpgradePackage = upgradeCandidates.find((pkg) => pkg.id === upgradeTargets[sub.id]);
+                    const selectedUpgradePeriod = selectedUpgradePackage
+                      ? getUpgradeBillingPeriod(sub.id, selectedUpgradePackage)
+                      : null;
+                    const selectedUpgradeQuantity = selectedUpgradePackage
+                      ? getUpgradeQuantity(sub.id, selectedUpgradePackage)
+                      : 1;
+                    const selectedUpgradeMaximum = selectedUpgradePeriod === 'yearly' ? 3 : 12;
+                    const activeQuote = upgradeQuotes[sub.id];
 
                     if (isMemberActivePass) {
                       return (
@@ -1316,15 +1340,49 @@ export function MembershipsModulePage() {
                                   <option value="" className="bg-[#0A0806] text-white">Chọn gói nâng cấp</option>
                                   {upgradeCandidates.map((pkg) => <option key={pkg.id} value={pkg.id} className="bg-[#0A0806] text-white">{pkg.name}</option>)}
                                 </select>
+                                {selectedUpgradePackage && selectedUpgradePeriod ? (
+                                  <>
+                                    <select
+                                      aria-label="Chu kỳ gói nâng cấp"
+                                      value={selectedUpgradePeriod}
+                                      onChange={(event) => {
+                                        const period = event.target.value as 'monthly' | 'yearly';
+                                        setUpgradeBillingPeriods((values) => ({ ...values, [sub.id]: period }));
+                                        setUpgradeQuantities((values) => ({
+                                          ...values,
+                                          [sub.id]: Math.min(values[sub.id] ?? 1, period === 'yearly' ? 3 : 12),
+                                        }));
+                                        setUpgradeQuotes((quotes) => { const next = { ...quotes }; delete next[sub.id]; return next; });
+                                      }}
+                                      className="h-8 rounded-[2px] border border-white/25 bg-white/10 px-2 text-xs text-white"
+                                    >
+                                      {selectedUpgradePackage.monthlyPrice !== null ? <option value="monthly" className="bg-[#0A0806] text-white">Theo tháng</option> : null}
+                                      {selectedUpgradePackage.yearlyPrice !== null ? <option value="yearly" className="bg-[#0A0806] text-white">Theo năm</option> : null}
+                                    </select>
+                                    <input
+                                      aria-label="Số chu kỳ gói nâng cấp"
+                                      type="number"
+                                      min={1}
+                                      max={selectedUpgradeMaximum}
+                                      value={selectedUpgradeQuantity}
+                                      onChange={(event) => {
+                                        const quantity = Math.min(Math.max(Number(event.target.value) || 1, 1), selectedUpgradeMaximum);
+                                        setUpgradeQuantities((values) => ({ ...values, [sub.id]: quantity }));
+                                        setUpgradeQuotes((quotes) => { const next = { ...quotes }; delete next[sub.id]; return next; });
+                                      }}
+                                      className="h-8 w-16 rounded border border-white/25 bg-white/10 px-2 text-xs text-white"
+                                    />
+                                  </>
+                                ) : null}
                                 <button type="button" disabled={saving || !upgradeTargets[sub.id]} onClick={() => void previewMemberUpgrade(sub)}
                                   className="inline-flex h-8 items-center justify-center rounded-[2px] border border-[#D6FF68] px-3 text-xs font-bold text-[#D6FF68] disabled:opacity-50">
                                   Xem khấu trừ
                                 </button>
-                                {upgradeQuotes[sub.id]?.packageId === upgradeTargets[sub.id] ? (
+                                {activeQuote && upgradeTargets[sub.id] && activeQuote.packageId === upgradeTargets[sub.id] ? (
                                   <div className="w-full rounded border border-white/15 bg-black/20 p-3 text-xs text-white/85">
-                                    <p>Giá gói mới: {upgradeQuotes[sub.id].newPackagePrice.toLocaleString('vi-VN')}₫</p>
-                                    <p>Khấu trừ giá trị còn lại: −{upgradeQuotes[sub.id].creditApplied.toLocaleString('vi-VN')}₫</p>
-                                    <p className="mt-1 font-bold text-[#D6FF68]">Cần thanh toán: {upgradeQuotes[sub.id].amountDue.toLocaleString('vi-VN')}₫</p>
+                                    <p>Giá gói mới: {activeQuote.newPackagePrice.toLocaleString('vi-VN')}₫</p>
+                                    <p>Khấu trừ giá trị còn lại: −{activeQuote.creditApplied.toLocaleString('vi-VN')}₫</p>
+                                    <p className="mt-1 font-bold text-[#D6FF68]">Cần thanh toán: {activeQuote.amountDue.toLocaleString('vi-VN')}₫</p>
                                     <button type="button" disabled={saving} onClick={() => void handleMemberUpgrade(sub)} className="mt-2 rounded bg-[#D6FF68] px-3 py-1.5 font-bold text-[#0A0806] disabled:opacity-50">Xác nhận nâng cấp</button>
                                   </div>
                                 ) : null}

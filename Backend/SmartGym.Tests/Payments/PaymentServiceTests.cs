@@ -2,11 +2,14 @@ using Microsoft.EntityFrameworkCore;
 using SmartGym.Application.Abstractions.Authentication;
 using SmartGym.Application.Common;
 using SmartGym.Application.Common.Exceptions;
+using SmartGym.Application.Memberships;
 using SmartGym.Application.Payments;
 using SmartGym.Domain.Constants;
 using SmartGym.Domain.Entities;
 using SmartGym.Infrastructure.Payments;
 using SmartGym.Infrastructure.Persistence;
+using SmartGym.Infrastructure.Memberships;
+using SmartGym.Infrastructure.Users;
 
 namespace SmartGym.Tests.Payments;
 
@@ -75,52 +78,61 @@ public sealed class PaymentServiceTests
     }
 
     [Fact]
-    public async Task Collecting_upgrade_invoice_retires_old_subscription_atomically()
+    public async Task UpgradeAsync_CreateInvoice_AndCollect_UseSameProrationAndKeepValidOldDates()
     {
         using var db = CreateDb();
         var memberId = Guid.NewGuid();
         var receptionistId = Guid.NewGuid();
-        var oldSubscription = SeedPendingSubscription(db, memberId, 300_000m);
         var today = CenterTime.ToLocal(DateTime.UtcNow).Date;
+        var oldSubscription = SeedPendingSubscription(db, memberId, 490_000m);
+        var oldPackage = db.Packages.Single(x => x.Id == oldSubscription.PackageId);
+        oldPackage.TierRank = 1;
         oldSubscription.PaymentStatus = SubscriptionPaymentStatuses.Completed;
         oldSubscription.AutoRenew = true;
-        oldSubscription.StartDate = today.AddDays(-20);
-        oldSubscription.EndDate = today.AddDays(10);
-        var credit = decimal.Round(300_000m * 11m / 31m, 2, MidpointRounding.AwayFromZero);
-        var targetPackage = new Package { Id = "premium", Name = "Premium", MonthlyPrice = 500_000m };
-        db.Packages.Add(targetPackage);
-        var upgrade = new Subscription
+        oldSubscription.StartDate = today;
+        oldSubscription.EndDate = today.AddDays(29);
+        var targetPackage = new Package
         {
-            Id = Guid.NewGuid(),
-            UserId = memberId,
-            PackageId = targetPackage.Id,
-            BillingPeriod = "monthly",
-            DurationMonths = 1,
-            Quantity = 1,
-            ChangeType = SubscriptionChangeTypes.Upgrade,
-            PreviousSubscriptionId = oldSubscription.Id,
-            CreditApplied = credit,
-            TotalAmount = 500_000m - credit,
-            PaymentStatus = SubscriptionPaymentStatuses.Pending,
-            StartDate = today,
-            EndDate = today.AddMonths(1),
-            CreatedAt = DateTime.UtcNow
+            Id = "premium",
+            Name = "Premium",
+            MonthlyPrice = 890_000m,
+            YearlyPrice = 8_900_000m,
+            TierRank = 2
         };
-        db.Subscriptions.Add(upgrade);
+        db.Packages.Add(targetPackage);
         await db.SaveChangesAsync();
 
-        var service = new PaymentService(new PaymentRepository(db), new FakeCurrentUser(receptionistId, RoleNames.Receptionist));
-        var created = await service.CreateForSubscriptionAsync(upgrade.Id);
+        var member = new FakeCurrentUser(memberId, RoleNames.Member);
+        var subscriptionService = new SubscriptionService(
+            new SubscriptionRepository(db),
+            new PackageRepository(db),
+            new UserRepository(db, member),
+            new AuditLogRepository(db),
+            member);
+        var upgraded = await subscriptionService.UpgradeAsync(
+            oldSubscription.Id,
+            new SubscriptionUpgradeRequest(targetPackage.Id, "monthly", PaymentMethods.BankTransfer));
+        var upgrade = await db.Subscriptions.SingleAsync(x => x.Id == upgraded.Id);
+        var credit = upgrade.CreditApplied;
+        Assert.Equal(473_667m, credit);
+        Assert.Equal(416_333m, upgrade.TotalAmount);
+
+        var memberPaymentService = new PaymentService(new PaymentRepository(db), member);
+        var created = await memberPaymentService.CreateForSubscriptionAsync(upgrade.Id);
         var upgradeInvoice = await db.Invoices.SingleAsync(x => x.Id == created.Id);
         var upgradeLine = await db.InvoiceItems.SingleAsync(x => x.InvoiceId == created.Id);
         Assert.Equal(InvoiceTypes.Upgrade, upgradeInvoice.InvoiceType);
         Assert.Equal(1, upgradeLine.Quantity);
+        Assert.Equal(upgrade.TotalAmount, upgradeInvoice.TotalAmount);
         Assert.Contains($"giá trị còn lại {credit:N0}", upgradeLine.Description, StringComparison.OrdinalIgnoreCase);
+
+        var service = new PaymentService(new PaymentRepository(db), new FakeCurrentUser(receptionistId, RoleNames.Receptionist));
         await service.CollectAsync(created.Id, PaymentMethods.Cash, "upgrade");
 
         Assert.Equal(SubscriptionPaymentStatuses.Upgraded, oldSubscription.PaymentStatus);
         Assert.False(oldSubscription.AutoRenew);
-        Assert.Equal(CenterTime.ToLocal(DateTime.UtcNow).Date.AddDays(-1), oldSubscription.EndDate.Date);
+        Assert.True(oldSubscription.EndDate.Date >= oldSubscription.StartDate.Date);
+        Assert.Equal(today, oldSubscription.EndDate.Date);
         Assert.Equal(SubscriptionPaymentStatuses.Completed, upgrade.PaymentStatus);
         Assert.Equal(1, await db.AuditLogs.CountAsync(x => x.Action == "subscription.upgraded" && x.EntityId == oldSubscription.Id));
     }

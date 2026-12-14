@@ -47,6 +47,17 @@ public sealed class SubscriptionRepositoryPostgresTests : IAsyncLifetime
                 created_at timestamptz NOT NULL DEFAULT now(),
                 paid_at timestamptz NULL
             );
+            CREATE TABLE audit_logs (
+                id uuid PRIMARY KEY,
+                actor_id uuid NULL,
+                action varchar(100) NOT NULL,
+                entity_type varchar(100) NOT NULL,
+                entity_id uuid NULL,
+                old_value jsonb NULL,
+                new_value jsonb NULL,
+                ip_address varchar(64) NULL,
+                created_at timestamptz NOT NULL DEFAULT now()
+            );
             """;
         await command.ExecuteNonQueryAsync();
     }
@@ -83,6 +94,65 @@ public sealed class SubscriptionRepositoryPostgresTests : IAsyncLifetime
         Assert.Single(results, added => added);
         await using var verificationDb = CreateDbContext();
         Assert.Equal(1, await verificationDb.Subscriptions.CountAsync(x => x.UserId == userId));
+    }
+
+    [DockerFact]
+    public async Task ConcurrentUpgradeRequestsForSameOriginalSubscription_OnlyOnePendingRequestIsInserted()
+    {
+        var userId = Guid.NewGuid();
+        var previousId = Guid.NewGuid();
+        var today = DateTime.UtcNow.Date;
+        await using (var seedDb = CreateDbContext())
+        {
+            seedDb.Subscriptions.Add(new Subscription
+            {
+                Id = previousId,
+                UserId = userId,
+                PackageId = "old-package",
+                PaymentStatus = "completed",
+                StartDate = today,
+                EndDate = today.AddDays(29),
+                TotalAmount = 490_000m
+            });
+            await seedDb.SaveChangesAsync();
+        }
+
+        var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var attempts = Enumerable.Range(0, 8).Select(async _ =>
+        {
+            await start.Task;
+            await using var db = CreateDbContext();
+            var upgrade = new Subscription
+            {
+                UserId = userId,
+                PackageId = "new-package",
+                ChangeType = "upgrade",
+                PreviousSubscriptionId = previousId,
+                PaymentStatus = "pending",
+                StartDate = today,
+                EndDate = today.AddMonths(1),
+                TotalAmount = 400_000m
+            };
+            var audit = new AuditLog
+            {
+                ActorId = userId,
+                Action = "subscription.upgrade_requested",
+                EntityType = "subscription",
+                EntityId = upgrade.Id
+            };
+
+            return await new SubscriptionRepository(db)
+                .TryAddUpgradeWithoutPendingRequestAsync(upgrade, audit);
+        }).ToArray();
+
+        start.SetResult();
+        var results = await Task.WhenAll(attempts);
+
+        Assert.Single(results, added => added);
+        await using var verificationDb = CreateDbContext();
+        Assert.Equal(1, await verificationDb.Subscriptions.CountAsync(x =>
+            x.UserId == userId && x.PreviousSubscriptionId == previousId && x.PaymentStatus == "pending"));
+        Assert.Equal(1, await verificationDb.AuditLogs.CountAsync(x => x.Action == "subscription.upgrade_requested"));
     }
 
     private SmartGymDbContext CreateDbContext()
