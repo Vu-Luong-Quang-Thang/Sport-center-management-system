@@ -16,6 +16,12 @@ public sealed partial class ClassService
             ?? throw new NotFoundException("Tài khoản Coach chưa có hồ sơ huấn luyện viên.");
         if (!coach.IsActive)
             throw new ConflictException("Hồ sơ huấn luyện viên hiện đang bị khóa.");
+        if (!coach.FacilityId.HasValue || coach.FacilityId.Value == Guid.Empty)
+            throw new ConflictException("Tài khoản huấn luyện viên chưa được gán cơ sở trực thuộc. Vui lòng liên hệ Quản lý trung tâm.");
+        if (request.FacilityId != Guid.Empty && request.FacilityId != coach.FacilityId.Value)
+            throw new ForbiddenException("Huấn luyện viên chỉ được đề xuất mở lớp tại cơ sở mình trực thuộc.");
+
+        var effectiveFacilityId = coach.FacilityId.Value;
 
         var previewRequest = BuildPreviewRequest(
             request.ScheduleType,
@@ -25,12 +31,16 @@ public sealed partial class ClassService
             request.DurationMinutes,
             request.DaysOfWeek,
             request.EndMode,
-            request.Weeks);
+            request.Weeks,
+            request.EndDate,
+            request.TotalSessions);
 
         return await CreateBatchInternalAsync(
             request.SportId,
-            request.FacilityId,
+            effectiveFacilityId,
             coach.Id,
+            request.RoomId,
+            request.ClassType,
             request.ClassName,
             request.Capacity,
             request.Level,
@@ -130,21 +140,36 @@ public sealed partial class ClassService
                 if (!target.SportId.HasValue || !target.FacilityId.HasValue || !target.CoachId.HasValue)
                     throw new ValidationException("Đề xuất lớp thiếu thông tin bộ môn, cơ sở hoặc huấn luyện viên.");
 
-                await repository.AcquireSchedulingLocksAsync([target.CoachId.Value], [target.FacilityId.Value], ct);
+                var lockRoomIds = target.RoomId.HasValue ? new[] { target.RoomId.Value } : Array.Empty<Guid>();
+                await repository.AcquireSchedulingLocksAsync([target.CoachId.Value], [target.FacilityId.Value], lockRoomIds, ct);
 
-                var (_, _, coach) = await ValidateReferencesAsync(
+                var (sport, _, coach) = await ValidateReferencesAsync(
                     target.SportId.Value,
                     target.FacilityId.Value,
                     target.CoachId.Value,
                     ct);
 
-                await EnsureNoScheduleConflictsAsync(
+                var (resolvedRoomName, _, _) = await ValidateRoomAndClassRulesAsync(
+                    sport,
+                    target.FacilityId.Value,
+                    target.RoomId,
+                    target.Room,
+                    target.ClassType,
+                    target.Capacity,
+                    target.Level,
+                    ct);
+
+                var conflicts = await EvaluateScheduleConflictsAsync(
                     target.CoachId.Value,
                     target.FacilityId.Value,
-                    target.Room,
-                    [(target.ScheduleTime, target.EndsAt)],
+                    target.RoomId,
+                    resolvedRoomName,
+                    [(1, target.ScheduleTime, target.EndsAt)],
                     excludeClassId: target.Id,
                     ct);
+
+                if (conflicts.Count > 0)
+                    throw BuildScheduleConflictException(conflicts);
 
                 var previous = Snapshot(target);
                 target.Approve(nowUtc);

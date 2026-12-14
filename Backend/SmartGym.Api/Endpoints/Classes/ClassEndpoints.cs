@@ -13,16 +13,45 @@ public static partial class ClassEndpoints
     {
         var group = app.MapGroup("/api/classes").WithTags("Classes");
 
-        group.MapPost("/schedule-preview", (
+        group.MapPost("/schedule-preview", async (
                 SchedulePreviewRequest request,
-                IClassService classService) =>
-            Results.Ok(classService.PreviewSchedule(request)))
+                IClassService classService,
+                CancellationToken cancellationToken) =>
+            TypedResults.Ok(await classService.PreviewScheduleAsync(request, cancellationToken)))
             .RequireRoles(UserRole.CenterManager, UserRole.Coach)
             .WithName("PreviewClassSchedule")
-            .WithSummary("Xem trước lịch lớp học đơn hoặc lặp lại theo tuần (không lưu DB)")
+            .WithSummary("Xem trước lịch lớp học đơn hoặc lặp lại (hỗ trợ BY_WEEKS / BY_END_DATE / BY_SESSIONS và kiểm tra toàn bộ buổi trùng DB)")
             .Produces<SchedulePreviewResult>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden);
+
+        app.MapGet("/api/facilities/{facilityId:guid}/rooms/{roomId:guid}/availability", async (
+                Guid facilityId,
+                Guid roomId,
+                DateOnly? date,
+                Guid? coachId,
+                Guid? excludeClassId,
+                IClassService classService,
+                CancellationToken cancellationToken) =>
+            {
+                var targetDate = date ?? DateOnly.FromDateTime(DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(7)).Date);
+                return TypedResults.Ok(await classService.GetRoomAvailabilityAsync(
+                    facilityId,
+                    roomId,
+                    targetDate,
+                    coachId,
+                    excludeClassId,
+                    cancellationToken));
+            })
+            .RequireRoles(UserRole.CenterManager, UserRole.Coach)
+            .WithTags("Classes")
+            .WithName("GetRoomAvailability")
+            .WithSummary("Xem khung giờ bận và trống của phòng tập (06:00–22:00 UTC+7) theo ngày")
+            .Produces<RoomAvailabilityResponse>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound);
 
         group.MapGet("", async (
                 [AsParameters] ClassQueryFilter filter,

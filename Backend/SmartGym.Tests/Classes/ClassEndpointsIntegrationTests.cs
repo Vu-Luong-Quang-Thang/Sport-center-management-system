@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.EntityFrameworkCore;
@@ -307,6 +308,134 @@ public sealed class ClassEndpointsIntegrationTests
         Assert.Equal(1, cancelBody.AffectedBookings);
     }
 
+    [Fact]
+    public async Task ClassSchedulingP0Endpoints_EnforceRoomCapacity_Availability_AndMultiConflictDetails()
+    {
+        var fixture = await CreateHttpFixtureAsync();
+        await using var app = fixture.App;
+        using var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
+
+        var startDate = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(12));
+        var session2Date = startDate.AddDays(7);
+
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", fixture.ManagerToken);
+
+        // 1. Over-capacity (> room max 10) -> 400 BadRequest
+        var overCapacityRes = await client.PostAsJsonAsync("/api/classes", new CreateClassRequest
+        {
+            SportId = fixture.SportId,
+            FacilityId = fixture.FacilityId,
+            CoachId = fixture.CoachId,
+            RoomId = fixture.RoomId,
+            ClassName = "Quá Sức Chứa Phòng",
+            StartDate = startDate,
+            StartTime = new TimeOnly(9, 0),
+            DurationMinutes = 60,
+            Capacity = 15,
+            Level = "beginner"
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, overCapacityRes.StatusCode);
+
+        // 2. Seed two existing classes in RoomId on startDate & startDate + 7 days (09:00-10:00)
+        var seed1Res = await client.PostAsJsonAsync("/api/classes", new CreateClassRequest
+        {
+            SportId = fixture.SportId,
+            FacilityId = fixture.FacilityId,
+            CoachId = fixture.CoachId,
+            RoomId = fixture.RoomId,
+            ClassName = "Yoga Buổi 1 Đã Có",
+            StartDate = startDate,
+            StartTime = new TimeOnly(9, 0),
+            DurationMinutes = 60,
+            Capacity = 10,
+            Level = "beginner"
+        });
+        Assert.Equal(HttpStatusCode.Created, seed1Res.StatusCode);
+
+        var seed2Res = await client.PostAsJsonAsync("/api/classes", new CreateClassRequest
+        {
+            SportId = fixture.SportId,
+            FacilityId = fixture.FacilityId,
+            CoachId = fixture.CoachId,
+            RoomId = fixture.RoomId,
+            ClassName = "Yoga Buổi 2 Đã Có",
+            StartDate = session2Date,
+            StartTime = new TimeOnly(9, 0),
+            DurationMinutes = 60,
+            Capacity = 10,
+            Level = "beginner"
+        });
+        Assert.Equal(HttpStatusCode.Created, seed2Res.StatusCode);
+
+        // 3. Schedule preview evaluates DB overlaps across all recurring sessions
+        var previewConflictRes = await client.PostAsJsonAsync("/api/classes/schedule-preview", new SchedulePreviewRequest
+        {
+            FacilityId = fixture.FacilityId,
+            RoomId = fixture.RoomId,
+            CoachId = fixture.CoachId,
+            ScheduleType = "RECURRING",
+            StartDate = startDate,
+            StartTime = new TimeOnly(9, 0),
+            DurationMinutes = 60,
+            DaysOfWeek = [startDate.DayOfWeek],
+            EndMode = ScheduleEndModes.BySessions,
+            TotalSessions = 2
+        });
+        Assert.Equal(HttpStatusCode.OK, previewConflictRes.StatusCode);
+        var previewConflict = await previewConflictRes.Content.ReadFromJsonAsync<SchedulePreviewResult>();
+        Assert.NotNull(previewConflict);
+        Assert.True(previewConflict.HasConflicts);
+        Assert.True(previewConflict.ConflictCount >= 2);
+        Assert.NotNull(previewConflict.Conflicts);
+        Assert.Contains(previewConflict.Conflicts, c => c.SessionNumber == 1);
+        Assert.Contains(previewConflict.Conflicts, c => c.SessionNumber == 2);
+
+        // 4. Submitting conflicting series -> 409 Conflict with ProblemDetails.conflicts array
+        var createConflictRes = await client.PostAsJsonAsync("/api/classes", new CreateClassRequest
+        {
+            SportId = fixture.SportId,
+            FacilityId = fixture.FacilityId,
+            CoachId = fixture.CoachId,
+            RoomId = fixture.RoomId,
+            ClassName = "Yoga Chuỗi Bị Trùng",
+            ScheduleType = "RECURRING",
+            StartDate = startDate,
+            StartTime = new TimeOnly(9, 0),
+            DurationMinutes = 60,
+            Capacity = 10,
+            Level = "beginner",
+            DaysOfWeek = [startDate.DayOfWeek],
+            EndMode = ScheduleEndModes.BySessions,
+            TotalSessions = 2
+        });
+        Assert.Equal(HttpStatusCode.Conflict, createConflictRes.StatusCode);
+        using var conflictDoc = JsonDocument.Parse(await createConflictRes.Content.ReadAsStringAsync());
+        Assert.True(conflictDoc.RootElement.TryGetProperty("conflicts", out var conflictsJson));
+        Assert.True(conflictsJson.GetArrayLength() >= 2);
+
+        // 5. Room availability endpoint returns busy & free slots and enforces RBAC
+        var dateParam = startDate.ToString("yyyy-MM-dd");
+        var availManagerRes = await client.GetAsync($"/api/facilities/{fixture.FacilityId}/rooms/{fixture.RoomId}/availability?date={dateParam}");
+        Assert.Equal(HttpStatusCode.OK, availManagerRes.StatusCode);
+        var availability = await availManagerRes.Content.ReadFromJsonAsync<RoomAvailabilityResponse>();
+        Assert.NotNull(availability);
+        Assert.Single(availability.BusySlots);
+        Assert.Equal("09:00", availability.BusySlots[0].StartTime);
+        Assert.Equal("10:00", availability.BusySlots[0].EndTime);
+        Assert.Equal(2, availability.FreeSlots.Count);
+
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", fixture.CoachToken);
+        var availCoachRes = await client.GetAsync($"/api/facilities/{fixture.FacilityId}/rooms/{fixture.RoomId}/availability?date={dateParam}");
+        Assert.Equal(HttpStatusCode.OK, availCoachRes.StatusCode);
+
+        var availOtherFacilityCoachRes = await client.GetAsync($"/api/facilities/{fixture.OtherFacilityId}/rooms/{fixture.RoomId}/availability?date={dateParam}");
+        Assert.Equal(HttpStatusCode.Forbidden, availOtherFacilityCoachRes.StatusCode);
+
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", fixture.MemberToken);
+        var availMemberRes = await client.GetAsync($"/api/facilities/{fixture.FacilityId}/rooms/{fixture.RoomId}/availability?date={dateParam}");
+        Assert.Equal(HttpStatusCode.Forbidden, availMemberRes.StatusCode);
+    }
+
     private static async Task<HttpTestFixture> CreateHttpFixtureAsync()
     {
         var dbName = $"classes-http-tests-{Guid.NewGuid()}";
@@ -332,6 +461,8 @@ public sealed class ClassEndpointsIntegrationTests
 
         var sportId = Guid.NewGuid();
         var facilityId = Guid.NewGuid();
+        var otherFacilityId = Guid.NewGuid();
+        var roomId = Guid.NewGuid();
         var coachId = Guid.NewGuid();
         var coachUserId = Guid.NewGuid();
         var coach2Id = Guid.NewGuid();
@@ -347,6 +478,8 @@ public sealed class ClassEndpointsIntegrationTests
                 sp.GetRequiredService<SmartGymDbContext>(),
                 sportId,
                 facilityId,
+                otherFacilityId,
+                roomId,
                 coachId,
                 coachUserId,
                 coach2Id,
@@ -408,6 +541,8 @@ public sealed class ClassEndpointsIntegrationTests
             app,
             sportId,
             facilityId,
+            otherFacilityId,
+            roomId,
             coachId,
             memberUserId,
             managerToken,
@@ -421,6 +556,8 @@ public sealed class ClassEndpointsIntegrationTests
         WebApplication App,
         Guid SportId,
         Guid FacilityId,
+        Guid OtherFacilityId,
+        Guid RoomId,
         Guid CoachId,
         Guid MemberUserId,
         string ManagerToken,
@@ -433,6 +570,8 @@ public sealed class ClassEndpointsIntegrationTests
         SmartGymDbContext db,
         Guid sportId,
         Guid facilityId,
+        Guid otherFacilityId,
+        Guid roomId,
         Guid coachId,
         Guid coachUserId,
         Guid coach2Id,
@@ -444,23 +583,37 @@ public sealed class ClassEndpointsIntegrationTests
             Task.FromResult(id == sportId ? new SportReference(sportId, "Yoga", true) : null);
 
         public Task<FacilityReference?> GetFacilityAsync(Guid id, CancellationToken cancellationToken = default) =>
-            Task.FromResult(id == facilityId ? new FacilityReference(facilityId, "Center A", true) : null);
+            Task.FromResult(
+                id == facilityId
+                    ? new FacilityReference(facilityId, "Center A", true)
+                    : id == otherFacilityId
+                        ? new FacilityReference(otherFacilityId, "Center B", true)
+                        : null);
 
         public Task<CoachReference?> GetCoachAsync(Guid id, CancellationToken cancellationToken = default) =>
             Task.FromResult(
                 id == coachId
-                    ? new CoachReference(coachId, coachUserId, "Coach An", true)
+                    ? new CoachReference(coachId, coachUserId, "Coach An", true, facilityId)
                     : id == coach2Id
-                        ? new CoachReference(coach2Id, coach2UserId, "Coach Binh", true)
+                        ? new CoachReference(coach2Id, coach2UserId, "Coach Binh", true, facilityId)
                         : null);
 
         public Task<CoachReference?> GetCoachByUserIdAsync(Guid userId, CancellationToken cancellationToken = default) =>
             Task.FromResult(
                 userId == coachUserId
-                    ? new CoachReference(coachId, coachUserId, "Coach An", true)
+                    ? new CoachReference(coachId, coachUserId, "Coach An", true, facilityId)
                     : userId == coach2UserId
-                        ? new CoachReference(coach2Id, coach2UserId, "Coach Binh", true)
+                        ? new CoachReference(coach2Id, coach2UserId, "Coach Binh", true, facilityId)
                         : null);
+
+        public Task<RoomReference?> GetRoomAsync(Guid id, CancellationToken cancellationToken = default) =>
+            Task.FromResult(
+                id == roomId
+                    ? new RoomReference(roomId, "Room 10", 10, facilityId, true)
+                    : null);
+
+        public Task<bool> IsSportOfferedAtFacilityAsync(Guid fId, Guid sId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(fId == facilityId && sId == sportId);
 
         public Task<bool> HasCoachSportSpecializationAsync(Guid cId, Guid sId, CancellationToken cancellationToken = default) =>
             Task.FromResult((cId == coachId || cId == coach2Id) && sId == sportId);
@@ -493,7 +646,12 @@ public sealed class ClassEndpointsIntegrationTests
             IReadOnlyCollection<Guid> roomIds,
             CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyDictionary<Guid, RoomReference>>(
-                new Dictionary<Guid, RoomReference>());
+                roomIds.Contains(roomId)
+                    ? new Dictionary<Guid, RoomReference>
+                    {
+                        [roomId] = new RoomReference(roomId, "Room 10", 10, facilityId, true)
+                    }
+                    : new Dictionary<Guid, RoomReference>());
 
         public Task<IReadOnlyList<EnrolledMemberSummary>> GetEnrolledMembersAsync(
             Guid classId,
