@@ -83,7 +83,7 @@ public sealed class SportRepository(SmartGymDbContext dbContext) : ISportReposit
                 x => x.SportId == sportId
                     && x.Status
                     && x.ScheduleTime > nowUtc
-                    && x.ApprovalStatus.ToLower() != "rejected",
+                    && x.ApprovalStatus != "rejected",
                 cancellationToken);
     }
 

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Award,
+  Building2,
   Check,
   CheckCircle2,
   RefreshCw,
@@ -22,6 +23,7 @@ import {
 import { catalogApi } from '../api/catalogApi';
 import type {
   CoachSportAssignment,
+  FacilityItem,
   SportCoachSummary,
   SportItem,
 } from '../types/catalog';
@@ -39,14 +41,19 @@ export function CoachSpecializationsSection({
   currentCoachId,
 }: CoachSpecializationsSectionProps) {
   const [coaches, setCoaches] = useState<SportCoachSummary[]>([]);
+  const [facilities, setFacilities] = useState<FacilityItem[]>([]);
   const [sports, setSports] = useState<SportItem[]>([]);
   const [loadingList, setLoadingList] = useState(true);
   const [includeInactive, setIncludeInactive] = useState(false);
+  const [facilityFilterId, setFacilityFilterId] = useState<string>('');
   const [search, setSearch] = useState('');
 
   const [selectedCoachId, setSelectedCoachId] = useState<string | null>(currentCoachId);
   const [loadedCoachId, setLoadedCoachId] = useState<string | null>(null);
   const [assignment, setAssignment] = useState<CoachSportAssignment | null>(null);
+  const [draftFacilityId, setDraftFacilityId] = useState<string>('');
+  const [savingFacility, setSavingFacility] = useState(false);
+  const [facilityOfferedSportIds, setFacilityOfferedSportIds] = useState<Set<string> | null>(null);
   const [draftSportIds, setDraftSportIds] = useState<string[]>([]);
   const [loadingAssignment, setLoadingAssignment] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -70,11 +77,13 @@ export function CoachSpecializationsSection({
     setLoadingList(true);
     setFeedback(null);
     try {
-      const [coachList, sportList] = await Promise.all([
-        catalogApi.getCoaches(isManager && includeInactive),
+      const [coachList, facilityList, sportList] = await Promise.all([
+        catalogApi.getCoaches(isManager && includeInactive, facilityFilterId || undefined),
+        catalogApi.getFacilities(false),
         catalogApi.getSports(false),
       ]);
       setCoaches(coachList);
+      setFacilities(facilityList);
       setSports(sportList);
 
       setSelectedCoachId((prev) => {
@@ -91,12 +100,12 @@ export function CoachSpecializationsSection({
     } catch (error) {
       setFeedback({
         variant: 'error',
-        message: getErrorMessage(error, 'Không thể tải danh sách huấn luyện viên và bộ môn.'),
+        message: getErrorMessage(error, 'Không thể tải danh sách huấn luyện viên, cơ sở và bộ môn.'),
       });
     } finally {
       setLoadingList(false);
     }
-  }, [currentCoachId, includeInactive, isManager]);
+  }, [currentCoachId, facilityFilterId, includeInactive, isManager]);
 
   useEffect(() => {
     void loadBaseData();
@@ -112,6 +121,8 @@ export function CoachSpecializationsSection({
 
       setLoadedCoachId(null);
       setAssignment(null);
+      setDraftFacilityId('');
+      setFacilityOfferedSportIds(null);
       setDraftSportIds([]);
       setQualificationResult(null);
       setCheckingQualification(false);
@@ -122,8 +133,28 @@ export function CoachSpecializationsSection({
         if (controller.signal.aborted || requestId !== assignmentRequestIdRef.current) {
           return;
         }
+
+        let offeredSet: Set<string> | null = null;
+        if (data.facilityId) {
+          try {
+            const facilitySports = await catalogApi.getFacilitySports(data.facilityId, false);
+            if (!controller.signal.aborted && requestId === assignmentRequestIdRef.current) {
+              offeredSet = new Set(
+                facilitySports.sports.filter((s) => s.isOfferedAtFacility).map((s) => s.sportId),
+              );
+            }
+          } catch {
+            offeredSet = null;
+          }
+        }
+
+        if (controller.signal.aborted || requestId !== assignmentRequestIdRef.current) {
+          return;
+        }
         setAssignment(data);
         setLoadedCoachId(data.coachId);
+        setDraftFacilityId(data.facilityId ?? '');
+        setFacilityOfferedSportIds(offeredSet);
         setDraftSportIds(data.sports.filter((s) => s.isActive).map((s) => s.id));
       } catch (error) {
         if (controller.signal.aborted || requestId !== assignmentRequestIdRef.current) {
@@ -210,6 +241,34 @@ export function CoachSpecializationsSection({
     setDraftSportIds((prev) =>
       prev.includes(sportId) ? prev.filter((id) => id !== sportId) : [...prev, sportId],
     );
+  };
+
+  const handleSaveFacility = async () => {
+    if (!selectedCoachId || !isCoachLoaded || !draftFacilityId) return;
+    setSavingFacility(true);
+    setFeedback(null);
+    try {
+      const updated = await catalogApi.assignCoachFacility(selectedCoachId, draftFacilityId);
+      setCoaches((prev) =>
+        prev.map((c) =>
+          c.coachId === updated.coachId
+            ? { ...c, facilityId: updated.facilityId, facilityName: updated.facilityName }
+            : c,
+        ),
+      );
+      setFeedback({
+        variant: 'success',
+        message: `Đã gán HLV ${updated.coachName} trực thuộc ${updated.facilityName ?? 'cơ sở mới'}.`,
+      });
+      await loadCoachAssignment(selectedCoachId);
+    } catch (error) {
+      setFeedback({
+        variant: 'error',
+        message: getErrorMessage(error, 'Không thể cập nhật cơ sở trực thuộc của huấn luyện viên.'),
+      });
+    } finally {
+      setSavingFacility(false);
+    }
   };
 
   const handleSaveAssignments = async () => {
@@ -307,6 +366,20 @@ export function CoachSpecializationsSection({
             />
           </div>
 
+          <select
+            value={facilityFilterId}
+            onChange={(e) => setFacilityFilterId(e.target.value)}
+            aria-label="Lọc huấn luyện viên theo cơ sở"
+            className="scms-select min-w-[200px]"
+          >
+            <option value="">Tất cả cơ sở</option>
+            {facilities.map((f) => (
+              <option key={f.id} value={f.id}>
+                {f.name}
+              </option>
+            ))}
+          </select>
+
           {isManager ? (
             <label className="inline-flex cursor-pointer items-center gap-2 rounded-[var(--scms-radius-btn)] border border-[var(--scms-border)] bg-[var(--scms-surface-alt)] px-3.5 py-2.5 text-xs font-medium text-[var(--scms-text-secondary)] transition-colors hover:border-[var(--scms-border-strong)] hover:text-[var(--scms-text)]">
               <input
@@ -398,7 +471,17 @@ export function CoachSpecializationsSection({
                       />
                     </div>
 
-                    <div className="mt-2.5 flex flex-wrap items-center gap-3 text-[11px] text-[var(--scms-text-muted)]">
+                    <div className="mt-2.5 flex flex-wrap items-center gap-2 text-[11px] text-[var(--scms-text-muted)]">
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-semibold ${
+                          coach.facilityName
+                            ? 'border-[var(--scms-info-border)] bg-[var(--scms-info-bg)] text-[var(--scms-info-text)]'
+                            : 'border-[var(--scms-warn-border)] bg-[var(--scms-warn-bg)] text-[var(--scms-warn-text)]'
+                        }`}
+                      >
+                        <Building2 className="h-3 w-3 shrink-0" />
+                        {coach.facilityName ?? 'Chưa gán cơ sở'}
+                      </span>
                       {coach.specialty ? (
                         <span className="font-medium text-[var(--scms-text-secondary)]">
                           {coach.specialty}
@@ -477,6 +560,59 @@ export function CoachSpecializationsSection({
                     />
                   </div>
 
+                  {/* Coach Facility Assignment (1 Coach = 1 Facility) */}
+                  <div className="rounded-[var(--scms-radius-card)] border border-[var(--scms-border)] bg-[var(--scms-surface-alt)] p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <p className="flex items-center gap-1.5 text-xs font-bold tracking-wider text-[var(--scms-text-secondary)] uppercase">
+                          <Building2 className="h-4 w-4 text-[var(--scms-accent-text)]" />
+                          Cơ sở trực thuộc (1 HLV = 1 cơ sở)
+                        </p>
+                        <p className="mt-0.5 text-[11px] text-[var(--scms-text-muted)]">
+                          Mỗi HLV trực thuộc cố định 1 cơ sở và chỉ dạy các bộ môn được tổ chức tại cơ sở đó.
+                        </p>
+                      </div>
+                      <StatusBadge
+                        label={assignment?.facilityName ?? 'Chưa gán cơ sở'}
+                        tone={assignment?.facilityId ? 'lime' : 'amber'}
+                        dot={false}
+                      />
+                    </div>
+
+                    {isManager ? (
+                      <div className="mt-3 flex flex-wrap items-center gap-2">
+                        <select
+                          value={draftFacilityId}
+                          onChange={(e) => setDraftFacilityId(e.target.value)}
+                          disabled={!selectedCoach.isActive || savingFacility}
+                          aria-label="Chọn cơ sở trực thuộc của huấn luyện viên"
+                          className="scms-select min-w-[220px] flex-1"
+                        >
+                          <option value="">-- Chọn cơ sở trực thuộc --</option>
+                          {facilities.map((f) => (
+                            <option key={f.id} value={f.id}>
+                              {f.name}
+                            </option>
+                          ))}
+                        </select>
+                        <Button
+                          variant="primary"
+                          size="sm"
+                          disabled={
+                            !selectedCoach.isActive ||
+                            !draftFacilityId ||
+                            draftFacilityId === (assignment?.facilityId ?? '')
+                          }
+                          loading={savingFacility}
+                          onClick={() => void handleSaveFacility()}
+                          leftIcon={<Save className="h-3.5 w-3.5" />}
+                        >
+                          Lưu cơ sở
+                        </Button>
+                      </div>
+                    ) : null}
+                  </div>
+
                   {isManager ? (
                     <div className="space-y-4">
                       <div>
@@ -484,9 +620,16 @@ export function CoachSpecializationsSection({
                           Chọn các bộ môn HLV được phép giảng dạy
                         </p>
                         <p className="mt-0.5 text-xs text-[var(--scms-text-muted)]">
-                          Hệ thống sẽ chặn gỡ bộ môn nếu HLV vẫn còn lớp học sắp diễn ra ở bộ môn đó.
+                          Chỉ chọn được bộ môn đang mở tại cơ sở trực thuộc của HLV. Hệ thống chặn gỡ bộ môn nếu HLV vẫn còn lớp học sắp diễn ra.
                         </p>
                       </div>
+
+                      {!assignment?.facilityId ? (
+                        <AlertBanner
+                          variant="info"
+                          message="Vui lòng gán cơ sở trực thuộc cho huấn luyện viên ở mục phía trên trước khi phân công bộ môn."
+                        />
+                      ) : null}
 
                       {!selectedCoach.isActive ? (
                         <AlertBanner
@@ -508,11 +651,20 @@ export function CoachSpecializationsSection({
                       <div className="grid gap-2.5 sm:grid-cols-2">
                         {sports.map((sport) => {
                           const checked = draftSportIds.includes(sport.id);
+                          const isOfferedAtFacility =
+                            !assignment?.facilityId
+                              ? false
+                              : facilityOfferedSportIds === null || facilityOfferedSportIds.has(sport.id);
+                          const canToggle =
+                            isCoachLoaded &&
+                            selectedCoach.isActive &&
+                            !saving &&
+                            (isOfferedAtFacility || checked);
                           return (
                             <button
                               key={sport.id}
                               type="button"
-                              disabled={!isCoachLoaded || !selectedCoach.isActive || saving}
+                              disabled={!canToggle}
                               onClick={() => toggleDraftSport(sport.id)}
                               className={`flex items-center justify-between gap-3 rounded-[var(--scms-radius-btn)] border px-3.5 py-3 text-left transition-all disabled:cursor-not-allowed disabled:opacity-50 ${
                                 checked
@@ -522,7 +674,11 @@ export function CoachSpecializationsSection({
                             >
                               <div className="min-w-0">
                                 <p className="truncate text-sm font-semibold">{sport.name}</p>
-                                {sport.description ? (
+                                {!isOfferedAtFacility && assignment?.facilityId ? (
+                                  <p className="mt-0.5 text-[11px] text-[var(--scms-warn-text)]">
+                                    Chưa mở tại {assignment.facilityName ?? 'cơ sở này'}
+                                  </p>
+                                ) : sport.description ? (
                                   <p className="mt-0.5 line-clamp-1 text-[11px] text-[var(--scms-text-muted)]">
                                     {sport.description}
                                   </p>

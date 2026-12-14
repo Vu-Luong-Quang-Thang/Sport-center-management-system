@@ -60,13 +60,18 @@ public sealed class SportService(
             throw new ConflictException($"Bộ môn '{name}' đã tồn tại.");
         }
 
+        var requiresPrivate = request.RequiresPrivateClass ?? false;
+        var supportsPrivate = requiresPrivate || (request.SupportsPrivateClass ?? false);
+
         var sport = new Sport
         {
             Id = Guid.NewGuid(),
             Name = name,
             Description = NormalizeOptional(request.Description),
             ImageUrl = NormalizeOptional(request.ImageUrl),
-            Status = request.IsActive ?? true
+            Status = request.IsActive ?? true,
+            SupportsPrivateClass = supportsPrivate,
+            RequiresPrivateClass = requiresPrivate
         };
 
         await sports.AddAsync(sport, cancellationToken);
@@ -96,10 +101,15 @@ public sealed class SportService(
             await EnsureNoFutureActiveClassesAsync(id, cancellationToken);
         }
 
+        var requiresPrivate = request.RequiresPrivateClass ?? sport.RequiresPrivateClass;
+        var supportsPrivate = requiresPrivate || (request.SupportsPrivateClass ?? sport.SupportsPrivateClass);
+
         sport.Name = name;
         sport.Description = NormalizeOptional(request.Description);
         sport.ImageUrl = NormalizeOptional(request.ImageUrl);
         sport.Status = nextStatus;
+        sport.SupportsPrivateClass = supportsPrivate;
+        sport.RequiresPrivateClass = requiresPrivate;
 
         await sports.SaveChangesAsync(cancellationToken);
         return Map(sport);
@@ -197,5 +207,7 @@ public sealed class SportService(
         sport.Name,
         sport.Description,
         sport.ImageUrl,
-        sport.Status);
+        sport.Status,
+        sport.SupportsPrivateClass,
+        sport.RequiresPrivateClass);
 }

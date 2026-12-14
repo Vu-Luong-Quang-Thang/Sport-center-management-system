@@ -11,6 +11,7 @@ public static partial class DependencyInjection
     {
         services.AddScoped<ISportRepository, SportRepository>();
         services.AddScoped<IFacilityRepository, FacilityRepository>();
+        services.AddScoped<IFacilityCatalogRepository, FacilityCatalogRepository>();
         services.AddScoped<ICoachSportRepository, CoachSportRepository>();
         return services;
     }
