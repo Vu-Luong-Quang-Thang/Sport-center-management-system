@@ -163,7 +163,7 @@ public sealed class PersonalScheduleReaderTests
     }
 
     [Fact]
-    public async Task GetCoachScheduleAsync_KeepsCancelledClassVisibleAndMarked()
+    public async Task CoachAndManagerSchedules_ExcludeCancelledClass()
     {
         await using var db = CreateDbContext();
         var coachId = Guid.NewGuid();
@@ -172,11 +172,12 @@ public sealed class PersonalScheduleReaderTests
         db.Classes.Add(cancelledClass);
         await db.SaveChangesAsync();
 
-        var entry = Assert.Single(await new PersonalScheduleReader(db)
-            .GetCoachScheduleAsync(coachId, CancellationToken.None));
+        var reader = new PersonalScheduleReader(db);
+        var coachSchedule = await reader.GetCoachScheduleAsync(coachId, CancellationToken.None);
+        var managerSchedule = await reader.GetManagerScheduleAsync(CancellationToken.None);
 
-        Assert.Equal(cancelledClass.Id, entry.ClassId);
-        Assert.True(entry.IsCancelled);
+        Assert.Empty(coachSchedule);
+        Assert.Empty(managerSchedule);
     }
 
     private static SmartGymDbContext CreateDbContext()

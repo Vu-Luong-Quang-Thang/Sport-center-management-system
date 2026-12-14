@@ -68,6 +68,7 @@ public sealed class PersonalScheduleReader(SmartGymDbContext db) : IPersonalSche
     {
         var rows = await db.Classes.AsNoTracking()
             .Where(x => x.CoachId == coachId &&
+                        x.Status &&
                         x.ApprovalStatus.ToLower() == "approved")
             .OrderBy(x => x.ScheduleTime)
             .Select(x => new
@@ -114,6 +115,7 @@ public sealed class PersonalScheduleReader(SmartGymDbContext db) : IPersonalSche
     public async Task<IReadOnlyList<ScheduleEntry>> GetManagerScheduleAsync(CancellationToken cancellationToken)
     {
         var rows = await db.Classes.AsNoTracking()
+            .Where(x => x.Status)
             .OrderBy(x => x.ScheduleTime)
             .Select(x => new
             {
