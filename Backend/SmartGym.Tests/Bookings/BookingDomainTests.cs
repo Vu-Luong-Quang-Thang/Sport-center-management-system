@@ -47,6 +47,20 @@ public sealed class BookingDomainTests
     }
 
     [Fact]
+    public void GroupClass_ReserveSeatWithin_ReturnsVietnameseMessageWhenFull()
+    {
+        var groupClass = CreateClass(capacity: 15);
+        for (var index = 0; index < 10; index++)
+            groupClass.ReserveSeatWithin(roomMaxCapacity: 10);
+
+        var exception = Assert.Throws<InvalidOperationException>(
+            () => groupClass.ReserveSeatWithin(roomMaxCapacity: 10));
+
+        Assert.Equal("Lớp học hoặc phòng được chỉ định không còn chỗ trống.", exception.Message);
+        Assert.Equal(10, groupClass.CurrentEnrolled);
+    }
+
+    [Fact]
     public void CancelledBooking_DoesNotOccupySeat()
     {
         var booking = new ClassBooking(

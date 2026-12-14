@@ -65,7 +65,7 @@ public sealed partial class GroupClass
     public void ReserveSeatWithin(int? roomMaxCapacity)
     {
         if (!HasAvailableSeatWithin(roomMaxCapacity))
-            throw new InvalidOperationException("The class or assigned room has no available seats.");
+            throw new InvalidOperationException("Lớp học hoặc phòng được chỉ định không còn chỗ trống.");
         CurrentEnrolled++;
     }
 
