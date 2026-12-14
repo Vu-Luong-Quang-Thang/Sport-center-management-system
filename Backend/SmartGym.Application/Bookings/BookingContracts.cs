@@ -29,9 +29,16 @@ public sealed record ScheduleEntry(
     Guid? SportId,
     Guid? CoachId,
     Guid? FacilityId,
+    Guid? RoomId,
+    Guid? SeriesId,
+    int? SessionNumber,
+    string ClassType,
     string ClassName,
+    string? RoomName,
+    int? RoomMaxCapacity,
     DateTimeOffset StartsAt,
     DateTimeOffset EndsAt,
+    bool IsCancelled,
     BookingStatus? BookingStatus);
 
 public sealed record ClassSportLookup(Guid? SportId);

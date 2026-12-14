@@ -130,6 +130,19 @@ public sealed class SchedulingReferenceReader(SmartGymDbContext db) : ISchedulin
             coachIds,
             cancellationToken);
 
+    public async Task<IReadOnlyDictionary<Guid, RoomReference>> GetRoomsAsync(
+        IReadOnlyCollection<Guid> roomIds,
+        CancellationToken cancellationToken = default)
+    {
+        if (roomIds.Count == 0)
+            return new Dictionary<Guid, RoomReference>();
+
+        return await db.Rooms.AsNoTracking()
+            .Where(room => room.Status && roomIds.Contains(room.Id))
+            .Select(room => new RoomReference(room.Id, room.Name, room.MaxCapacity))
+            .ToDictionaryAsync(room => room.Id, cancellationToken);
+    }
+
     public async Task<IReadOnlyList<EnrolledMemberSummary>> GetEnrolledMembersAsync(
         Guid classId,
         CancellationToken cancellationToken = default)

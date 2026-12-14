@@ -35,10 +35,42 @@ public static class BookingReportEndpoints
             var (fromUtc, toUtc) = ResolveRange(from, to);
             var data = await reader.GetAsync(fromUtc, toUtc, ct);
             var sb = new StringBuilder();
-            sb.AppendLine("from_utc,to_utc,total,pending,confirmed,waiting,cancelled,rejected,class_cancelled,occupying_seats,cancellation_rate_percent,discrepancy_classes_count");
-            sb.AppendLine(string.Create(
-                CultureInfo.InvariantCulture,
-                $"{data.FromUtc:O},{data.ToUtc:O},{data.Total},{data.Pending},{data.Confirmed},{data.Waiting},{data.Cancelled},{data.Rejected},{data.ClassCancelled},{data.OccupyingSeats},{data.CancellationRatePercent},{data.DiscrepancyClassesCount}"));
+            sb.AppendLine("record_type,from_utc,to_utc,total,pending,confirmed,waiting,cancelled,rejected,class_cancelled,occupying_seats,cancellation_rate_percent,discrepancy_classes_count,class_id,class_name,schedule_time_utc,room_id,room_name,class_capacity,room_max_capacity,effective_capacity,recorded_enrolled,occupying_bookings,waiting_bookings,cancelled_bookings,has_discrepancy");
+            var summaryRow = new string?[26];
+            summaryRow[0] = "summary";
+            summaryRow[1] = data.FromUtc.ToString("O", CultureInfo.InvariantCulture);
+            summaryRow[2] = data.ToUtc.ToString("O", CultureInfo.InvariantCulture);
+            summaryRow[3] = data.Total.ToString(CultureInfo.InvariantCulture);
+            summaryRow[4] = data.Pending.ToString(CultureInfo.InvariantCulture);
+            summaryRow[5] = data.Confirmed.ToString(CultureInfo.InvariantCulture);
+            summaryRow[6] = data.Waiting.ToString(CultureInfo.InvariantCulture);
+            summaryRow[7] = data.Cancelled.ToString(CultureInfo.InvariantCulture);
+            summaryRow[8] = data.Rejected.ToString(CultureInfo.InvariantCulture);
+            summaryRow[9] = data.ClassCancelled.ToString(CultureInfo.InvariantCulture);
+            summaryRow[10] = data.OccupyingSeats.ToString(CultureInfo.InvariantCulture);
+            summaryRow[11] = data.CancellationRatePercent.ToString(CultureInfo.InvariantCulture);
+            summaryRow[12] = data.DiscrepancyClassesCount.ToString(CultureInfo.InvariantCulture);
+            AppendCsvRow(sb, summaryRow);
+
+            foreach (var item in data.Reconciliation)
+            {
+                var reconciliationRow = new string?[26];
+                reconciliationRow[0] = "reconciliation";
+                reconciliationRow[13] = item.ClassId.ToString();
+                reconciliationRow[14] = Csv(item.ClassName);
+                reconciliationRow[15] = item.ScheduleTimeUtc.ToString("O", CultureInfo.InvariantCulture);
+                reconciliationRow[16] = item.RoomId?.ToString();
+                reconciliationRow[17] = Csv(item.RoomName);
+                reconciliationRow[18] = item.ClassCapacity.ToString(CultureInfo.InvariantCulture);
+                reconciliationRow[19] = item.RoomMaxCapacity?.ToString(CultureInfo.InvariantCulture);
+                reconciliationRow[20] = item.Capacity.ToString(CultureInfo.InvariantCulture);
+                reconciliationRow[21] = item.RecordedEnrolled.ToString(CultureInfo.InvariantCulture);
+                reconciliationRow[22] = item.OccupyingBookings.ToString(CultureInfo.InvariantCulture);
+                reconciliationRow[23] = item.WaitingBookings.ToString(CultureInfo.InvariantCulture);
+                reconciliationRow[24] = item.CancelledBookings.ToString(CultureInfo.InvariantCulture);
+                reconciliationRow[25] = item.HasDiscrepancy ? "true" : "false";
+                AppendCsvRow(sb, reconciliationRow);
+            }
             return Results.File(
                 Encoding.UTF8.GetBytes(sb.ToString()),
                 "text/csv; charset=utf-8",
@@ -50,6 +82,17 @@ public static class BookingReportEndpoints
     }
 
     private static readonly TimeSpan VietnamOffset = TimeSpan.FromHours(7);
+
+    private static string Csv(string? value)
+    {
+        if (string.IsNullOrEmpty(value))
+            return string.Empty;
+
+        return $"\"{value.Replace("\"", "\"\"")}\"";
+    }
+
+    private static void AppendCsvRow(StringBuilder builder, IEnumerable<string?> values) =>
+        builder.AppendLine(string.Join(",", values));
 
     private static (DateTime FromUtc, DateTime ToUtc) ResolveRange(string? rawFrom, string? rawTo)
     {
