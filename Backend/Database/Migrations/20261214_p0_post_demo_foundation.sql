@@ -448,4 +448,54 @@ SET level = CASE LOWER(BTRIM(level))
 END
 WHERE level IS NOT NULL AND BTRIM(level) <> '';
 
+-- -----------------------------------------------------------------------------
+-- 11. Automatic backward-compatibility triggers: keep classes.room synced
+--     whenever classes.room_id is inserted/updated or a room is renamed.
+-- -----------------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION public.fn_sync_class_room_name()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS $$
+DECLARE
+    v_room_name VARCHAR(100);
+BEGIN
+    IF NEW.room_id IS NOT NULL THEN
+        SELECT r.name INTO v_room_name
+        FROM public.rooms r
+        WHERE r.id = NEW.room_id;
+
+        IF v_room_name IS NOT NULL THEN
+            NEW.room := v_room_name;
+        END IF;
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_classes_sync_room_name ON public.classes;
+CREATE TRIGGER trg_classes_sync_room_name
+    BEFORE INSERT OR UPDATE OF room_id, room ON public.classes
+    FOR EACH ROW
+    EXECUTE FUNCTION public.fn_sync_class_room_name();
+
+CREATE OR REPLACE FUNCTION public.fn_propagate_room_rename_to_classes()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS $$
+BEGIN
+    UPDATE public.classes
+    SET room = NEW.name
+    WHERE room_id = NEW.id
+      AND room IS DISTINCT FROM NEW.name;
+    RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_rooms_sync_classes_room_name ON public.rooms;
+CREATE TRIGGER trg_rooms_sync_classes_room_name
+    AFTER UPDATE OF name ON public.rooms
+    FOR EACH ROW
+    WHEN (OLD.name IS DISTINCT FROM NEW.name)
+    EXECUTE FUNCTION public.fn_propagate_room_rename_to_classes();
+
 COMMIT;

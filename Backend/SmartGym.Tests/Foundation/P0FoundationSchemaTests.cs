@@ -162,6 +162,13 @@ public sealed class P0FoundationSchemaTests
         Assert.Equal(1, roomBoundClass.SessionNumber);
         Assert.Equal(ClassTypes.Private, roomBoundClass.ClassType);
 
+        var newRoomId = Guid.NewGuid();
+        roomBoundClass.AssignRoom(newRoomId, "  Hồ bơi VIP  ");
+        Assert.Equal(newRoomId, roomBoundClass.RoomId);
+        Assert.Equal("Hồ bơi VIP", roomBoundClass.Room);
+        Assert.Throws<DomainException>(() => roomBoundClass.AssignRoom(Guid.Empty, "Room"));
+        Assert.Throws<DomainException>(() => roomBoundClass.AssignRoom(newRoomId, "   "));
+
         Assert.Throws<DomainException>(() => GroupClass.CreateScheduled(
             sportId,
             null,
@@ -233,6 +240,8 @@ public sealed class P0FoundationSchemaTests
         Assert.Contains("ALTER TABLE public.subscriptions", sql);
         Assert.Contains("ALTER TABLE public.invoices", sql);
         Assert.Contains("ALTER TABLE public.invoice_items", sql);
+        Assert.Contains("trg_classes_sync_room_name", sql);
+        Assert.Contains("trg_rooms_sync_classes_room_name", sql);
 
         // P1 tables must NOT be created in the P0 foundation migration.
         Assert.DoesNotContain("CREATE TABLE IF NOT EXISTS public.expenses", sql);

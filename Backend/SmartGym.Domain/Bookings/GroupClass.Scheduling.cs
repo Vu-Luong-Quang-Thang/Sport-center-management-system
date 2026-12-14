@@ -135,6 +135,15 @@ public sealed partial class GroupClass
             ClassType = NormalizeClassType(classType);
     }
 
+    public void AssignRoom(Guid roomId, string roomName)
+    {
+        if (roomId == Guid.Empty)
+            throw new DomainException("RoomId is required.");
+
+        RoomId = roomId;
+        Room = NormalizeRequiredText(roomName, "Room", 100);
+    }
+
     public void CancelClass()
     {
         Status = false;

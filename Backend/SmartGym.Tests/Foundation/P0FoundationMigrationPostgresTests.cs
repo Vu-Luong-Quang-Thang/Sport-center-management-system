@@ -285,5 +285,47 @@ public sealed class P0FoundationMigrationPostgresTests : IAsyncLifetime
         Assert.Equal(InvoiceTypes.Membership, invoice.InvoiceType);
         Assert.Single(invoice.Items);
         Assert.Null(invoice.Items.Single().Description);
+
+        // Verify reverse-sync triggers: updating classes.room_id auto-syncs classes.room,
+        // and renaming a room auto-propagates to classes.room.
+        var targetRoom = rooms.First(r => r.Name == "Studio Yoga & Nhóm");
+        await using (var triggerConn = new NpgsqlConnection(_postgres.GetConnectionString()))
+        {
+            await triggerConn.OpenAsync();
+
+            await using (var updateClassCmd = triggerConn.CreateCommand())
+            {
+                updateClassCmd.CommandText = """
+                    UPDATE public.classes
+                    SET room_id = @roomId, room = 'Stale Room Text'
+                    WHERE id = '55555555-5555-5555-5555-555555555555';
+                    """;
+                updateClassCmd.Parameters.AddWithValue("roomId", targetRoom.Id);
+                await updateClassCmd.ExecuteNonQueryAsync();
+            }
+
+            var syncedRoomName = await db.Classes.AsNoTracking()
+                .Where(c => c.Id == Guid.Parse("55555555-5555-5555-5555-555555555555"))
+                .Select(c => c.Room)
+                .SingleAsync();
+            Assert.Equal("Studio Yoga & Nhóm", syncedRoomName);
+
+            await using (var renameRoomCmd = triggerConn.CreateCommand())
+            {
+                renameRoomCmd.CommandText = """
+                    UPDATE public.rooms
+                    SET name = 'Studio Yoga Tầng 2'
+                    WHERE id = @roomId;
+                    """;
+                renameRoomCmd.Parameters.AddWithValue("roomId", targetRoom.Id);
+                await renameRoomCmd.ExecuteNonQueryAsync();
+            }
+
+            var propagatedRoomName = await db.Classes.AsNoTracking()
+                .Where(c => c.Id == Guid.Parse("55555555-5555-5555-5555-555555555555"))
+                .Select(c => c.Room)
+                .SingleAsync();
+            Assert.Equal("Studio Yoga Tầng 2", propagatedRoomName);
+        }
     }
 }

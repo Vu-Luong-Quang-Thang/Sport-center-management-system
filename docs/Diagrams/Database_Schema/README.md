@@ -197,4 +197,53 @@ Tài liệu mô tả sơ đồ quan hệ thực thể (ERD) của hệ thống q
 | `SUBSCRIPTIONS` | `quantity`, `change_type` (`new` / `renew` / `upgrade` / `downgrade`), `previous_subscription_id` (FK), `credit_applied` | Hỗ trợ mua nhiều chu kỳ/tháng và khấu trừ Proration khi nâng cấp gói. |
 | `INVOICES` / `INVOICE_ITEMS` | `invoices.invoice_type`, `invoice_items.description` | Phân loại rõ nguồn hóa đơn (`membership`, `renew`, `upgrade`, `downgrade`, `single_pass`) và diễn giải dòng khấu trừ. |
 
+### Sơ đồ ERD phần mở rộng P0 (Mermaid)
+
+> Ảnh `Database_Schema.png` phía trên là bản chụp raster 29 bảng nền ban đầu (không có file nguồn `.drawio` trong repo). Sơ đồ Mermaid dưới đây mô tả đầy đủ các bảng và khóa ngoại được bổ sung ở P0 (`20261214_p0_post_demo_foundation.sql`):
+
+```mermaid
+erDiagram
+    FACILITIES ||--o{ ROOMS : "owns (facility_id)"
+    FACILITIES ||--o{ FACILITY_SPORTS : "offers"
+    SPORTS ||--o{ FACILITY_SPORTS : "offered_at"
+    ROOMS ||--o{ ROOM_SPORTS : "supports"
+    SPORTS ||--o{ ROOM_SPORTS : "allowed_in"
+    SPORTS ||--o{ ROOMS : "dedicated_sport (sport_id?)"
+    FACILITIES ||--o{ COACHES : "employs (1 coach = 1 facility)"
+    ROOMS ||--o{ CLASSES : "hosts (room_id, triggers sync room)"
+    PACKAGES ||--o{ SUBSCRIPTIONS : "tier_rank / facility_scope"
+    SUBSCRIPTIONS ||--o{ SUBSCRIPTIONS : "previous_subscription_id"
+    SUBSCRIPTIONS ||--o{ INVOICES : "invoice_type"
+    INVOICES ||--o{ INVOICE_ITEMS : "description"
+
+    FACILITY_SPORTS {
+        uuid id PK
+        uuid facility_id FK
+        uuid sport_id FK
+        boolean status
+        timestamptz created_at
+    }
+
+    ROOMS {
+        uuid id PK
+        uuid facility_id FK
+        uuid sport_id FK "nullable"
+        varchar name
+        int max_capacity
+        varchar room_type
+        boolean status
+        timestamptz created_at
+    }
+
+    ROOM_SPORTS {
+        uuid id PK
+        uuid room_id FK
+        uuid sport_id FK
+    }
+```
+
+### Đồng bộ ngược `classes.room` ↔ `classes.room_id`
+- Trigger `trg_classes_sync_room_name` (`BEFORE INSERT OR UPDATE OF room_id, room ON public.classes`): tự động gán `classes.room = rooms.name` mỗi khi `room_id` có giá trị.
+- Trigger `trg_rooms_sync_classes_room_name` (`AFTER UPDATE OF name ON public.rooms`): tự động cập nhật `classes.room` của các lớp tham chiếu khi đổi tên phòng.
+
 > Các bảng/cột P1 như `expenses`, `refunds`, `class_series`, `classes.price` / `class_fee` chưa thêm ở migration P0 này.
