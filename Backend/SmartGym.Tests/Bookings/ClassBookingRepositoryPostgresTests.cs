@@ -23,6 +23,12 @@ public sealed class ClassBookingRepositoryPostgresTests : IAsyncLifetime
         await connection.OpenAsync();
         await using var command = connection.CreateCommand();
         command.CommandText = """
+            CREATE TABLE rooms (
+                id uuid PRIMARY KEY,
+                max_capacity integer NOT NULL,
+                status boolean NOT NULL DEFAULT TRUE
+            );
+
             CREATE TABLE classes (
                 id uuid PRIMARY KEY,
                 sport_id uuid NULL,
@@ -129,6 +135,30 @@ public sealed class ClassBookingRepositoryPostgresTests : IAsyncLifetime
     }
 
     [DockerFact]
+    public async Task ConcurrentBooking_UsesRoomCapacityWhenItIsLowerThanClassCapacity()
+    {
+        var classId = Guid.NewGuid();
+        var roomId = Guid.NewGuid();
+        var members = Enumerable.Range(0, 4).Select(_ => Guid.NewGuid()).ToArray();
+        await SeedClassAsync(classId, capacity: 4, roomId: roomId, roomMaxCapacity: 2);
+
+        var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var bookingTasks = members.Select(async memberId =>
+        {
+            await start.Task;
+            await using var db = CreateDbContext();
+            return await new ClassBookingRepository(db, new AlwaysActiveMembershipAccessReader())
+                .BookAsync(memberId, classId, subscriptionId: null, CancellationToken.None);
+        }).ToArray();
+
+        start.SetResult();
+        var results = await Task.WhenAll(bookingTasks);
+
+        Assert.Equal(2, results.Count(x => x.Outcome == BookingOutcome.Confirmed));
+        Assert.Equal(2, results.Count(x => x.Outcome == BookingOutcome.Waitlisted));
+    }
+
+    [DockerFact]
     public async Task CancelAsync_RejectsClassThatAlreadyStarted()
     {
         var classId = Guid.NewGuid();
@@ -231,10 +261,20 @@ public sealed class ClassBookingRepositoryPostgresTests : IAsyncLifetime
         return new SmartGymDbContext(options);
     }
 
-    private async Task SeedClassAsync(Guid classId, int capacity)
+    private async Task SeedClassAsync(
+        Guid classId,
+        int capacity,
+        Guid? roomId = null,
+        int? roomMaxCapacity = null)
     {
         await using var db = CreateDbContext();
-        db.Classes.Add(new GroupClass(
+        if (roomId.HasValue)
+        {
+            await db.Database.ExecuteSqlInterpolatedAsync(
+                $"INSERT INTO rooms (id, max_capacity, status) VALUES ({roomId.Value}, {roomMaxCapacity ?? capacity}, TRUE)");
+        }
+
+        var groupClass = new GroupClass(
             classId,
             sportId: Guid.NewGuid(),
             coachId: null,
@@ -242,7 +282,11 @@ public sealed class ClassBookingRepositoryPostgresTests : IAsyncLifetime
             className: "Concurrent booking test",
             scheduleTime: DateTimeOffset.UtcNow.AddDays(7),
             durationMinutes: 60,
-            capacity));
+            capacity);
+        if (roomId.HasValue)
+            groupClass.AssignRoom(roomId.Value, "Test room");
+
+        db.Classes.Add(groupClass);
         await db.SaveChangesAsync();
     }
 
