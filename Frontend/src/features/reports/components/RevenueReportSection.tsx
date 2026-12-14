@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowUpRight,
   BarChart3,
+  Calculator,
   Download,
   FileText,
   RefreshCw,
@@ -277,6 +279,9 @@ export function RevenueReportSection({
 
   const packagesList = report?.byPackage ?? [];
   const sportsList = report?.bySport ?? [];
+  const billingCycles = report?.byBillingCycle ?? [];
+  const planChanges = report?.planChanges;
+  const grossRevenue = (report?.summary.totalRevenue ?? 0) + (report?.summary.totalDiscountGiven ?? 0);
 
   return (
     <div className="space-y-5">
@@ -821,6 +826,128 @@ export function RevenueReportSection({
               )}
             </SectionCard>
           </div>
+
+          {/* Row 3 — Billing Cycle Breakdown (Monthly / Multi-Month / Yearly) + Plan Changes (Upgrade & Renewal) */}
+          <div className="grid gap-5 xl:grid-cols-3">
+            <SectionCard
+              className="xl:col-span-2"
+              title="Phân bổ Gói Tháng / Nhiều tháng / Gói Năm"
+              subtitle="Cơ cấu lượt đăng ký và doanh thu thực thu theo chu kỳ thanh toán trong kỳ"
+            >
+              {billingCycles.length === 0 ? (
+                <p className="text-sm text-[var(--scms-text-muted)]">
+                  Chưa có dữ liệu phân bổ chu kỳ gói tập trong kỳ này.
+                </p>
+              ) : (
+                <div className="grid gap-3 sm:grid-cols-3">
+                  {billingCycles.map((cycle, idx) => (
+                    <div
+                      key={cycle.cycleKey}
+                      className="flex flex-col justify-between gap-2.5 rounded-[var(--scms-radius-card)] border border-[var(--scms-border)] bg-[var(--scms-surface-alt)] p-4"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-bold text-[var(--scms-text)]">
+                          {cycle.displayName}
+                        </span>
+                        <span className="text-xs font-extrabold text-[var(--scms-accent-text)] tabular-nums">
+                          {formatPercent(cycle.sharePercent)}
+                        </span>
+                      </div>
+                      <p className="font-display text-xl font-extrabold text-[var(--scms-text)] tabular-nums">
+                        {formatVndExact(cycle.revenue)}
+                      </p>
+                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--scms-border)]">
+                        <div
+                          style={{
+                            width: `${Math.min(100, cycle.sharePercent)}%`,
+                            background: SMARTGYM_CHART_COLORS[idx % SMARTGYM_CHART_COLORS.length],
+                          }}
+                          className="h-full rounded-full transition-all"
+                        />
+                      </div>
+                      <p className="text-[11px] text-[var(--scms-text-muted)] tabular-nums">
+                        {formatInteger(cycle.subscriptionCount)} gói ·{' '}
+                        {formatInteger(cycle.distinctMembers)} hội viên
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </SectionCard>
+
+            <SectionCard
+              title="Thống kê Nâng cấp & Gia hạn"
+              subtitle="Phân loại giao dịch hoàn tất theo loại chuyển đổi gói"
+              actions={<ArrowUpRight className="h-4 w-4 text-[var(--scms-accent-text)]" />}
+            >
+              {!planChanges ? (
+                <p className="text-sm text-[var(--scms-text-muted)]">
+                  Chưa có dữ liệu chuyển đổi gói tập.
+                </p>
+              ) : (
+                <div className="space-y-3">
+                  <div className="grid grid-cols-3 gap-2 text-center">
+                    <div className="rounded-[var(--scms-radius-card)] border border-[var(--scms-border)] bg-[var(--scms-surface-alt)] p-3">
+                      <p className="text-[11px] text-[var(--scms-text-muted)]">Gói mới</p>
+                      <p className="mt-1 font-display text-xl font-extrabold text-[var(--scms-text)] tabular-nums">
+                        {formatInteger(planChanges.newSubscriptionsCount)}
+                      </p>
+                    </div>
+                    <div className="rounded-[var(--scms-radius-card)] border border-[var(--scms-border)] bg-[var(--scms-surface-alt)] p-3">
+                      <p className="text-[11px] text-[var(--scms-text-muted)]">Gia hạn</p>
+                      <p className="mt-1 font-display text-xl font-extrabold text-[var(--scms-info-text)] tabular-nums">
+                        {formatInteger(planChanges.renewalsCount)}
+                      </p>
+                    </div>
+                    <div className="rounded-[var(--scms-radius-card)] border border-[var(--scms-accent-border)] bg-[var(--scms-accent-bg)] p-3">
+                      <p className="text-[11px] font-semibold text-[var(--scms-accent-text)]">
+                        Nâng cấp
+                      </p>
+                      <p className="mt-1 font-display text-xl font-extrabold text-[var(--scms-text)] tabular-nums">
+                        {formatInteger(planChanges.upgradesCount)}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-between rounded-[var(--scms-radius-card)] border border-[var(--scms-accent-border)] bg-[var(--scms-accent-bg)] px-3.5 py-2.5 text-xs">
+                    <span className="font-semibold text-[var(--scms-accent-text)]">
+                      Doanh thu từ nâng cấp gói
+                    </span>
+                    <span className="font-extrabold text-[var(--scms-text)] tabular-nums">
+                      {formatVndExact(planChanges.upgradeRevenue)}
+                    </span>
+                  </div>
+                </div>
+              )}
+            </SectionCard>
+          </div>
+
+          {/* Row 4 — Accounting & Cash-Flow Model Info Card */}
+          <SectionCard>
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--scms-radius-btn)] border border-[var(--scms-accent-border)] bg-[var(--scms-accent-bg)] text-[var(--scms-accent-text)]">
+                <Calculator className="h-4 w-4" aria-hidden="true" />
+              </div>
+              <div className="min-w-0 flex-1 space-y-1.5">
+                <h3 className="text-sm font-bold text-[var(--scms-text)]">
+                  Mô hình Kế toán &amp; Dòng tiền
+                </h3>
+                <p className="text-xs leading-relaxed text-[var(--scms-text-secondary)]">
+                  Công thức ghi nhận thực thu trong kỳ:{' '}
+                  <strong className="text-[var(--scms-text)]">
+                    Doanh thu gộp ({formatVndExact(grossRevenue)}) − Giảm giá &amp; ưu đãi (
+                    {formatVndExact(report.summary.totalDiscountGiven)}) = Doanh thu thuần / Dòng
+                    tiền thực thu ({formatVndExact(report.summary.totalRevenue)})
+                  </strong>
+                  . Số liệu chỉ tính trên các hóa đơn đã xác nhận thanh toán thành công.
+                </p>
+                <p className="text-[11px] leading-relaxed text-[var(--scms-text-muted)]">
+                  Lưu ý: Báo cáo hiện tại phản ánh <strong>Doanh thu thuần &amp; Dòng tiền thực thu</strong>.
+                  Chỉ tiêu <strong>Lợi nhuận ròng</strong> cần tích hợp thêm phân hệ hạch toán chi phí vận
+                  hành (lương HLV, mặt bằng, điện nước, khấu hao thiết bị — giai đoạn mở rộng tiếp theo).
+                </p>
+              </div>
+            </div>
+          </SectionCard>
         </>
       )}
     </div>

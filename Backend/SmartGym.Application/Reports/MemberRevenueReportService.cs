@@ -159,6 +159,8 @@ public sealed class MemberRevenueReportService(
             .ToArray();
 
         var bySport = BuildRevenueBySport(completedCurrent, totalRevenue);
+        var byBillingCycle = BuildRevenueByBillingCycle(completedCurrent, totalRevenue);
+        var planChanges = BuildRevenuePlanChanges(completedCurrent);
 
         return new RevenueReportResponse(
             FromDate: fromDate,
@@ -170,7 +172,9 @@ public sealed class MemberRevenueReportService(
             Timeline: timeline,
             ByPaymentMethod: byPaymentMethod,
             ByPackage: byPackage,
-            BySport: bySport);
+            BySport: bySport,
+            ByBillingCycle: byBillingCycle,
+            PlanChanges: planChanges);
     }
 
     public async Task<MemberReportResponse> GetMemberReportAsync(
@@ -229,6 +233,7 @@ public sealed class MemberRevenueReportService(
         var pendingCount = 0;
         var suspendedCount = 0;
         var cancelledCount = 0;
+        var upgradedCount = 0;
         var failedCount = 0;
 
         foreach (var sub in filteredSubscriptions)
@@ -250,6 +255,9 @@ public sealed class MemberRevenueReportService(
                     break;
                 case SubscriptionPaymentStatuses.Cancelled:
                     cancelledCount++;
+                    break;
+                case SubscriptionPaymentStatuses.Upgraded:
+                    upgradedCount++;
                     break;
                 default:
                     failedCount++;
@@ -351,6 +359,10 @@ public sealed class MemberRevenueReportService(
             BuildStatusItem(SubscriptionPaymentStatuses.Suspended, "Tạm ngưng", suspendedCount, totalSubCount),
             BuildStatusItem(SubscriptionPaymentStatuses.Cancelled, "Đã hủy", cancelledCount, totalSubCount),
         };
+        if (upgradedCount > 0)
+        {
+            statusItems.Add(BuildStatusItem(SubscriptionPaymentStatuses.Upgraded, "Đã nâng cấp", upgradedCount, totalSubCount));
+        }
         if (failedCount > 0)
         {
             statusItems.Add(BuildStatusItem(SubscriptionPaymentStatuses.Failed, "Thanh toán lỗi", failedCount, totalSubCount));
@@ -403,6 +415,21 @@ public sealed class MemberRevenueReportService(
             })
             .ToArray();
 
+        var settledSubsInPeriod = filteredSubscriptions
+            .Where(s =>
+                IsStatus(s.PaymentStatus, SubscriptionPaymentStatuses.Completed)
+                || IsStatus(s.PaymentStatus, SubscriptionPaymentStatuses.Expired)
+                || IsStatus(s.PaymentStatus, SubscriptionPaymentStatuses.Upgraded))
+            .Where(s =>
+            {
+                var ts = EnsureUtc(s.PaidAtUtc ?? s.CreatedAtUtc);
+                return ts >= periodStartUtc && ts < periodEndExclusiveUtc;
+            })
+            .ToArray();
+
+        var memberByBillingCycle = BuildMemberByBillingCycle(settledSubsInPeriod);
+        var memberPlanChanges = BuildMemberPlanChanges(settledSubsInPeriod);
+
         return new MemberReportResponse(
             FromDate: fromDate,
             ToDate: toDate,
@@ -414,7 +441,9 @@ public sealed class MemberRevenueReportService(
             GrowthTimeline: growthTimeline,
             SubscriptionStatusBreakdown: statusItems,
             ByPackage: packageGroups,
-            ExpiringSoonSubscriptions: expiringDtos);
+            ExpiringSoonSubscriptions: expiringDtos,
+            ByBillingCycle: memberByBillingCycle,
+            PlanChanges: memberPlanChanges);
     }
 
     public async Task<ReportFileResult> ExportRevenueReportAsync(
@@ -438,6 +467,161 @@ public sealed class MemberRevenueReportService(
     }
 
     // ── Helpers ──
+
+    private static readonly (string Key, string DisplayName)[] BillingCycleBuckets =
+    [
+        ("monthly_1m", "Gói 1 tháng"),
+        ("monthly_multi", "Gói nhiều tháng (2–12 tháng)"),
+        ("yearly", "Gói năm (12 tháng)")
+    ];
+
+    private static string ClassifyBillingCycle(string? billingPeriod, int quantity, int? durationMonths)
+    {
+        if (string.Equals(billingPeriod?.Trim(), "yearly", StringComparison.OrdinalIgnoreCase))
+        {
+            return "yearly";
+        }
+
+        if (quantity > 1 || (durationMonths.HasValue && durationMonths.Value > 1))
+        {
+            return "monthly_multi";
+        }
+
+        return "monthly_1m";
+    }
+
+    private static string ResolveEffectiveChangeType(string? changeType, string? invoiceType = null)
+    {
+        var normalizedChange = SubscriptionChangeTypes.Normalize(changeType);
+        if (normalizedChange is SubscriptionChangeTypes.Upgrade or SubscriptionChangeTypes.Renew or SubscriptionChangeTypes.Downgrade)
+        {
+            return normalizedChange;
+        }
+
+        var normalizedInvoice = InvoiceTypes.Normalize(invoiceType);
+        return normalizedInvoice switch
+        {
+            InvoiceTypes.Upgrade => SubscriptionChangeTypes.Upgrade,
+            InvoiceTypes.Renew => SubscriptionChangeTypes.Renew,
+            InvoiceTypes.Downgrade => SubscriptionChangeTypes.Downgrade,
+            _ => SubscriptionChangeTypes.New
+        };
+    }
+
+    private static IReadOnlyList<BillingCycleBreakdownItem> BuildRevenueByBillingCycle(
+        IReadOnlyList<RevenueInvoiceRecord> completedInvoices,
+        decimal totalRevenue)
+    {
+        var grouped = completedInvoices
+            .Where(inv => inv.SubscriptionId.HasValue || !string.IsNullOrWhiteSpace(inv.BillingPeriod))
+            .GroupBy(inv => ClassifyBillingCycle(inv.BillingPeriod, inv.Quantity, inv.DurationMonths))
+            .ToDictionary(g => g.Key, g => g.ToArray(), StringComparer.Ordinal);
+
+        return BillingCycleBuckets
+            .Select(bucket =>
+            {
+                grouped.TryGetValue(bucket.Key, out var items);
+                items ??= [];
+                var revenue = items.Sum(x => x.TotalAmount);
+                var distinctSubs = items.Where(x => x.SubscriptionId.HasValue).Select(x => x.SubscriptionId!.Value).Distinct().Count();
+                var unlinkedCount = items.Count(x => !x.SubscriptionId.HasValue);
+                var subCount = distinctSubs + unlinkedCount;
+                var distinctMembers = items.Where(x => x.UserId.HasValue).Select(x => x.UserId!.Value).Distinct().Count();
+                return new BillingCycleBreakdownItem(
+                    CycleKey: bucket.Key,
+                    DisplayName: bucket.DisplayName,
+                    SubscriptionCount: subCount,
+                    DistinctMembers: distinctMembers,
+                    Revenue: revenue,
+                    SharePercent: ComputeSharePercent(revenue, totalRevenue));
+            })
+            .ToArray();
+    }
+
+    private static PlanChangesSummary BuildRevenuePlanChanges(IReadOnlyList<RevenueInvoiceRecord> completedInvoices)
+    {
+        var newCount = 0;
+        var renewCount = 0;
+        var upgradeCount = 0;
+        var upgradeRevenue = 0m;
+
+        foreach (var inv in completedInvoices)
+        {
+            switch (ResolveEffectiveChangeType(inv.ChangeType, inv.InvoiceType))
+            {
+                case SubscriptionChangeTypes.Upgrade:
+                    upgradeCount++;
+                    upgradeRevenue += inv.TotalAmount;
+                    break;
+                case SubscriptionChangeTypes.Renew:
+                    renewCount++;
+                    break;
+                case SubscriptionChangeTypes.Downgrade:
+                    break;
+                default:
+                    newCount++;
+                    break;
+            }
+        }
+
+        return new PlanChangesSummary(newCount, renewCount, upgradeCount, upgradeRevenue);
+    }
+
+    private static IReadOnlyList<BillingCycleBreakdownItem> BuildMemberByBillingCycle(
+        IReadOnlyList<MemberSubscriptionRecord> settledSubs)
+    {
+        var totalSubs = settledSubs.Count;
+        var grouped = settledSubs
+            .GroupBy(s => ClassifyBillingCycle(s.BillingPeriod, s.Quantity, s.DurationMonths))
+            .ToDictionary(g => g.Key, g => g.ToArray(), StringComparer.Ordinal);
+
+        return BillingCycleBuckets
+            .Select(bucket =>
+            {
+                grouped.TryGetValue(bucket.Key, out var items);
+                items ??= [];
+                var count = items.Length;
+                var distinctMembers = items.Select(x => x.UserId).Distinct().Count();
+                var revenue = items.Sum(x => x.TotalAmount);
+                return new BillingCycleBreakdownItem(
+                    CycleKey: bucket.Key,
+                    DisplayName: bucket.DisplayName,
+                    SubscriptionCount: count,
+                    DistinctMembers: distinctMembers,
+                    Revenue: revenue,
+                    SharePercent: ComputeSharePercent(count, totalSubs));
+            })
+            .ToArray();
+    }
+
+    private static PlanChangesSummary BuildMemberPlanChanges(IReadOnlyList<MemberSubscriptionRecord> settledSubs)
+    {
+        var newCount = 0;
+        var renewCount = 0;
+        var upgradeCount = 0;
+        var upgradeRevenue = 0m;
+
+        foreach (var sub in settledSubs)
+        {
+            switch (ResolveEffectiveChangeType(sub.ChangeType))
+            {
+                case SubscriptionChangeTypes.Upgrade:
+                    upgradeCount++;
+                    upgradeRevenue += sub.TotalAmount;
+                    break;
+                case SubscriptionChangeTypes.Renew:
+                    renewCount++;
+                    break;
+                case SubscriptionChangeTypes.Downgrade:
+                    break;
+                default:
+                    newCount++;
+                    break;
+            }
+        }
+
+        return new PlanChangesSummary(newCount, renewCount, upgradeCount, upgradeRevenue);
+    }
 
     private static IReadOnlyList<RevenueBySportItem> BuildRevenueBySport(
         IReadOnlyList<RevenueInvoiceRecord> completedInvoices,
@@ -562,6 +746,8 @@ public sealed class MemberRevenueReportService(
             return SubscriptionPaymentStatuses.Suspended;
         if (IsStatus(sub.PaymentStatus, SubscriptionPaymentStatuses.Cancelled))
             return SubscriptionPaymentStatuses.Cancelled;
+        if (IsStatus(sub.PaymentStatus, SubscriptionPaymentStatuses.Upgraded))
+            return SubscriptionPaymentStatuses.Upgraded;
 
         return SubscriptionPaymentStatuses.Failed;
     }

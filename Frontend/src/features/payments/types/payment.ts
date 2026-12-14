@@ -25,6 +25,7 @@ export interface InvoiceItem {
   memberName: string | null;
   memberCode: string | null;
   packageName: string | null;
+  invoiceType?: string;
 }
 
 export interface PendingSubscriptionItem {
@@ -127,6 +128,25 @@ export function getPaymentMethodLabel(method: string | null | undefined): string
       return 'Chuyển khoản / VNPay';
     default:
       return 'Chưa chọn';
+  }
+}
+
+export function getInvoiceTypeMeta(invoiceType: string | null | undefined): {
+  label: string;
+  tone: 'lime' | 'sky' | 'amber' | 'slate';
+} {
+  switch (invoiceType?.toLowerCase()) {
+    case 'upgrade':
+      return { label: 'Nâng cấp', tone: 'lime' };
+    case 'renew':
+      return { label: 'Gia hạn', tone: 'sky' };
+    case 'downgrade':
+      return { label: 'Hạ cấp', tone: 'amber' };
+    case 'single_pass':
+      return { label: 'Vé lẻ', tone: 'slate' };
+    case 'membership':
+    default:
+      return { label: 'Gói mới', tone: 'slate' };
   }
 }
 

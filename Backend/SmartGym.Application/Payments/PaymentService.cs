@@ -31,13 +31,15 @@ public sealed class PaymentService(IPaymentRepository repository, ICurrentUserSe
         }
 
         var nowUtc = DateTime.UtcNow;
-        var invoiceType = subscription.ChangeType switch
-        {
-            SubscriptionChangeTypes.Renew => InvoiceTypes.Renew,
-            SubscriptionChangeTypes.Upgrade => InvoiceTypes.Upgrade,
-            SubscriptionChangeTypes.Downgrade => InvoiceTypes.Downgrade,
-            _ => InvoiceTypes.Membership
-        };
+        var invoiceType = ResolveInvoiceType(subscription.ChangeType);
+        var subscriptionQuantity = Math.Max(1, subscription.Quantity);
+        var lineQuantity = string.Equals(invoiceType, InvoiceTypes.Upgrade, StringComparison.OrdinalIgnoreCase)
+            ? 1
+            : subscriptionQuantity;
+        var unitPrice = lineQuantity > 1
+            ? Math.Round(subscription.TotalAmount / lineQuantity, 2, MidpointRounding.AwayFromZero)
+            : subscription.TotalAmount;
+        var lineDescription = BuildLineDescription(subscription, subscriptionQuantity);
         var invoice = new Invoice(
             Guid.NewGuid(),
             subscription.UserId,
@@ -48,14 +50,12 @@ public sealed class PaymentService(IPaymentRepository repository, ICurrentUserSe
             facilityId: subscription.FacilityId,
             invoiceType: invoiceType);
 
-        var description = subscription.ChangeType == SubscriptionChangeTypes.Upgrade
-            ? $"Nâng cấp {subscription.Package?.Name ?? "gói tập"}: giá gói mới {subscription.TotalAmount + subscription.CreditApplied:N0} - giá trị còn lại {subscription.CreditApplied:N0}"
-            : $"{subscription.Package?.Name ?? "Gói tập"} - {subscription.BillingPeriod ?? "membership"} × {subscription.Quantity}";
-        var lineQuantity = subscription.ChangeType == SubscriptionChangeTypes.Upgrade ? 1 : subscription.Quantity;
-        var lineUnitPrice = lineQuantity == 1
-            ? subscription.TotalAmount
-            : subscription.TotalAmount / lineQuantity;
-        var lineItem = new InvoiceLineItem(Guid.NewGuid(), invoice.Id, lineQuantity, lineUnitPrice, description);
+        var lineItem = new InvoiceLineItem(
+            Guid.NewGuid(),
+            invoice.Id,
+            quantity: lineQuantity,
+            unitPrice: unitPrice,
+            description: lineDescription);
         var audit = new AuditLog
         {
             ActorId = actorId,
@@ -65,6 +65,7 @@ public sealed class PaymentService(IPaymentRepository repository, ICurrentUserSe
             NewValue = JsonSerializer.Serialize(new
             {
                 invoice.InvoiceNumber,
+                invoice.InvoiceType,
                 invoice.SubscriptionId,
                 invoice.UserId,
                 invoice.TotalAmount,
@@ -256,6 +257,34 @@ public sealed class PaymentService(IPaymentRepository repository, ICurrentUserSe
         };
     }
 
+    private static string ResolveInvoiceType(string? changeType) =>
+        SubscriptionChangeTypes.Normalize(changeType) switch
+        {
+            SubscriptionChangeTypes.Upgrade => InvoiceTypes.Upgrade,
+            SubscriptionChangeTypes.Renew => InvoiceTypes.Renew,
+            SubscriptionChangeTypes.Downgrade => InvoiceTypes.Downgrade,
+            _ => InvoiceTypes.Membership
+        };
+
+    private static string BuildLineDescription(Subscription subscription, int quantity)
+    {
+        var pkgName = !string.IsNullOrWhiteSpace(subscription.Package?.Name)
+            ? subscription.Package.Name.Trim()
+            : !string.IsNullOrWhiteSpace(subscription.PackageId)
+                ? subscription.PackageId.Trim()
+                : "Gói hội viên";
+
+        var periodLabel = string.Equals(subscription.BillingPeriod, "yearly", StringComparison.OrdinalIgnoreCase)
+            ? "Gói năm"
+            : "Gói tháng";
+
+        var description = string.Equals(subscription.ChangeType, SubscriptionChangeTypes.Upgrade, StringComparison.OrdinalIgnoreCase)
+            ? $"Nâng cấp {pkgName} ({periodLabel} × {quantity}): giá gói mới {subscription.TotalAmount + subscription.CreditApplied:N0} đ - giá trị còn lại {subscription.CreditApplied:N0} đ"
+            : $"Gói {pkgName} ({periodLabel} × {quantity})";
+
+        return description.Length <= 300 ? description : description[..300];
+    }
+
     private static InvoiceItem Map(
         Invoice invoice,
         string? memberName = null,
@@ -275,5 +304,6 @@ public sealed class PaymentService(IPaymentRepository repository, ICurrentUserSe
         invoice.Note,
         memberName,
         memberCode,
-        packageName);
+        packageName,
+        invoice.InvoiceType);
 }

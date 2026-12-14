@@ -233,12 +233,18 @@ public sealed class PaymentRepository(SmartGymDbContext db) : IPaymentRepository
             Subscription? previousSubscription = null;
             if (string.Equals(subscription.ChangeType, SubscriptionChangeTypes.Upgrade, StringComparison.OrdinalIgnoreCase))
             {
-                if (subscription.PreviousSubscriptionId is not { } previousId)
+                if (subscription.PreviousSubscriptionId is not { } previousId || previousId == Guid.Empty)
                     throw new ConflictException("Đăng ký nâng cấp thiếu liên kết tới gói cũ.");
 
-                previousSubscription = await db.Subscriptions
-                    .SingleOrDefaultAsync(x => x.Id == previousId && x.UserId == subscription.UserId, ct)
-                    ?? throw new ConflictException("Không tìm thấy đăng ký gốc của yêu cầu nâng cấp.");
+                previousSubscription = isRelational
+                    ? await db.Subscriptions
+                        .FromSqlInterpolated($"SELECT * FROM public.subscriptions WHERE id = {previousId} FOR UPDATE")
+                        .SingleOrDefaultAsync(ct)
+                    : await db.Subscriptions
+                        .SingleOrDefaultAsync(x => x.Id == previousId, ct);
+
+                if (previousSubscription is null || previousSubscription.UserId != subscription.UserId)
+                    throw new ConflictException("Không tìm thấy đăng ký gốc của yêu cầu nâng cấp hoặc gói cũ không thuộc hội viên này.");
 
                 var today = CenterTime.ToLocal(DateTime.SpecifyKind(utcNow, DateTimeKind.Utc)).Date;
                 if (!string.Equals(previousSubscription.PaymentStatus, SubscriptionPaymentStatuses.Completed, StringComparison.OrdinalIgnoreCase)
@@ -302,6 +308,7 @@ public sealed class PaymentRepository(SmartGymDbContext db) : IPaymentRepository
                     ? previousSubscription.StartDate.Date
                     : dayBeforeUpgrade;
                 previousSubscription.AutoRenew = false;
+
                 db.AuditLogs.Add(new AuditLog
                 {
                     ActorId = collectorId ?? invoice.UserId
@@ -315,7 +322,8 @@ public sealed class PaymentRepository(SmartGymDbContext db) : IPaymentRepository
                         paymentStatus = previousSubscription.PaymentStatus,
                         endDate = previousSubscription.EndDate,
                         autoRenew = previousSubscription.AutoRenew,
-                        replacedBySubscriptionId = subscription.Id
+                        replacedBySubscriptionId = subscription.Id,
+                        invoiceId = invoice.Id
                     })
                 });
             }
@@ -472,7 +480,8 @@ public sealed class PaymentRepository(SmartGymDbContext db) : IPaymentRepository
                 inv.Note,
                 memberName,
                 memberCode,
-                packageName);
+                packageName,
+                inv.InvoiceType);
         }).ToArray();
     }
 }

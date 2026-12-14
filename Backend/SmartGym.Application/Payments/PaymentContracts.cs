@@ -29,7 +29,8 @@ public sealed record InvoiceItem(
     string? Note,
     string? MemberName = null,
     string? MemberCode = null,
-    string? PackageName = null);
+    string? PackageName = null,
+    string InvoiceType = "membership");
 
 public sealed record PendingSubscriptionItem(
     Guid SubscriptionId,

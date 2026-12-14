@@ -37,7 +37,7 @@ public sealed class MemberRevenueReportExporterTests
             .Select(e => e.Attribute("name")?.Value ?? string.Empty)
             .ToArray();
 
-        Assert.Equal(["Tong quan", "Theo thoi gian", "Phuong thuc TT", "Theo goi tap", "Theo bo mon"], sheetNames);
+        Assert.Equal(["Tong quan", "Theo thoi gian", "Phuong thuc TT", "Theo goi tap", "Theo bo mon", "Theo chu ky"], sheetNames);
 
         using var sheet1Stream = zip.GetEntry("xl/worksheets/sheet1.xml")!.Open();
         var sheet1Xml = new StreamReader(sheet1Stream, Encoding.UTF8).ReadToEnd();
