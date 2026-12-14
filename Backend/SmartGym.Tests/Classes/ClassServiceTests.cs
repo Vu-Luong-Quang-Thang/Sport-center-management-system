@@ -114,6 +114,8 @@ public sealed class ClassServiceTests
 
         var row = Assert.Single(await fixture.Service.GetAvailableClassesAsync(new ClassQueryFilter()));
 
+        Assert.Equal(20, row.ConfiguredCapacity);
+        Assert.Equal(10, row.Capacity);
         Assert.Equal(10, row.EffectiveCapacity);
         Assert.Equal(0, row.AvailableSpots);
     }
