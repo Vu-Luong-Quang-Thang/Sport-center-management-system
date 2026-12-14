@@ -28,6 +28,23 @@ public sealed class SubscriptionServiceTests
         Assert.Single(repository.Items[0].Sports);
     }
 
+    [Fact]
+    public async Task SubscribeAsync_QuantityExtendsTermAndTotalsPrice()
+    {
+        var package = CreatePackage();
+        var repository = new FakeSubscriptionRepository();
+        var service = CreateService(repository, new FakePackageRepository(package), new FakeAuditWriter(), Guid.NewGuid(), RoleNames.Member);
+
+        var result = await service.SubscribeAsync(new SubscriptionWriteRequest(package.Id, "monthly", "cash", Quantity: 3));
+
+        Assert.Equal(712_500m, result.TotalAmount);
+        Assert.Equal(CenterTime.ToLocal(DateTime.UtcNow).Date.AddMonths(3), result.EndDate.Date);
+        Assert.Equal(3, repository.Items.Single().Quantity);
+        Assert.Equal(3, repository.Items.Single().DurationMonths);
+        Assert.Equal(5m, repository.Items.Single().DiscountPct);
+        Assert.Equal(37_500m, repository.Items.Single().DiscountAmount);
+    }
+
     [Theory]
     [InlineData(RoleNames.CenterManager)]
     [InlineData(RoleNames.Receptionist)]
@@ -110,11 +127,208 @@ public sealed class SubscriptionServiceTests
 
         var renewal = await service.RenewAsync(current.Id, new SubscriptionRenewalRequest("yearly", "bank_transfer"));
 
-        Assert.Equal(current.EndDate.Date, renewal.StartDate.Date);
-        Assert.Equal(current.EndDate.Date.AddYears(1), renewal.EndDate.Date);
+        Assert.Equal(current.EndDate.Date.AddDays(1), renewal.StartDate.Date);
+        Assert.Equal(current.EndDate.Date.AddDays(1).AddYears(1), renewal.EndDate.Date);
         Assert.Equal("pending", renewal.PaymentStatus);
         Assert.Equal(2, repository.Items.Count);
         Assert.Equal(originalEndDate, current.EndDate);
+    }
+
+    [Theory]
+    [InlineData("monthly", 13)]
+    [InlineData("yearly", 4)]
+    public async Task SubscribeAsync_RejectsQuantityAboveBillingPeriodLimit(string period, int quantity)
+    {
+        var package = CreatePackage();
+        var repository = new FakeSubscriptionRepository();
+        var service = CreateService(repository, new FakePackageRepository(package), new FakeAuditWriter(), Guid.NewGuid(), RoleNames.Member);
+
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            service.SubscribeAsync(new SubscriptionWriteRequest(package.Id, period, "cash", quantity)));
+
+        Assert.Empty(repository.Items);
+    }
+
+    [Fact]
+    public async Task SubscribeAsync_AppliesTenPercentBulkDiscountAtSixMonthlyPeriods()
+    {
+        var package = CreatePackage();
+        var repository = new FakeSubscriptionRepository();
+        var service = CreateService(repository, new FakePackageRepository(package), new FakeAuditWriter(), Guid.NewGuid(), RoleNames.Member);
+
+        var result = await service.SubscribeAsync(new SubscriptionWriteRequest(package.Id, "monthly", "cash", 6));
+
+        Assert.Equal(1_350_000m, result.TotalAmount);
+        Assert.Equal(10m, repository.Items.Single().DiscountPct);
+        Assert.Equal(150_000m, repository.Items.Single().DiscountAmount);
+    }
+
+    [Fact]
+    public async Task SubscribeAsync_RejectsDuplicatePendingPackageRequest()
+    {
+        var package = CreatePackage();
+        var userId = Guid.NewGuid();
+        var pending = CreateSubscription(SubscriptionPaymentStatuses.Pending, userId);
+        var repository = new FakeSubscriptionRepository(pending);
+        var service = CreateService(repository, new FakePackageRepository(package), new FakeAuditWriter(), userId, RoleNames.Member);
+
+        await Assert.ThrowsAsync<ConflictException>(() =>
+            service.SubscribeAsync(new SubscriptionWriteRequest(package.Id, "monthly", "cash")));
+
+        Assert.Single(repository.Items);
+    }
+
+    [Fact]
+    public async Task SubscribeAsync_RejectsNewTermThatOverlapsActiveSubscription()
+    {
+        var package = CreatePackage();
+        var userId = Guid.NewGuid();
+        var active = CreateSubscription(SubscriptionPaymentStatuses.Completed, userId);
+        var repository = new FakeSubscriptionRepository(active);
+        var service = CreateService(repository, new FakePackageRepository(package), new FakeAuditWriter(), userId, RoleNames.Member);
+
+        await Assert.ThrowsAsync<ConflictException>(() =>
+            service.SubscribeAsync(new SubscriptionWriteRequest(package.Id, "monthly", "cash")));
+
+        Assert.Single(repository.Items);
+    }
+
+    [Fact]
+    public async Task SubscriptionRepository_RejectsOverlapAndAllowsAdjacentMembership()
+    {
+        using var db = new SmartGym.Infrastructure.Persistence.SmartGymDbContext(
+            new Microsoft.EntityFrameworkCore.DbContextOptionsBuilder<SmartGym.Infrastructure.Persistence.SmartGymDbContext>()
+                .UseInMemoryDatabase($"subscription-overlap-{Guid.NewGuid()}")
+                .Options);
+        var repository = new SmartGym.Infrastructure.Memberships.SubscriptionRepository(db);
+        var userId = Guid.NewGuid();
+        var start = CenterTime.ToLocal(DateTime.UtcNow).Date;
+        var first = CreateSubscription(SubscriptionPaymentStatuses.Pending, userId);
+        first.StartDate = start;
+        first.EndDate = start.AddMonths(1);
+
+        Assert.True(await repository.TryAddWithoutOverlappingMembershipAsync(first, start, start.AddMonths(1)));
+
+        var overlapping = CreateSubscription(SubscriptionPaymentStatuses.Pending, userId);
+        overlapping.StartDate = start.AddDays(10);
+        overlapping.EndDate = start.AddMonths(2);
+        Assert.False(await repository.TryAddWithoutOverlappingMembershipAsync(overlapping, overlapping.StartDate, overlapping.EndDate));
+
+        var adjacent = CreateSubscription(SubscriptionPaymentStatuses.Pending, userId);
+        adjacent.StartDate = first.EndDate.AddDays(1);
+        adjacent.EndDate = adjacent.StartDate.AddMonths(1);
+        Assert.True(await repository.TryAddWithoutOverlappingMembershipAsync(adjacent, adjacent.StartDate, adjacent.EndDate));
+        Assert.Equal(2, await db.Subscriptions.CountAsync());
+    }
+
+    [Fact]
+    public async Task UpgradeAsync_CreatesPendingUpgradeWithProratedCreditAndKeepsOldMembershipUntilPaid()
+    {
+        var oldPackage = CreatePackage();
+        oldPackage.TierRank = 1;
+        var targetPackage = CreatePackage();
+        targetPackage.Id = "premium";
+        targetPackage.Name = "Premium";
+        targetPackage.TierRank = 2;
+        targetPackage.MonthlyPrice = 500_000m;
+        var current = CreateSubscription(SubscriptionPaymentStatuses.Completed, Guid.NewGuid());
+        current.Package = oldPackage;
+        current.PackageId = oldPackage.Id;
+        current.TotalAmount = 300_000m;
+        current.StartDate = CenterTime.ToLocal(DateTime.UtcNow).Date.AddDays(-15);
+        current.EndDate = CenterTime.ToLocal(DateTime.UtcNow).Date.AddDays(15);
+        var repository = new FakeSubscriptionRepository(current);
+        var service = CreateService(repository, new FakePackageRepository(oldPackage, targetPackage), new FakeAuditWriter(), current.UserId, RoleNames.Member);
+
+        var result = await service.UpgradeAsync(current.Id, new SubscriptionUpgradeRequest(targetPackage.Id, "monthly"));
+
+        var upgrade = repository.Items.Single(x => x.Id == result.Id);
+        Assert.Equal(SubscriptionChangeTypes.Upgrade, upgrade.ChangeType);
+        Assert.Equal(current.Id, upgrade.PreviousSubscriptionId);
+        Assert.InRange(upgrade.CreditApplied, 1m, 299_999m);
+        Assert.Equal(500_000m - upgrade.CreditApplied, result.TotalAmount);
+        Assert.Equal(SubscriptionPaymentStatuses.Pending, result.PaymentStatus);
+        Assert.Equal(SubscriptionPaymentStatuses.Completed, current.PaymentStatus);
+    }
+
+    [Fact]
+    public async Task UpgradeAsync_RejectsAnotherPendingUpgradeForTheSameSubscription()
+    {
+        var oldPackage = CreatePackage();
+        oldPackage.TierRank = 1;
+        var targetPackage = CreatePackage();
+        targetPackage.Id = "premium";
+        targetPackage.TierRank = 2;
+        var current = CreateSubscription(SubscriptionPaymentStatuses.Completed, Guid.NewGuid());
+        current.Package = oldPackage;
+        current.PackageId = oldPackage.Id;
+        var existingUpgrade = CreateSubscription(SubscriptionPaymentStatuses.Pending, current.UserId);
+        existingUpgrade.ChangeType = SubscriptionChangeTypes.Upgrade;
+        existingUpgrade.PreviousSubscriptionId = current.Id;
+        var repository = new FakeSubscriptionRepository(current, existingUpgrade);
+        var audit = new FakeAuditWriter();
+        var service = CreateService(repository, new FakePackageRepository(oldPackage, targetPackage), audit, current.UserId, RoleNames.Member);
+
+        await Assert.ThrowsAsync<ConflictException>(() =>
+            service.UpgradeAsync(current.Id, new SubscriptionUpgradeRequest(targetPackage.Id, "monthly")));
+
+        Assert.Equal(2, repository.Items.Count);
+        Assert.Empty(repository.UpgradeAuditLogs);
+        Assert.Empty(audit.Items);
+    }
+
+    [Fact]
+    public async Task PreviewUpgradeAsync_ReturnsProrationWithoutCreatingPendingSubscription()
+    {
+        var oldPackage = CreatePackage();
+        oldPackage.TierRank = 1;
+        var targetPackage = CreatePackage();
+        targetPackage.Id = "premium";
+        targetPackage.Name = "Premium";
+        targetPackage.TierRank = 2;
+        targetPackage.MonthlyPrice = 500_000m;
+        var current = CreateSubscription(SubscriptionPaymentStatuses.Completed, Guid.NewGuid());
+        current.Package = oldPackage;
+        current.PackageId = oldPackage.Id;
+        current.TotalAmount = 300_000m;
+        current.StartDate = CenterTime.ToLocal(DateTime.UtcNow).Date.AddDays(-15);
+        current.EndDate = CenterTime.ToLocal(DateTime.UtcNow).Date.AddDays(15);
+        var repository = new FakeSubscriptionRepository(current);
+        var service = CreateService(repository, new FakePackageRepository(oldPackage, targetPackage), new FakeAuditWriter(), current.UserId, RoleNames.Member);
+
+        var quote = await service.PreviewUpgradeAsync(current.Id, new SubscriptionUpgradeRequest(targetPackage.Id, "monthly"));
+
+        Assert.Equal(500_000m, quote.NewPackagePrice);
+        Assert.InRange(quote.CreditApplied, 1m, 299_999m);
+        Assert.Equal(quote.NewPackagePrice - quote.CreditApplied, quote.AmountDue);
+        Assert.Single(repository.Items);
+        Assert.Equal(SubscriptionPaymentStatuses.Completed, current.PaymentStatus);
+    }
+
+    [Fact]
+    public async Task PreviewUpgradeAsync_RoundsUsedValueFirstAccordingToProrationFormula()
+    {
+        var today = CenterTime.ToLocal(DateTime.UtcNow).Date;
+        var oldPackage = CreatePackage();
+        oldPackage.TierRank = 1;
+        var targetPackage = CreatePackage();
+        targetPackage.Id = "premium";
+        targetPackage.Name = "Premium";
+        targetPackage.TierRank = 2;
+        targetPackage.MonthlyPrice = 890_000m;
+        var current = CreateSubscription(SubscriptionPaymentStatuses.Completed, Guid.NewGuid());
+        current.Package = oldPackage;
+        current.PackageId = oldPackage.Id;
+        current.TotalAmount = 490_000m;
+        current.StartDate = today.AddDays(-9);
+        current.EndDate = current.StartDate.AddDays(29);
+        var repository = new FakeSubscriptionRepository(current);
+        var service = CreateService(repository, new FakePackageRepository(oldPackage, targetPackage), new FakeAuditWriter(), current.UserId, RoleNames.Member);
+
+        var quote = await service.PreviewUpgradeAsync(current.Id, new SubscriptionUpgradeRequest(targetPackage.Id, "monthly"));
+
+        Assert.Equal(326_667m, quote.CreditApplied);
+        Assert.Equal(563_333m, quote.AmountDue);
     }
 
     [Fact]
@@ -484,10 +698,43 @@ public sealed class SubscriptionServiceTests
     private sealed class FakeSubscriptionRepository(params Subscription[] items) : ISubscriptionRepository
     {
         public List<Subscription> Items { get; } = [.. items];
+        public List<AuditLog> UpgradeAuditLogs { get; } = [];
         public int SaveChangesCount { get; private set; }
         public Task<IReadOnlyList<Subscription>> GetByUserIdAsync(Guid userId, CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<Subscription>>(Items.Where(x => x.UserId == userId).ToArray());
         public Task<Subscription?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) => Task.FromResult(Items.FirstOrDefault(x => x.Id == id));
         public Task AddAsync(Subscription subscription, CancellationToken cancellationToken = default) { Items.Add(subscription); return Task.CompletedTask; }
+        public Task<bool> TryAddWithoutOverlappingMembershipAsync(Subscription subscription, DateTime startsAt, DateTime endsAt, Guid? excludedSubscriptionId = null, CancellationToken cancellationToken = default)
+        {
+            var overlaps = Items.Any(existing =>
+                existing.UserId == subscription.UserId
+                && existing.Id != excludedSubscriptionId
+                && (existing.PaymentStatus == SubscriptionPaymentStatuses.Pending
+                    || existing.PaymentStatus == SubscriptionPaymentStatuses.Completed
+                    || existing.PaymentStatus == SubscriptionPaymentStatuses.Suspended)
+                && existing.StartDate.Date <= endsAt.Date
+                && existing.EndDate.Date >= startsAt.Date);
+            if (overlaps) return Task.FromResult(false);
+            Items.Add(subscription);
+            return Task.FromResult(true);
+        }
+        public Task<bool> TryAddUpgradeWithoutPendingRequestAsync(Subscription subscription, AuditLog auditLog, CancellationToken cancellationToken = default)
+        {
+            var hasPendingUpgrade = Items.Any(existing =>
+                existing.UserId == subscription.UserId
+                && existing.ChangeType == SubscriptionChangeTypes.Upgrade
+                && existing.PreviousSubscriptionId == subscription.PreviousSubscriptionId
+                && existing.PaymentStatus == SubscriptionPaymentStatuses.Pending);
+            var previousIsActive = Items.Any(existing =>
+                existing.Id == subscription.PreviousSubscriptionId
+                && existing.UserId == subscription.UserId
+                && existing.PaymentStatus == SubscriptionPaymentStatuses.Completed
+                && existing.StartDate.Date <= subscription.StartDate.Date
+                && existing.EndDate.Date >= subscription.StartDate.Date);
+            if (hasPendingUpgrade || !previousIsActive) return Task.FromResult(false);
+            Items.Add(subscription);
+            UpgradeAuditLogs.Add(auditLog);
+            return Task.FromResult(true);
+        }
         public Task<int> CancelPendingInvoicesAsync(Guid subscriptionId, Guid actorId, CancellationToken cancellationToken = default) => Task.FromResult(0);
         public Task SaveChangesAsync(CancellationToken cancellationToken = default) { SaveChangesCount++; return Task.CompletedTask; }
         public Task<int> ExpireOverdueAsync(DateTime utcDate, CancellationToken cancellationToken = default) => Task.FromResult(0);

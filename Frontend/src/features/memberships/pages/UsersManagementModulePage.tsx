@@ -26,6 +26,8 @@ import {
 } from '@/components/ui';
 import { useAuth } from '@/features/auth';
 import { ROLE_LABELS, USER_ROLES, type UserRole } from '@/lib/roles';
+import { catalogApi } from '@/features/catalog/api/catalogApi';
+import type { CatalogOptionsResponse } from '@/features/catalog/types/catalog';
 import {
   membershipApi,
   type CreateStaffAccount,
@@ -63,6 +65,7 @@ export function UsersManagementModulePage() {
   const [savingId, setSavingId] = useState<string | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [catalogOptions, setCatalogOptions] = useState<CatalogOptionsResponse | null>(null);
 
   const [selectedUser, setSelectedUser] = useState<UserProfile | null>(null);
   const [editingSelectedUser, setEditingSelectedUser] = useState(false);
@@ -86,6 +89,10 @@ export function UsersManagementModulePage() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    void catalogApi.getCatalogOptions().then(setCatalogOptions).catch(() => setCatalogOptions(null));
+  }, []);
 
   const changeRole = async (person: UserProfile, role: string) => {
     setSavingId(person.id);
@@ -765,23 +772,31 @@ export function UsersManagementModulePage() {
                     <label htmlFor="edit-goal" className="scms-label">
                       Mục tiêu tập luyện
                     </label>
-                    <input
+                    <select
                       id="edit-goal"
                       name="trainingGoal"
                       defaultValue={selectedUser.trainingGoal ?? ''}
-                      className="scms-input"
-                    />
+                      className="scms-select"
+                    >
+                      <option value="">Chưa chọn</option>
+                      {selectedUser.trainingGoal && !catalogOptions?.trainingGoals.some((item) => item.value === selectedUser.trainingGoal) ? <option value={selectedUser.trainingGoal}>{selectedUser.trainingGoal} (giá trị cũ)</option> : null}
+                      {(catalogOptions?.trainingGoals ?? []).map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
+                    </select>
                   </div>
                   <div className="space-y-1.5">
                     <label htmlFor="edit-level" className="scms-label">
                       Trình độ
                     </label>
-                    <input
+                    <select
                       id="edit-level"
                       name="trainingLevel"
                       defaultValue={selectedUser.trainingLevel ?? ''}
-                      className="scms-input"
-                    />
+                      className="scms-select"
+                    >
+                      <option value="">Chưa chọn</option>
+                      {selectedUser.trainingLevel && !catalogOptions?.trainingLevels.some((item) => item.value === selectedUser.trainingLevel) ? <option value={selectedUser.trainingLevel}>{selectedUser.trainingLevel} (giá trị cũ)</option> : null}
+                      {(catalogOptions?.trainingLevels ?? []).map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
+                    </select>
                   </div>
                 </>
               ) : null}

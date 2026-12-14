@@ -58,7 +58,7 @@ public sealed class FrontDeskRegistrationService(
             CreatedAt = DateTime.UtcNow,
             MemberCode = $"MEM-{Guid.NewGuid():N}"[..16].ToUpperInvariant()
         };
-        var subscription = SubscriptionFactory.Create(package, member.Id, request.BillingPeriod ?? "monthly", request.PaymentMethod, CenterTime.ToLocal(DateTime.UtcNow).Date);
+        var subscription = SubscriptionFactory.Create(package, member.Id, request.BillingPeriod ?? "monthly", request.PaymentMethod, CenterTime.ToLocal(DateTime.UtcNow).Date, request.Quantity);
         subscription.Sports = package.Sports.Select(x => new SubscriptionSport
         {
             SubscriptionId = subscription.Id,
@@ -81,7 +81,8 @@ public sealed class FrontDeskRegistrationService(
         subscription.Package = package;
         return new FrontDeskRegistrationResponse(member.Id, member.MemberCode!, member.FullName, new SubscriptionResponse(
             subscription.Id, subscription.UserId, subscription.PackageId, package.Name,
-            subscription.BillingPeriod, subscription.TotalAmount, subscription.PaymentMethod,
+            subscription.BillingPeriod, subscription.TotalAmount, subscription.Quantity,
+            subscription.ChangeType, subscription.CreditApplied, subscription.PaymentMethod,
             subscription.PaymentStatus, subscription.StartDate, subscription.EndDate,
             subscription.AutoRenew, false));
     }

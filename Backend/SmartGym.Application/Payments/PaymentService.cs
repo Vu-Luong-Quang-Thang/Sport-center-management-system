@@ -31,6 +31,13 @@ public sealed class PaymentService(IPaymentRepository repository, ICurrentUserSe
         }
 
         var nowUtc = DateTime.UtcNow;
+        var invoiceType = subscription.ChangeType switch
+        {
+            SubscriptionChangeTypes.Renew => InvoiceTypes.Renew,
+            SubscriptionChangeTypes.Upgrade => InvoiceTypes.Upgrade,
+            SubscriptionChangeTypes.Downgrade => InvoiceTypes.Downgrade,
+            _ => InvoiceTypes.Membership
+        };
         var invoice = new Invoice(
             Guid.NewGuid(),
             subscription.UserId,
@@ -38,9 +45,17 @@ public sealed class PaymentService(IPaymentRepository repository, ICurrentUserSe
             subscription.TotalAmount,
             nowUtc,
             createdBy: actorId,
-            facilityId: subscription.FacilityId);
+            facilityId: subscription.FacilityId,
+            invoiceType: invoiceType);
 
-        var lineItem = new InvoiceLineItem(Guid.NewGuid(), invoice.Id, quantity: 1, unitPrice: subscription.TotalAmount);
+        var description = subscription.ChangeType == SubscriptionChangeTypes.Upgrade
+            ? $"Nâng cấp {subscription.Package?.Name ?? "gói tập"}: giá gói mới {subscription.TotalAmount + subscription.CreditApplied:N0} - giá trị còn lại {subscription.CreditApplied:N0}"
+            : $"{subscription.Package?.Name ?? "Gói tập"} - {subscription.BillingPeriod ?? "membership"} × {subscription.Quantity}";
+        var lineQuantity = subscription.ChangeType == SubscriptionChangeTypes.Upgrade ? 1 : subscription.Quantity;
+        var lineUnitPrice = lineQuantity == 1
+            ? subscription.TotalAmount
+            : subscription.TotalAmount / lineQuantity;
+        var lineItem = new InvoiceLineItem(Guid.NewGuid(), invoice.Id, lineQuantity, lineUnitPrice, description);
         var audit = new AuditLog
         {
             ActorId = actorId,

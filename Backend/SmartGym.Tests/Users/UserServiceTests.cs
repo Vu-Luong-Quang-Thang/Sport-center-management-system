@@ -18,7 +18,7 @@ public sealed class UserServiceTests
 
         var result = await service.UpdateMyProfileAsync(new UpdateMyProfileRequest(
             "  Nguyen Van A  ", "  A@EXAMPLE.COM  ", " 0900000000 ", null, null,
-            null, null, "  Ho Chi Minh  ", "  Strength  ", "  Beginner  ",
+            null, null, "  Ho Chi Minh  ", "  WEIGHT_LOSS  ", "  Beginner  ",
             null, null, null, null));
 
         Assert.Equal("Nguyen Van A", result.FullName);
@@ -26,8 +26,8 @@ public sealed class UserServiceTests
         Assert.Equal("a@example.com", repository.LastEmailChecked);
         Assert.Equal("0900000000", result.PhoneNumber);
         Assert.Equal("Ho Chi Minh", result.Address);
-        Assert.Equal("Strength", result.TrainingGoal);
-        Assert.Equal("Beginner", result.TrainingLevel);
+        Assert.Equal(TrainingGoals.WeightLoss, result.TrainingGoal);
+        Assert.Equal(TrainingLevels.Beginner, result.TrainingLevel);
         Assert.Equal(1, repository.SaveChangesCount);
     }
 
@@ -84,6 +84,25 @@ public sealed class UserServiceTests
 
         Assert.Equal(0, repository.SaveChangesCount);
         Assert.Null(user.CoachProfile);
+    }
+
+    [Theory]
+    [InlineData("unknown_goal", "trainingGoal")]
+    [InlineData("expert", "trainingLevel")]
+    public async Task UpdateMyProfileAsync_RejectsUnsupportedTrainingOptions(string value, string field)
+    {
+        var user = CreateUser(RoleNames.Member);
+        var repository = new FakeUserRepository(user);
+        var service = CreateService(repository, user.Id, RoleNames.Member);
+        var request = field == "trainingGoal"
+            ? new UpdateMyProfileRequest { FullName = "Member", TrainingGoal = value }
+            : new UpdateMyProfileRequest { FullName = "Member", TrainingLevel = value };
+
+        await Assert.ThrowsAsync<ArgumentException>(() => service.UpdateMyProfileAsync(request));
+
+        Assert.Equal(0, repository.SaveChangesCount);
+        Assert.Null(user.TrainingGoal);
+        Assert.Null(user.TrainingLevel);
     }
 
     [Fact]

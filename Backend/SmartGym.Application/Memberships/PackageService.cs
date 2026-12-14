@@ -1,5 +1,6 @@
 using System.Text.Json;
 using SmartGym.Application.Common.Exceptions;
+using SmartGym.Domain.Constants;
 using SmartGym.Domain.Entities;
 
 namespace SmartGym.Application.Memberships;
@@ -48,7 +49,12 @@ public sealed class PackageService(IPackageRepository packages) : IPackageServic
         var package = await packages.GetByIdAsync(normalizedId, includeInactive: true, cancellationToken)
             ?? throw new NotFoundException("Không tìm thấy gói tập.");
 
-        var replacement = BuildPackage(normalizedId, request, request.IsActive ?? package.Status);
+        var replacement = BuildPackage(normalizedId, request with
+        {
+            TierRank = request.TierRank ?? package.TierRank,
+            FacilityScope = request.FacilityScope ?? package.FacilityScope,
+            ClassDiscountPct = request.ClassDiscountPct ?? package.ClassDiscountPct
+        }, request.IsActive ?? package.Status);
         package.Name = replacement.Name;
         package.Tagline = replacement.Tagline;
         package.PackageType = replacement.PackageType;
@@ -56,6 +62,9 @@ public sealed class PackageService(IPackageRepository packages) : IPackageServic
         package.YearlyPrice = replacement.YearlyPrice;
         package.Description = replacement.Description;
         package.CatalogJson = replacement.CatalogJson;
+        package.TierRank = replacement.TierRank;
+        package.FacilityScope = replacement.FacilityScope;
+        package.ClassDiscountPct = replacement.ClassDiscountPct;
         package.Status = replacement.Status;
         package.Features = replacement.Features;
         package.Benefits = replacement.Benefits;
@@ -118,6 +127,15 @@ public sealed class PackageService(IPackageRepository packages) : IPackageServic
             throw new ArgumentException("Giá gói không thể âm.");
         if (request.MonthlyPrice is null && request.YearlyPrice is null)
             throw new ArgumentException("Gói cần có giá tháng hoặc giá năm.");
+        var tierRank = request.TierRank ?? 1;
+        if (tierRank < 1)
+            throw new ArgumentException("TierRank phải lớn hơn hoặc bằng 1.");
+        var facilityScope = PackageFacilityScopes.Normalize(request.FacilityScope) ?? PackageFacilityScopes.AllFacilities;
+        if (!PackageFacilityScopes.IsSupported(facilityScope))
+            throw new ArgumentException("FacilityScope không hợp lệ.");
+        var classDiscountPct = request.ClassDiscountPct ?? 0m;
+        if (classDiscountPct is < 0 or > 100)
+            throw new ArgumentException("ClassDiscountPct phải từ 0 đến 100.");
 
         var tagline = NormalizeOptional(request.Tagline);
         var description = NormalizeOptional(request.Description);
@@ -148,6 +166,9 @@ public sealed class PackageService(IPackageRepository packages) : IPackageServic
             YearlyPrice = request.YearlyPrice ?? 0m,
             Description = description,
             CatalogJson = catalogJson,
+            TierRank = tierRank,
+            FacilityScope = facilityScope,
+            ClassDiscountPct = classDiscountPct,
             Status = isActive,
             Features = features.Select(x => new PackageFeature
             {
@@ -190,6 +211,9 @@ public sealed class PackageService(IPackageRepository packages) : IPackageServic
         package.Description,
         package.Status,
         package.CatalogJson,
+        package.TierRank,
+        package.FacilityScope,
+        package.ClassDiscountPct,
         package.Features.Select(x => new PackageFeatureResponse(x.Id, x.FeatureText, x.IsHighlighted)).ToArray(),
         package.Benefits.Select(x => new MembershipBenefitResponse(x.Id, x.BenefitType, x.Description)).ToArray(),
         package.Sports.Select(x => x.SportId).ToArray());
