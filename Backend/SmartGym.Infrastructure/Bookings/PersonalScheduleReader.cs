@@ -34,10 +34,10 @@ public sealed class PersonalScheduleReader(SmartGymDbContext db) : IPersonalSche
                 groupClass.ClassName,
                 RoomName = groupClass.RoomId == null
                     ? groupClass.Room
-                    : db.Rooms.Where(room => room.Id == groupClass.RoomId).Select(room => room.Name).FirstOrDefault() ?? groupClass.Room,
+                    : db.Rooms.Where(room => room.Id == groupClass.RoomId && room.Status).Select(room => room.Name).FirstOrDefault() ?? groupClass.Room,
                 RoomMaxCapacity = groupClass.RoomId == null
                     ? null
-                    : db.Rooms.Where(room => room.Id == groupClass.RoomId).Select(room => (int?)room.MaxCapacity).FirstOrDefault(),
+                    : db.Rooms.Where(room => room.Id == groupClass.RoomId && room.Status).Select(room => (int?)room.MaxCapacity).FirstOrDefault(),
                 groupClass.ScheduleTime,
                 groupClass.DurationMinutes,
                 booking.Status
@@ -84,10 +84,10 @@ public sealed class PersonalScheduleReader(SmartGymDbContext db) : IPersonalSche
                 x.ClassName,
                 RoomName = x.RoomId == null
                     ? x.Room
-                    : db.Rooms.Where(room => room.Id == x.RoomId).Select(room => room.Name).FirstOrDefault() ?? x.Room,
+                    : db.Rooms.Where(room => room.Id == x.RoomId && room.Status).Select(room => room.Name).FirstOrDefault() ?? x.Room,
                 RoomMaxCapacity = x.RoomId == null
                     ? null
-                    : db.Rooms.Where(room => room.Id == x.RoomId).Select(room => (int?)room.MaxCapacity).FirstOrDefault(),
+                    : db.Rooms.Where(room => room.Id == x.RoomId && room.Status).Select(room => (int?)room.MaxCapacity).FirstOrDefault(),
                 x.ScheduleTime,
                 x.DurationMinutes,
                 x.Status
@@ -130,10 +130,10 @@ public sealed class PersonalScheduleReader(SmartGymDbContext db) : IPersonalSche
                 x.ClassName,
                 RoomName = x.RoomId == null
                     ? x.Room
-                    : db.Rooms.Where(room => room.Id == x.RoomId).Select(room => room.Name).FirstOrDefault() ?? x.Room,
+                    : db.Rooms.Where(room => room.Id == x.RoomId && room.Status).Select(room => room.Name).FirstOrDefault() ?? x.Room,
                 RoomMaxCapacity = x.RoomId == null
                     ? null
-                    : db.Rooms.Where(room => room.Id == x.RoomId).Select(room => (int?)room.MaxCapacity).FirstOrDefault(),
+                    : db.Rooms.Where(room => room.Id == x.RoomId && room.Status).Select(room => (int?)room.MaxCapacity).FirstOrDefault(),
                 x.ScheduleTime,
                 x.DurationMinutes,
                 x.Status

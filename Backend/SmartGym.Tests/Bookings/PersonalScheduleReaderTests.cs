@@ -180,6 +180,44 @@ public sealed class PersonalScheduleReaderTests
         Assert.Empty(managerSchedule);
     }
 
+    [Fact]
+    public async Task PersonalSchedules_IgnoreInactiveRoomCapacity()
+    {
+        await using var db = CreateDbContext();
+        var memberId = Guid.NewGuid();
+        var coachId = Guid.NewGuid();
+        var room = new Room
+        {
+            Id = Guid.NewGuid(),
+            FacilityId = Guid.NewGuid(),
+            Name = "Phòng đã khóa",
+            MaxCapacity = 18,
+            Status = false
+        };
+        var groupClass = GroupClass.CreateScheduled(
+            Guid.NewGuid(), coachId, room.FacilityId, "Yoga",
+            DateTimeOffset.UtcNow.AddDays(1), 60, 10, "approved",
+            room: "Phòng cũ", roomId: room.Id);
+        db.Rooms.Add(room);
+        db.Classes.Add(groupClass);
+        db.ClassBookings.Add(new ClassBooking(
+            Guid.NewGuid(), memberId, groupClass.Id, null,
+            BookingStatus.Confirmed, DateTimeOffset.UtcNow));
+        await db.SaveChangesAsync();
+
+        var reader = new PersonalScheduleReader(db);
+        var memberEntry = Assert.Single(await reader.GetMemberScheduleAsync(memberId, CancellationToken.None));
+        var coachEntry = Assert.Single(await reader.GetCoachScheduleAsync(coachId, CancellationToken.None));
+        var managerEntry = Assert.Single(await reader.GetManagerScheduleAsync(CancellationToken.None));
+
+        Assert.Null(memberEntry.RoomMaxCapacity);
+        Assert.Null(coachEntry.RoomMaxCapacity);
+        Assert.Null(managerEntry.RoomMaxCapacity);
+        Assert.Equal("Phòng cũ", memberEntry.RoomName);
+        Assert.Equal("Phòng cũ", coachEntry.RoomName);
+        Assert.Equal("Phòng cũ", managerEntry.RoomName);
+    }
+
     private static SmartGymDbContext CreateDbContext()
     {
         var options = new DbContextOptionsBuilder<SmartGymDbContext>()
