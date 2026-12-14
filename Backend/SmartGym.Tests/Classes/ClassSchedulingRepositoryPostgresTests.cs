@@ -112,9 +112,10 @@ public sealed class ClassSchedulingRepositoryPostgresTests : IAsyncLifetime
             );
 
             CREATE TABLE room_sports (
+                id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
                 room_id uuid NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
                 sport_id uuid NOT NULL REFERENCES sports(id) ON DELETE CASCADE,
-                PRIMARY KEY (room_id, sport_id)
+                CONSTRAINT uq_room_sports_room_sport UNIQUE (room_id, sport_id)
             );
 
             CREATE TABLE classes (

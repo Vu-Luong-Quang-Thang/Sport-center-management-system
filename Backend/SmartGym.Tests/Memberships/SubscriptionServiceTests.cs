@@ -379,16 +379,17 @@ public sealed class SubscriptionServiceTests
     [Fact]
     public async Task RenewAsync_ExpiredSubscriptionCreatesNewPeriodStartingToday()
     {
+        var today = CenterTime.ToLocal(DateTime.UtcNow).Date;
         var package = CreatePackage();
         var current = CreateSubscription(SubscriptionPaymentStatuses.Expired, Guid.NewGuid());
-        current.EndDate = DateTime.UtcNow.Date.AddDays(-1);
+        current.EndDate = today.AddDays(-1);
         var repository = new FakeSubscriptionRepository(current);
         var service = CreateService(repository, new FakePackageRepository(package), new FakeAuditWriter(), current.UserId, RoleNames.Member);
 
         var renewal = await service.RenewAsync(current.Id, new SubscriptionRenewalRequest("monthly", "cash"));
 
-        Assert.Equal(DateTime.UtcNow.Date, renewal.StartDate.Date);
-        Assert.Equal(DateTime.UtcNow.Date.AddMonths(1), renewal.EndDate.Date);
+        Assert.Equal(today, renewal.StartDate.Date);
+        Assert.Equal(today.AddMonths(1), renewal.EndDate.Date);
         Assert.Equal(SubscriptionPaymentStatuses.Pending, renewal.PaymentStatus);
         Assert.Equal(2, repository.Items.Count);
         Assert.Equal(SubscriptionPaymentStatuses.Expired, current.PaymentStatus);
@@ -460,7 +461,7 @@ public sealed class SubscriptionServiceTests
     public async Task SuspendAsync_RejectsPaidSubscriptionOutsideItsDateRange()
     {
         var subscription = CreateSubscription(SubscriptionPaymentStatuses.Completed, Guid.NewGuid());
-        subscription.StartDate = DateTime.UtcNow.Date.AddDays(1);
+        subscription.StartDate = CenterTime.ToLocal(DateTime.UtcNow).Date.AddDays(1);
         var repository = new FakeSubscriptionRepository(subscription);
         var service = CreateService(repository, new FakePackageRepository(CreatePackage()), new FakeAuditWriter(), Guid.NewGuid(), RoleNames.CenterManager);
 
@@ -532,7 +533,7 @@ public sealed class SubscriptionServiceTests
     public async Task ReactivateAsync_RejectsSuspendedSubscriptionThatHasExpired()
     {
         var subscription = CreateSubscription(SubscriptionPaymentStatuses.Suspended, Guid.NewGuid());
-        subscription.EndDate = DateTime.UtcNow.Date.AddDays(-1);
+        subscription.EndDate = CenterTime.ToLocal(DateTime.UtcNow).Date.AddDays(-1);
         var repository = new FakeSubscriptionRepository(subscription);
         var service = CreateService(repository, new FakePackageRepository(CreatePackage()), new FakeAuditWriter(), Guid.NewGuid(), RoleNames.CenterManager);
 
@@ -642,14 +643,18 @@ public sealed class SubscriptionServiceTests
         Assert.Equal(endDate, newValue.RootElement.GetProperty("endDate").GetDateTime());
     }
 
-    private static Subscription CreateSubscription(string status, Guid userId) => new()
+    private static Subscription CreateSubscription(string status, Guid userId)
     {
-        UserId = userId,
-        PackageId = "yoga",
-        StartDate = DateTime.UtcNow.Date.AddDays(-5),
-        EndDate = DateTime.UtcNow.Date.AddDays(25),
-        PaymentStatus = status
-    };
+        var today = CenterTime.ToLocal(DateTime.UtcNow).Date;
+        return new()
+        {
+            UserId = userId,
+            PackageId = "yoga",
+            StartDate = today.AddDays(-5),
+            EndDate = today.AddDays(25),
+            PaymentStatus = status
+        };
+    }
 
     private static Package CreatePackage() => new()
     {
