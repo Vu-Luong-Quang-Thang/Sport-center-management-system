@@ -2,6 +2,7 @@ using System.Data;
 using Microsoft.EntityFrameworkCore;
 using SmartGym.Application.Classes;
 using SmartGym.Domain.Bookings;
+using SmartGym.Domain.Constants;
 using SmartGym.Infrastructure.Persistence;
 
 namespace SmartGym.Infrastructure.Classes;
@@ -24,6 +25,15 @@ public sealed class ClassSchedulingRepository(SmartGymDbContext db) : IClassSche
         if (filter.CoachId.HasValue)
             query = query.Where(x => x.CoachId == filter.CoachId.Value);
 
+        if (filter.RoomId.HasValue)
+            query = query.Where(x => x.RoomId == filter.RoomId.Value);
+
+        if (!string.IsNullOrWhiteSpace(filter.ClassType))
+        {
+            var normalizedClassType = ClassTypes.Normalize(filter.ClassType);
+            query = query.Where(x => x.ClassType == normalizedClassType);
+        }
+
         if (filter.From.HasValue)
         {
             var fromUtc = filter.From.Value.ToUniversalTime();
@@ -38,7 +48,8 @@ public sealed class ClassSchedulingRepository(SmartGymDbContext db) : IClassSche
 
         if (!string.IsNullOrWhiteSpace(filter.Level))
         {
-            var normalizedLevel = filter.Level.Trim().ToLowerInvariant();
+            var normalizedLevel = TrainingLevels.TryResolveCanonical(filter.Level)
+                ?? filter.Level.Trim().ToLowerInvariant();
             query = query.Where(x => x.Level != null && x.Level.ToLower() == normalizedLevel);
         }
 
@@ -53,7 +64,7 @@ public sealed class ClassSchedulingRepository(SmartGymDbContext db) : IClassSche
             var nowUtc = DateTimeOffset.UtcNow;
             query = query.Where(x =>
                 x.Status &&
-                x.ApprovalStatus.ToLower() == "approved" &&
+                x.ApprovalStatus == "approved" &&
                 x.ScheduleTime > nowUtc);
         }
         else
@@ -64,7 +75,7 @@ public sealed class ClassSchedulingRepository(SmartGymDbContext db) : IClassSche
             if (!string.IsNullOrWhiteSpace(filter.ApprovalStatus))
             {
                 var normalizedApproval = filter.ApprovalStatus.Trim().ToLowerInvariant();
-                query = query.Where(x => x.ApprovalStatus.ToLower() == normalizedApproval);
+                query = query.Where(x => x.ApprovalStatus == normalizedApproval);
             }
         }
 
@@ -107,12 +118,31 @@ public sealed class ClassSchedulingRepository(SmartGymDbContext db) : IClassSche
             .ToListAsync(cancellationToken);
     }
 
-    public async Task<IReadOnlyList<GroupClass>> GetApprovedActiveClassesInRangeAsync(
+    public Task<IReadOnlyList<GroupClass>> GetApprovedActiveClassesInRangeAsync(
         DateTimeOffset fromUtc,
         DateTimeOffset toUtc,
         Guid? coachId,
         Guid? facilityId,
         Guid? excludeClassId = null,
+        CancellationToken cancellationToken = default) =>
+        GetBlockingClassesInRangeAsync(
+            fromUtc,
+            toUtc,
+            coachId,
+            facilityId,
+            roomId: null,
+            excludeClassId,
+            includePending: false,
+            cancellationToken);
+
+    public async Task<IReadOnlyList<GroupClass>> GetBlockingClassesInRangeAsync(
+        DateTimeOffset fromUtc,
+        DateTimeOffset toUtc,
+        Guid? coachId,
+        Guid? facilityId,
+        Guid? roomId = null,
+        Guid? excludeClassId = null,
+        bool includePending = false,
         CancellationToken cancellationToken = default)
     {
         var start = fromUtc.ToUniversalTime();
@@ -121,21 +151,47 @@ public sealed class ClassSchedulingRepository(SmartGymDbContext db) : IClassSche
         var query = db.Classes.AsNoTracking()
             .Where(x =>
                 x.Status &&
-                x.ApprovalStatus.ToLower() == "approved" &&
                 x.ScheduleTime >= start &&
                 x.ScheduleTime < end);
+
+        query = includePending
+            ? query.Where(x => x.ApprovalStatus == "approved" || x.ApprovalStatus == "pending")
+            : query.Where(x => x.ApprovalStatus == "approved");
 
         if (excludeClassId.HasValue)
             query = query.Where(x => x.Id != excludeClassId.Value);
 
-        if (coachId.HasValue && facilityId.HasValue)
+        if (coachId.HasValue && roomId.HasValue)
+        {
+            query = facilityId.HasValue
+                ? query.Where(x =>
+                    x.CoachId == coachId.Value ||
+                    x.RoomId == roomId.Value ||
+                    (x.RoomId == null && x.FacilityId == facilityId.Value))
+                : query.Where(x => x.CoachId == coachId.Value || x.RoomId == roomId.Value);
+        }
+        else if (coachId.HasValue && facilityId.HasValue)
+        {
             query = query.Where(x => x.CoachId == coachId.Value || x.FacilityId == facilityId.Value);
+        }
         else if (coachId.HasValue)
+        {
             query = query.Where(x => x.CoachId == coachId.Value);
+        }
+        else if (roomId.HasValue)
+        {
+            query = facilityId.HasValue
+                ? query.Where(x => x.RoomId == roomId.Value || (x.RoomId == null && x.FacilityId == facilityId.Value))
+                : query.Where(x => x.RoomId == roomId.Value);
+        }
         else if (facilityId.HasValue)
+        {
             query = query.Where(x => x.FacilityId == facilityId.Value);
+        }
 
-        return await query.ToListAsync(cancellationToken);
+        return await query
+            .OrderBy(x => x.ScheduleTime)
+            .ToListAsync(cancellationToken);
     }
 
     public async Task<IReadOnlyList<Guid>> GetActiveBookedUserIdsAsync(
@@ -201,9 +257,16 @@ public sealed class ClassSchedulingRepository(SmartGymDbContext db) : IClassSche
         }
     }
 
+    public Task AcquireSchedulingLocksAsync(
+        IReadOnlyCollection<Guid> coachIds,
+        IReadOnlyCollection<Guid> facilityIds,
+        CancellationToken cancellationToken = default) =>
+        AcquireSchedulingLocksAsync(coachIds, facilityIds, [], cancellationToken);
+
     public async Task AcquireSchedulingLocksAsync(
         IReadOnlyCollection<Guid> coachIds,
         IReadOnlyCollection<Guid> facilityIds,
+        IReadOnlyCollection<Guid> roomIds,
         CancellationToken cancellationToken = default)
     {
         if (!db.Database.IsRelational())
@@ -217,6 +280,10 @@ public sealed class ClassSchedulingRepository(SmartGymDbContext db) : IClassSche
                 .Where(id => id != Guid.Empty)
                 .Distinct()
                 .Select(id => $"facility:{id}"))
+            .Concat(roomIds
+                .Where(id => id != Guid.Empty)
+                .Distinct()
+                .Select(id => $"room:{id}"))
             .OrderBy(key => key, StringComparer.Ordinal)
             .ToArray();
 

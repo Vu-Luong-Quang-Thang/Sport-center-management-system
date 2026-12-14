@@ -1,7 +1,4 @@
-using System.Data;
-using System.Data.Common;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Storage;
 using SmartGym.Application.Classes;
 using SmartGym.Domain.Bookings;
 using SmartGym.Infrastructure.Persistence;
@@ -10,125 +7,133 @@ namespace SmartGym.Infrastructure.Classes;
 
 public sealed class SchedulingReferenceReader(SmartGymDbContext db) : ISchedulingReferenceReader
 {
-    public async Task<SportReference?> GetSportAsync(Guid sportId, CancellationToken cancellationToken = default)
-    {
-        if (!db.Database.IsRelational())
-            return null;
+    public Task<SportReference?> GetSportAsync(Guid sportId, CancellationToken cancellationToken = default) =>
+        db.Sports.AsNoTracking()
+            .Where(s => s.Id == sportId)
+            .Select(s => new SportReference(
+                s.Id,
+                s.Name,
+                s.Status,
+                s.SupportsPrivateClass,
+                s.RequiresPrivateClass))
+            .FirstOrDefaultAsync(cancellationToken);
 
-        return await ExecuteSingleAsync(
-            "SELECT id, name, status FROM public.sports WHERE id = @id LIMIT 1;",
-            [("id", sportId)],
-            reader => new SportReference(
-                reader.GetGuid(0),
-                reader.GetString(1),
-                reader.GetBoolean(2)),
-            cancellationToken);
+    public Task<FacilityReference?> GetFacilityAsync(Guid facilityId, CancellationToken cancellationToken = default) =>
+        db.Facilities.AsNoTracking()
+            .Where(f => f.Id == facilityId)
+            .Select(f => new FacilityReference(f.Id, f.Name, f.Status))
+            .FirstOrDefaultAsync(cancellationToken);
+
+    public Task<CoachReference?> GetCoachAsync(Guid coachId, CancellationToken cancellationToken = default) =>
+        db.Coaches.AsNoTracking()
+            .Where(c => c.Id == coachId)
+            .Select(c => new CoachReference(
+                c.Id,
+                c.UserId,
+                c.User != null ? c.User.FullName : "Coach",
+                c.Status,
+                c.FacilityId))
+            .FirstOrDefaultAsync(cancellationToken);
+
+    public Task<CoachReference?> GetCoachByUserIdAsync(Guid userId, CancellationToken cancellationToken = default) =>
+        db.Coaches.AsNoTracking()
+            .Where(c => c.UserId == userId)
+            .Select(c => new CoachReference(
+                c.Id,
+                c.UserId,
+                c.User != null ? c.User.FullName : "Coach",
+                c.Status,
+                c.FacilityId))
+            .FirstOrDefaultAsync(cancellationToken);
+
+    public async Task<RoomReference?> GetRoomAsync(Guid roomId, CancellationToken cancellationToken = default)
+    {
+        var room = await db.Rooms.AsNoTracking()
+            .Where(r => r.Id == roomId)
+            .Select(r => new
+            {
+                r.Id,
+                r.Name,
+                r.MaxCapacity,
+                r.FacilityId,
+                r.Status,
+                r.SportId,
+                SportIds = r.RoomSports.Select(rs => rs.SportId).ToList()
+            })
+            .FirstOrDefaultAsync(cancellationToken);
+
+        return room is null
+            ? null
+            : new RoomReference(
+                room.Id,
+                room.Name,
+                room.MaxCapacity,
+                room.FacilityId,
+                room.Status,
+                room.SportId,
+                room.SportIds);
     }
 
-    public async Task<FacilityReference?> GetFacilityAsync(Guid facilityId, CancellationToken cancellationToken = default)
-    {
-        if (!db.Database.IsRelational())
-            return null;
+    public Task<bool> IsSportOfferedAtFacilityAsync(
+        Guid facilityId,
+        Guid sportId,
+        CancellationToken cancellationToken = default) =>
+        db.FacilitySports.AsNoTracking()
+            .AnyAsync(
+                fs => fs.FacilityId == facilityId && fs.SportId == sportId && fs.Status,
+                cancellationToken);
 
-        return await ExecuteSingleAsync(
-            "SELECT id, name, status FROM public.facilities WHERE id = @id LIMIT 1;",
-            [("id", facilityId)],
-            reader => new FacilityReference(
-                reader.GetGuid(0),
-                reader.GetString(1),
-                reader.GetBoolean(2)),
-            cancellationToken);
-    }
-
-    public async Task<CoachReference?> GetCoachAsync(Guid coachId, CancellationToken cancellationToken = default)
-    {
-        if (!db.Database.IsRelational())
-            return null;
-
-        return await ExecuteSingleAsync(
-            """
-            SELECT c.id, c.user_id, COALESCE(u.full_name, 'Coach') AS full_name, c.status
-            FROM public.coaches c
-            LEFT JOIN public.users u ON u.id = c.user_id
-            WHERE c.id = @id
-            LIMIT 1;
-            """,
-            [("id", coachId)],
-            reader => new CoachReference(
-                reader.GetGuid(0),
-                reader.IsDBNull(1) ? null : reader.GetGuid(1),
-                reader.GetString(2),
-                reader.GetBoolean(3)),
-            cancellationToken);
-    }
-
-    public async Task<CoachReference?> GetCoachByUserIdAsync(Guid userId, CancellationToken cancellationToken = default)
-    {
-        if (!db.Database.IsRelational())
-            return null;
-
-        return await ExecuteSingleAsync(
-            """
-            SELECT c.id, c.user_id, COALESCE(u.full_name, 'Coach') AS full_name, c.status
-            FROM public.coaches c
-            LEFT JOIN public.users u ON u.id = c.user_id
-            WHERE c.user_id = @userId
-            LIMIT 1;
-            """,
-            [("userId", userId)],
-            reader => new CoachReference(
-                reader.GetGuid(0),
-                reader.IsDBNull(1) ? null : reader.GetGuid(1),
-                reader.GetString(2),
-                reader.GetBoolean(3)),
-            cancellationToken);
-    }
-
-    public async Task<bool> HasCoachSportSpecializationAsync(
+    public Task<bool> HasCoachSportSpecializationAsync(
         Guid coachId,
         Guid sportId,
+        CancellationToken cancellationToken = default) =>
+        db.CoachSports.AsNoTracking()
+            .AnyAsync(
+                cs => cs.CoachId == coachId && cs.SportId == sportId,
+                cancellationToken);
+
+    public async Task<IReadOnlyDictionary<Guid, string>> GetSportNamesAsync(
+        IReadOnlyCollection<Guid> sportIds,
         CancellationToken cancellationToken = default)
     {
-        if (!db.Database.IsRelational())
-            return false;
+        if (sportIds.Count == 0)
+            return new Dictionary<Guid, string>();
 
-        var hit = await ExecuteSingleAsync<int?>(
-            "SELECT 1 FROM public.coach_sports WHERE coach_id = @coachId AND sport_id = @sportId LIMIT 1;",
-            [("coachId", coachId), ("sportId", sportId)],
-            reader => reader.GetInt32(0),
-            cancellationToken);
-
-        return hit.HasValue;
+        return await db.Sports.AsNoTracking()
+            .Where(s => sportIds.Contains(s.Id))
+            .Select(s => new { s.Id, s.Name })
+            .ToDictionaryAsync(s => s.Id, s => s.Name, cancellationToken);
     }
 
-    public Task<IReadOnlyDictionary<Guid, string>> GetSportNamesAsync(
-        IReadOnlyCollection<Guid> sportIds,
-        CancellationToken cancellationToken = default) =>
-        GetNameMapAsync(
-            "SELECT id, name FROM public.sports WHERE id = ANY(@ids);",
-            sportIds,
-            cancellationToken);
-
-    public Task<IReadOnlyDictionary<Guid, string>> GetFacilityNamesAsync(
+    public async Task<IReadOnlyDictionary<Guid, string>> GetFacilityNamesAsync(
         IReadOnlyCollection<Guid> facilityIds,
-        CancellationToken cancellationToken = default) =>
-        GetNameMapAsync(
-            "SELECT id, name FROM public.facilities WHERE id = ANY(@ids);",
-            facilityIds,
-            cancellationToken);
+        CancellationToken cancellationToken = default)
+    {
+        if (facilityIds.Count == 0)
+            return new Dictionary<Guid, string>();
 
-    public Task<IReadOnlyDictionary<Guid, string>> GetCoachNamesAsync(
+        return await db.Facilities.AsNoTracking()
+            .Where(f => facilityIds.Contains(f.Id))
+            .Select(f => new { f.Id, f.Name })
+            .ToDictionaryAsync(f => f.Id, f => f.Name, cancellationToken);
+    }
+
+    public async Task<IReadOnlyDictionary<Guid, string>> GetCoachNamesAsync(
         IReadOnlyCollection<Guid> coachIds,
-        CancellationToken cancellationToken = default) =>
-        GetNameMapAsync(
-            """
-            SELECT c.id, COALESCE(u.full_name, 'Coach') AS full_name
-            FROM public.coaches c
-            LEFT JOIN public.users u ON u.id = c.user_id
-            WHERE c.id = ANY(@ids);
-            """,
-            coachIds,
-            cancellationToken);
+        CancellationToken cancellationToken = default)
+    {
+        if (coachIds.Count == 0)
+            return new Dictionary<Guid, string>();
+
+        return await db.Coaches.AsNoTracking()
+            .Where(c => coachIds.Contains(c.Id))
+            .Select(c => new
+            {
+                c.Id,
+                FullName = c.User != null ? c.User.FullName : "Coach"
+            })
+            .ToDictionaryAsync(c => c.Id, c => c.FullName, cancellationToken);
+    }
 
     public async Task<IReadOnlyDictionary<Guid, RoomReference>> GetRoomsAsync(
         IReadOnlyCollection<Guid> roomIds,
@@ -139,7 +144,14 @@ public sealed class SchedulingReferenceReader(SmartGymDbContext db) : ISchedulin
 
         return await db.Rooms.AsNoTracking()
             .Where(room => room.Status && roomIds.Contains(room.Id))
-            .Select(room => new RoomReference(room.Id, room.Name, room.MaxCapacity))
+            .Select(room => new RoomReference(
+                room.Id,
+                room.Name,
+                room.MaxCapacity,
+                room.FacilityId,
+                room.Status,
+                room.SportId,
+                null))
             .ToDictionaryAsync(room => room.Id, cancellationToken);
     }
 
@@ -170,84 +182,5 @@ public sealed class SchedulingReferenceReader(SmartGymDbContext db) : ISchedulin
             x.FullName,
             x.MemberCode,
             x.Status.ToString().ToLowerInvariant())).ToArray();
-    }
-
-    private async Task<IReadOnlyDictionary<Guid, string>> GetNameMapAsync(
-        string sql,
-        IReadOnlyCollection<Guid> ids,
-        CancellationToken cancellationToken)
-    {
-        if (ids.Count == 0 || !db.Database.IsRelational())
-            return new Dictionary<Guid, string>();
-
-        var result = new Dictionary<Guid, string>();
-        await WithOpenConnectionAsync(async (connection, ct) =>
-        {
-            await using var command = connection.CreateCommand();
-            command.Transaction = db.Database.CurrentTransaction?.GetDbTransaction();
-            command.CommandText = sql;
-            AddParameter(command, "ids", ids.ToArray());
-
-            await using var reader = await command.ExecuteReaderAsync(ct);
-            while (await reader.ReadAsync(ct))
-            {
-                if (!reader.IsDBNull(0) && !reader.IsDBNull(1))
-                    result[reader.GetGuid(0)] = reader.GetString(1);
-            }
-        }, cancellationToken);
-
-        return result;
-    }
-
-    private async Task<T?> ExecuteSingleAsync<T>(
-        string sql,
-        IReadOnlyList<(string Name, object Value)> parameters,
-        Func<DbDataReader, T> map,
-        CancellationToken cancellationToken)
-    {
-        T? result = default;
-        await WithOpenConnectionAsync(async (connection, ct) =>
-        {
-            await using var command = connection.CreateCommand();
-            command.Transaction = db.Database.CurrentTransaction?.GetDbTransaction();
-            command.CommandText = sql;
-            foreach (var (name, value) in parameters)
-                AddParameter(command, name, value);
-
-            await using var reader = await command.ExecuteReaderAsync(ct);
-            if (await reader.ReadAsync(ct))
-                result = map(reader);
-        }, cancellationToken);
-
-        return result;
-    }
-
-    private async Task WithOpenConnectionAsync(
-        Func<DbConnection, CancellationToken, Task> action,
-        CancellationToken cancellationToken)
-    {
-        var connection = db.Database.GetDbConnection();
-        var shouldClose = connection.State != ConnectionState.Open;
-
-        if (shouldClose)
-            await connection.OpenAsync(cancellationToken);
-
-        try
-        {
-            await action(connection, cancellationToken);
-        }
-        finally
-        {
-            if (shouldClose && connection.State == ConnectionState.Open)
-                await connection.CloseAsync();
-        }
-    }
-
-    private static void AddParameter(DbCommand command, string name, object value)
-    {
-        var parameter = command.CreateParameter();
-        parameter.ParameterName = $"@{name}";
-        parameter.Value = value;
-        command.Parameters.Add(parameter);
     }
 }

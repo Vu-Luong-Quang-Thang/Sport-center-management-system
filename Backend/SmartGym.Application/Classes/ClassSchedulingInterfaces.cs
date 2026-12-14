@@ -2,17 +2,42 @@ using SmartGym.Domain.Bookings;
 
 namespace SmartGym.Application.Classes;
 
-public sealed record SportReference(Guid Id, string Name, bool IsActive);
+public sealed record SportReference(
+    Guid Id,
+    string Name,
+    bool IsActive,
+    bool SupportsPrivateClass = false,
+    bool RequiresPrivateClass = false);
 
 public sealed record FacilityReference(Guid Id, string Name, bool IsActive);
 
-public sealed record CoachReference(Guid Id, Guid? UserId, string FullName, bool IsActive);
+public sealed record CoachReference(
+    Guid Id,
+    Guid? UserId,
+    string FullName,
+    bool IsActive,
+    Guid? FacilityId = null);
 
-public sealed record RoomReference(Guid Id, string Name, int MaxCapacity);
+public sealed record RoomReference(
+    Guid Id,
+    string Name,
+    int MaxCapacity,
+    Guid? FacilityId = null,
+    bool IsActive = true,
+    Guid? SportId = null,
+    IReadOnlyList<Guid>? SportIds = null);
 
 public interface IClassService
 {
     SchedulePreviewResult PreviewSchedule(SchedulePreviewRequest request);
+    Task<SchedulePreviewResult> PreviewScheduleAsync(SchedulePreviewRequest request, CancellationToken cancellationToken = default);
+    Task<RoomAvailabilityResponse> GetRoomAvailabilityAsync(
+        Guid facilityId,
+        Guid roomId,
+        DateOnly date,
+        Guid? coachId = null,
+        Guid? excludeClassId = null,
+        CancellationToken cancellationToken = default);
     Task<IReadOnlyList<ClassResponse>> GetClassesAsync(ClassQueryFilter filter, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<ClassResponse>> GetAvailableClassesAsync(ClassQueryFilter filter, CancellationToken cancellationToken = default);
     Task<ClassDetailResponse?> GetClassDetailAsync(Guid classId, CancellationToken cancellationToken = default);
@@ -51,6 +76,16 @@ public interface IClassSchedulingRepository
         Guid? excludeClassId = null,
         CancellationToken cancellationToken = default);
 
+    Task<IReadOnlyList<GroupClass>> GetBlockingClassesInRangeAsync(
+        DateTimeOffset fromUtc,
+        DateTimeOffset toUtc,
+        Guid? coachId,
+        Guid? facilityId,
+        Guid? roomId = null,
+        Guid? excludeClassId = null,
+        bool includePending = false,
+        CancellationToken cancellationToken = default);
+
     Task<IReadOnlyList<Guid>> GetActiveBookedUserIdsAsync(
         Guid classId,
         CancellationToken cancellationToken = default);
@@ -73,6 +108,12 @@ public interface IClassSchedulingRepository
         IReadOnlyCollection<Guid> coachIds,
         IReadOnlyCollection<Guid> facilityIds,
         CancellationToken cancellationToken = default);
+
+    Task AcquireSchedulingLocksAsync(
+        IReadOnlyCollection<Guid> coachIds,
+        IReadOnlyCollection<Guid> facilityIds,
+        IReadOnlyCollection<Guid> roomIds,
+        CancellationToken cancellationToken = default);
 }
 
 public interface ISchedulingReferenceReader
@@ -81,6 +122,8 @@ public interface ISchedulingReferenceReader
     Task<FacilityReference?> GetFacilityAsync(Guid facilityId, CancellationToken cancellationToken = default);
     Task<CoachReference?> GetCoachAsync(Guid coachId, CancellationToken cancellationToken = default);
     Task<CoachReference?> GetCoachByUserIdAsync(Guid userId, CancellationToken cancellationToken = default);
+    Task<RoomReference?> GetRoomAsync(Guid roomId, CancellationToken cancellationToken = default);
+    Task<bool> IsSportOfferedAtFacilityAsync(Guid facilityId, Guid sportId, CancellationToken cancellationToken = default);
     Task<bool> HasCoachSportSpecializationAsync(Guid coachId, Guid sportId, CancellationToken cancellationToken = default);
 
     Task<IReadOnlyDictionary<Guid, string>> GetSportNamesAsync(

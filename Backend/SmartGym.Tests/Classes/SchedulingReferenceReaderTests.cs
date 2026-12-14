@@ -28,10 +28,41 @@ public sealed class SchedulingReferenceReaderTests
         Assert.Equal(12, room.MaxCapacity);
     }
 
-    private static Room CreateRoom(string name, int maxCapacity, bool isActive) => new()
+    [Fact]
+    public async Task GetRoomAsync_And_IsSportOfferedAtFacilityAsync_ReadP0CatalogRelations()
+    {
+        var options = new DbContextOptionsBuilder<SmartGymDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString())
+            .Options;
+        await using var db = new SmartGymDbContext(options);
+
+        var facilityId = Guid.NewGuid();
+        var yogaId = Guid.NewGuid();
+        var boxingId = Guid.NewGuid();
+        var room = CreateRoom("Studio Đa Năng", 16, isActive: true, facilityId: facilityId);
+
+        db.Rooms.Add(room);
+        db.RoomSports.Add(new RoomSport { RoomId = room.Id, SportId = yogaId });
+        db.FacilitySports.Add(new FacilitySport { FacilityId = facilityId, SportId = yogaId, Status = true });
+        db.FacilitySports.Add(new FacilitySport { FacilityId = facilityId, SportId = boxingId, Status = false });
+        await db.SaveChangesAsync();
+
+        var reader = new SchedulingReferenceReader(db);
+        var loadedRoom = await reader.GetRoomAsync(room.Id, CancellationToken.None);
+
+        Assert.NotNull(loadedRoom);
+        Assert.Equal(facilityId, loadedRoom.FacilityId);
+        Assert.NotNull(loadedRoom.SportIds);
+        Assert.Single(loadedRoom.SportIds, yogaId);
+
+        Assert.True(await reader.IsSportOfferedAtFacilityAsync(facilityId, yogaId, CancellationToken.None));
+        Assert.False(await reader.IsSportOfferedAtFacilityAsync(facilityId, boxingId, CancellationToken.None));
+    }
+
+    private static Room CreateRoom(string name, int maxCapacity, bool isActive, Guid? facilityId = null) => new()
     {
         Id = Guid.NewGuid(),
-        FacilityId = Guid.NewGuid(),
+        FacilityId = facilityId ?? Guid.NewGuid(),
         Name = name,
         MaxCapacity = maxCapacity,
         Status = isActive
