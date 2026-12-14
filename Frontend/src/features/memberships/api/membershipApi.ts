@@ -68,6 +68,9 @@ export interface PackageItem {
   description: string | null;
   isActive: boolean;
   catalogJson: string | null;
+  tierRank: number;
+  facilityScope: string;
+  classDiscountPct: number;
   features: PackageFeature[];
   benefits: MembershipBenefit[];
   sportIds: string[];
@@ -82,6 +85,9 @@ export interface PackageWrite {
   yearlyPrice: number | null;
   description: string | null;
   catalogJson: string | null;
+  tierRank?: number;
+  facilityScope?: string;
+  classDiscountPct?: number;
   isActive?: boolean;
   features: Array<{ text: string; isHighlighted: boolean }>;
   benefits: Array<{ type: string; description: string }>;
@@ -95,12 +101,28 @@ export interface SubscriptionItem {
   packageName: string | null;
   billingPeriod: string | null;
   totalAmount: number;
+  quantity: number;
+  changeType: string;
+  creditApplied: number;
   paymentMethod: string | null;
   paymentStatus: string;
   startDate: string;
   endDate: string;
   autoRenew: boolean;
   isActive: boolean;
+}
+
+export interface SubscriptionUpgradeQuote {
+  subscriptionId: string;
+  packageId: string;
+  packageName: string;
+  billingPeriod: string;
+  quantity: number;
+  newPackagePrice: number;
+  creditApplied: number;
+  amountDue: number;
+  startDate: string;
+  endDate: string;
 }
 
 export interface FrontDeskRegistration {
@@ -113,6 +135,7 @@ export interface FrontDeskRegistration {
   address: string | null;
   packageId: string;
   billingPeriod: 'monthly' | 'yearly';
+  quantity: number;
   paymentMethod: 'cash' | 'bank_transfer';
 }
 
@@ -162,10 +185,14 @@ export const membershipApi = {
   deletePackage: (id: string) =>
     apiClient.delete<{ id: string; softDisabled: boolean }>(`/api/packages/${encodeURIComponent(id)}`),
   getMySubscriptions: () => apiClient.get<SubscriptionItem[]>('/api/subscriptions/me'),
-  subscribe: (packageId: string, billingPeriod: string, paymentMethod: string) =>
-    apiClient.post<SubscriptionItem>('/api/subscriptions', { packageId, billingPeriod, paymentMethod }),
-  renew: (id: string, billingPeriod: string, paymentMethod: string) =>
-    apiClient.post<SubscriptionItem>(`/api/subscriptions/${id}/renew`, { billingPeriod, paymentMethod }),
+  subscribe: (packageId: string, billingPeriod: string, paymentMethod: string, quantity = 1) =>
+    apiClient.post<SubscriptionItem>('/api/subscriptions', { packageId, billingPeriod, paymentMethod, quantity }),
+  renew: (id: string, billingPeriod: string, paymentMethod: string, quantity = 1) =>
+    apiClient.post<SubscriptionItem>(`/api/subscriptions/${id}/renew`, { billingPeriod, paymentMethod, quantity }),
+  previewUpgrade: (id: string, packageId: string, billingPeriod: string, paymentMethod: string, quantity = 1) =>
+    apiClient.post<SubscriptionUpgradeQuote>(`/api/subscriptions/${id}/upgrade/preview`, { packageId, billingPeriod, paymentMethod, quantity }),
+  upgrade: (id: string, packageId: string, billingPeriod: string, paymentMethod: string, quantity = 1) =>
+    apiClient.post<SubscriptionItem>(`/api/subscriptions/${id}/upgrade`, { packageId, billingPeriod, paymentMethod, quantity }),
   cancel: (id: string) => apiClient.delete<SubscriptionItem>(`/api/subscriptions/${id}`),
   suspendSubscription: (id: string) => apiClient.post<SubscriptionItem>(`/api/subscriptions/${id}/suspend`),
   reactivateSubscription: (id: string) =>

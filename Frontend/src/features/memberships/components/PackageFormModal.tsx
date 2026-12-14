@@ -15,6 +15,9 @@ export interface PackageFormState {
   benefitsText: string;
   sportIds: string[];
   catalogJson: string;
+  tierRank: number;
+  facilityScope: string;
+  classDiscountPct: number;
 }
 
 export const createEmptyPackageForm = (): PackageFormState => ({
@@ -29,6 +32,9 @@ export const createEmptyPackageForm = (): PackageFormState => ({
   benefitsText: '',
   sportIds: [],
   catalogJson: '',
+  tierRank: 1,
+  facilityScope: 'all_facilities',
+  classDiscountPct: 0,
 });
 
 interface PackageFormModalProps {
@@ -160,16 +166,41 @@ export function PackageFormModal({
             />
           </div>
 
+          <div className="space-y-1.5">
+            <label htmlFor="pkg-tier" className="scms-label">Cấp gói (dùng để xét nâng cấp)</label>
+            <input id="pkg-tier" type="number" min="1" step="1" value={packageForm.tierRank}
+              onChange={(event) => setPackageForm((prev) => ({ ...prev, tierRank: Number(event.target.value) }))}
+              className="scms-input" />
+          </div>
+
+          <div className="space-y-1.5">
+            <label htmlFor="pkg-scope" className="scms-label">Phạm vi cơ sở</label>
+            <select id="pkg-scope" value={packageForm.facilityScope}
+              onChange={(event) => setPackageForm((prev) => ({ ...prev, facilityScope: event.target.value }))}
+              className="scms-select">
+              <option value="all_facilities">Tất cả cơ sở</option>
+              <option value="single_facility">Một cơ sở</option>
+            </select>
+          </div>
+
+          <div className="space-y-1.5">
+            <label htmlFor="pkg-class-discount" className="scms-label">Ưu đãi lớp (%)</label>
+            <input id="pkg-class-discount" type="number" min="0" max="100" step="0.01" value={packageForm.classDiscountPct}
+              onChange={(event) => setPackageForm((prev) => ({ ...prev, classDiscountPct: Number(event.target.value) }))}
+              className="scms-input" />
+          </div>
+
           <div className="space-y-1.5 sm:col-span-2 lg:col-span-3">
             <label htmlFor="pkg-desc" className="scms-label">
               Mô tả chi tiết
             </label>
-            <input
+            <textarea
               id="pkg-desc"
+              rows={3}
               value={packageForm.description}
               onChange={(e) => setPackageForm((prev) => ({ ...prev, description: e.target.value }))}
               placeholder="Mô tả ngắn gọn về phạm vi sử dụng và đối tượng phù hợp..."
-              className="scms-input"
+              className="scms-textarea"
             />
           </div>
         </div>

@@ -16,16 +16,19 @@ internal static class SubscriptionFactory
             _ => throw new ArgumentException("BillingPeriod chỉ được là 'monthly' hoặc 'yearly'.")
         };
 
-        if (quantity < 1 || (long)months * quantity > 120)
-            throw new ArgumentException("Số lượng chu kỳ phải lớn hơn 0 và tổng thời hạn không được vượt quá 120 tháng.");
+        var maximumQuantity = period == "monthly" ? 12 : 3;
+        if (quantity < 1 || quantity > maximumQuantity)
+            throw new ArgumentException($"Số lượng chu kỳ {period} phải từ 1 đến {maximumQuantity}.");
 
         var amount = period == "monthly" ? package.MonthlyPrice : package.YearlyPrice;
         if (amount is null || amount <= 0)
             throw new ArgumentException("Gói không có mức giá hợp lệ cho chu kỳ đã chọn.");
 
-        var discountPct = 0m;
+        var discountPct = period == "monthly"
+            ? quantity >= 6 ? 10m : quantity >= 3 ? 5m : 0m
+            : 0m;
         var gross = amount.Value * quantity;
-        var discountAmount = 0m;
+        var discountAmount = decimal.Round(gross * discountPct / 100m, 2, MidpointRounding.AwayFromZero);
         var method = paymentMethod?.Trim().ToLowerInvariant();
         if (method is not ("cash" or "bank_transfer"))
             throw new ArgumentException("PaymentMethod chỉ được là 'cash' hoặc 'bank_transfer'.");

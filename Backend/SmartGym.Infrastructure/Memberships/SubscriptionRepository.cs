@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using System.Data;
 using SmartGym.Application.Memberships;
 using SmartGym.Domain.Constants;
 using SmartGym.Domain.Entities;
@@ -21,6 +22,68 @@ public sealed class SubscriptionRepository(SmartGymDbContext dbContext) : ISubsc
         await dbContext.Subscriptions.AddAsync(subscription, cancellationToken);
         await dbContext.SaveChangesAsync(cancellationToken);
     }
+
+    public async Task<bool> TryAddWithoutOverlappingMembershipAsync(
+        Subscription subscription,
+        DateTime startsAt,
+        DateTime endsAt,
+        Guid? excludedSubscriptionId = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(subscription);
+        startsAt = startsAt.Date;
+        endsAt = endsAt.Date;
+
+        if (!dbContext.Database.IsRelational())
+            return await TryAddWithoutOverlapInCurrentContextAsync(subscription, startsAt, endsAt, excludedSubscriptionId, cancellationToken);
+
+        // Serialize membership creation for this user. PostgreSQL advisory transaction locks
+        // avoid a schema migration while making the overlap check and insert one atomic operation.
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
+        var lockKey = BitConverter.ToInt64(subscription.UserId.ToByteArray(), 0);
+        await dbContext.Database.ExecuteSqlInterpolatedAsync(
+            $"SELECT pg_advisory_xact_lock({lockKey})",
+            cancellationToken);
+
+        if (await HasOverlappingMembershipAsync(subscription.UserId, startsAt, endsAt, excludedSubscriptionId, cancellationToken))
+            return false;
+
+        await dbContext.Subscriptions.AddAsync(subscription, cancellationToken);
+        await dbContext.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return true;
+    }
+
+    private async Task<bool> TryAddWithoutOverlapInCurrentContextAsync(
+        Subscription subscription,
+        DateTime startsAt,
+        DateTime endsAt,
+        Guid? excludedSubscriptionId,
+        CancellationToken cancellationToken)
+    {
+        if (await HasOverlappingMembershipAsync(subscription.UserId, startsAt, endsAt, excludedSubscriptionId, cancellationToken))
+            return false;
+
+        await dbContext.Subscriptions.AddAsync(subscription, cancellationToken);
+        await dbContext.SaveChangesAsync(cancellationToken);
+        return true;
+    }
+
+    private Task<bool> HasOverlappingMembershipAsync(
+        Guid userId,
+        DateTime startsAt,
+        DateTime endsAt,
+        Guid? excludedSubscriptionId,
+        CancellationToken cancellationToken) =>
+        dbContext.Subscriptions.AsNoTracking().AnyAsync(subscription =>
+            subscription.UserId == userId
+            && (excludedSubscriptionId == null || subscription.Id != excludedSubscriptionId)
+            && (subscription.PaymentStatus == SubscriptionPaymentStatuses.Pending
+                || subscription.PaymentStatus == SubscriptionPaymentStatuses.Completed
+                || subscription.PaymentStatus == SubscriptionPaymentStatuses.Suspended)
+            && subscription.StartDate.Date <= endsAt
+            && subscription.EndDate.Date >= startsAt,
+            cancellationToken);
 
     public async Task<int> CancelPendingInvoicesAsync(
         Guid subscriptionId,

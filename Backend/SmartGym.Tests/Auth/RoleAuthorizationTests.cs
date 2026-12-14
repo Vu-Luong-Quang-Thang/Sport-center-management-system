@@ -240,6 +240,9 @@ public sealed class RoleAuthorizationTests
         public Task<SubscriptionResponse> UpgradeAsync(Guid subscriptionId, SubscriptionUpgradeRequest request, CancellationToken cancellationToken = default) =>
             Task.FromResult(CreateResponse(subscriptionId));
 
+        public Task<SubscriptionUpgradeQuoteResponse> PreviewUpgradeAsync(Guid subscriptionId, SubscriptionUpgradeRequest request, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new SubscriptionUpgradeQuoteResponse(subscriptionId, request.PackageId, "Test", request.BillingPeriod, request.Quantity, 0m, 0m, 0m, DateTime.UtcNow.Date, DateTime.UtcNow.Date.AddMonths(1)));
+
         public Task<SubscriptionResponse> CancelAsync(Guid subscriptionId, CancellationToken cancellationToken = default) =>
             Task.FromResult(CreateResponse(subscriptionId));
 

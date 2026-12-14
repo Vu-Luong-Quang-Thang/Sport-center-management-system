@@ -37,14 +37,22 @@ public sealed class SubscriptionService(
 
         var package = await packages.GetByIdAsync(request.PackageId, cancellationToken: cancellationToken)
             ?? throw new NotFoundException("Không tìm thấy gói hoặc gói đã ngừng mở bán.");
-        var subscription = SubscriptionFactory.Create(package, userId, request.BillingPeriod, request.PaymentMethod, CenterTime.ToLocal(DateTime.UtcNow).Date, request.Quantity);
+        var today = CenterTime.ToLocal(DateTime.UtcNow).Date;
+        var existing = await subscriptions.GetByUserIdAsync(userId, cancellationToken);
+        if (existing.Any(x => x.PackageId == package.Id && SubscriptionLifecycleRules.IsStatus(x, SubscriptionPaymentStatuses.Pending)))
+            throw new ConflictException("Bạn đã có yêu cầu thanh toán đang chờ cho gói này.");
+
+        var quote = SubscriptionFactory.ValidateAndQuote(package, request.BillingPeriod, request.PaymentMethod, request.Quantity);
+        EnsureNoOverlappingMembership(existing, today, today.AddMonths(quote.Months));
+        var subscription = SubscriptionFactory.Create(package, userId, request.BillingPeriod, request.PaymentMethod, today, request.Quantity);
         subscription.Sports = package.Sports.Select(x => new SubscriptionSport
         {
             SubscriptionId = subscription.Id,
             SportId = x.SportId
         }).ToList();
 
-        await subscriptions.AddAsync(subscription, cancellationToken);
+        if (!await subscriptions.TryAddWithoutOverlappingMembershipAsync(subscription, today, today.AddMonths(quote.Months), cancellationToken: cancellationToken))
+            throw new ConflictException("Thời hạn gói mới bị trùng với một subscription đang chờ thanh toán hoặc còn hiệu lực.");
         subscription.Package = package;
         return Map(subscription);
     }
@@ -65,7 +73,13 @@ public sealed class SubscriptionService(
         var package = await packages.GetByIdAsync(current.PackageId, cancellationToken: cancellationToken)
             ?? throw new ConflictException("Package đã ngừng mở bán nên không thể gia hạn.");
         var today = CenterTime.ToLocal(DateTime.UtcNow).Date;
-        var startsAt = current.EndDate.Date > today ? current.EndDate.Date : today;
+        var startsAt = current.EndDate.Date >= today ? current.EndDate.Date.AddDays(1) : today;
+        var existing = await subscriptions.GetByUserIdAsync(current.UserId, cancellationToken);
+        if (existing.Any(x => x.Id != current.Id && x.PackageId == package.Id
+            && SubscriptionLifecycleRules.IsStatus(x, SubscriptionPaymentStatuses.Pending)))
+            throw new ConflictException("Đã có yêu cầu gia hạn gói này đang chờ thanh toán.");
+        var quote = SubscriptionFactory.ValidateAndQuote(package, request.BillingPeriod, request.PaymentMethod, request.Quantity);
+        EnsureNoOverlappingMembership(existing, startsAt, startsAt.AddMonths(quote.Months), current.Id);
         var renewal = SubscriptionFactory.Create(package, current.UserId, request.BillingPeriod, request.PaymentMethod, startsAt, request.Quantity, SubscriptionChangeTypes.Renew, current.Id);
         renewal.Sports = package.Sports.Select(x => new SubscriptionSport
         {
@@ -74,41 +88,26 @@ public sealed class SubscriptionService(
         }).ToList();
         renewal.Package = package;
 
-        await subscriptions.AddAsync(renewal, cancellationToken);
+        if (!await subscriptions.TryAddWithoutOverlappingMembershipAsync(renewal, startsAt, startsAt.AddMonths(quote.Months), current.Id, cancellationToken))
+            throw new ConflictException("Thời hạn gói mới bị trùng với một subscription đang chờ thanh toán hoặc còn hiệu lực.");
         return Map(renewal);
     }
 
     public async Task<SubscriptionResponse> UpgradeAsync(Guid subscriptionId, SubscriptionUpgradeRequest request, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var current = await subscriptions.GetByIdAsync(subscriptionId, cancellationToken)
-            ?? throw new NotFoundException("Không tìm thấy đăng ký cần nâng cấp.");
-        EnsureCanManage(current.UserId);
-
-        var today = CenterTime.ToLocal(DateTime.UtcNow).Date;
-        if (!SubscriptionLifecycleRules.CanSuspend(current, today))
-            throw new ConflictException("Chỉ đăng ký đã thanh toán và còn hiệu lực mới được nâng cấp.");
-        if (current.Package is null)
-            throw new ConflictException("Không thể xác định gói hiện tại để tính giá trị còn lại.");
-
-        var target = await packages.GetByIdAsync(request.PackageId, cancellationToken: cancellationToken)
-            ?? throw new NotFoundException("Không tìm thấy gói nâng cấp hoặc gói đã ngừng mở bán.");
-        if (target.TierRank <= current.Package.TierRank)
-            throw new ConflictException("Gói được chọn phải có cấp độ cao hơn gói hiện tại.");
-
-        var quote = SubscriptionFactory.ValidateAndQuote(target, request.BillingPeriod, request.PaymentMethod, request.Quantity);
-        var totalDays = Math.Max(1, (current.EndDate.Date - current.StartDate.Date).Days + 1);
-        var remainingDays = Math.Clamp((current.EndDate.Date - today).Days + 1, 0, totalDays);
-        var credit = decimal.Round(current.TotalAmount * remainingDays / totalDays, 2, MidpointRounding.AwayFromZero);
-        if (credit >= quote.Amount)
-            throw new ConflictException("Giá trị còn lại của gói hiện tại lớn hơn hoặc bằng giá gói mới; cần chọn chu kỳ nâng cấp dài hơn.");
+        var calculation = await CalculateUpgradeAsync(subscriptionId, request, cancellationToken);
+        var current = calculation.Current;
+        var target = calculation.Target;
+        var quote = calculation.Quote;
+        var credit = calculation.Credit;
 
         var upgraded = SubscriptionFactory.Create(
             target,
             current.UserId,
             request.BillingPeriod,
             request.PaymentMethod,
-            today,
+            calculation.Today,
             request.Quantity,
             SubscriptionChangeTypes.Upgrade,
             current.Id,
@@ -130,6 +129,64 @@ public sealed class SubscriptionService(
         await subscriptions.AddAsync(upgraded, cancellationToken);
         return Map(upgraded);
     }
+
+    public async Task<SubscriptionUpgradeQuoteResponse> PreviewUpgradeAsync(
+        Guid subscriptionId,
+        SubscriptionUpgradeRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var calculation = await CalculateUpgradeAsync(subscriptionId, request, cancellationToken);
+        return new SubscriptionUpgradeQuoteResponse(
+            calculation.Current.Id,
+            calculation.Target.Id,
+            calculation.Target.Name,
+            request.BillingPeriod.Trim().ToLowerInvariant(),
+            calculation.Quote.Quantity,
+            calculation.Quote.Amount,
+            calculation.Credit,
+            calculation.Quote.Amount - calculation.Credit,
+            calculation.Today,
+            calculation.Today.AddMonths(calculation.Quote.Months));
+    }
+
+    private async Task<UpgradeCalculation> CalculateUpgradeAsync(
+        Guid subscriptionId,
+        SubscriptionUpgradeRequest request,
+        CancellationToken cancellationToken)
+    {
+        var current = await subscriptions.GetByIdAsync(subscriptionId, cancellationToken)
+            ?? throw new NotFoundException("Không tìm thấy đăng ký cần nâng cấp.");
+        EnsureCanManage(current.UserId);
+
+        var today = CenterTime.ToLocal(DateTime.UtcNow).Date;
+        if (!SubscriptionLifecycleRules.CanSuspend(current, today))
+            throw new ConflictException("Chỉ đăng ký đã thanh toán và còn hiệu lực mới được nâng cấp.");
+        if (current.Package is null)
+            throw new ConflictException("Không thể xác định gói hiện tại để tính giá trị còn lại.");
+
+        var target = await packages.GetByIdAsync(request.PackageId, cancellationToken: cancellationToken)
+            ?? throw new NotFoundException("Không tìm thấy gói nâng cấp hoặc gói đã ngừng mở bán.");
+        if (target.TierRank <= current.Package.TierRank)
+            throw new ConflictException("Gói được chọn phải có cấp độ cao hơn gói hiện tại.");
+
+        var quote = SubscriptionFactory.ValidateAndQuote(target, request.BillingPeriod, request.PaymentMethod, request.Quantity);
+        var totalDays = Math.Max(1, (current.EndDate.Date - current.StartDate.Date).Days + 1);
+        var usedDays = Math.Clamp((today - current.StartDate.Date).Days + 1, 0, totalDays);
+        var usedValue = decimal.Round(current.TotalAmount * usedDays / totalDays, 0, MidpointRounding.AwayFromZero);
+        var credit = current.TotalAmount - usedValue;
+        if (credit >= quote.Amount)
+            throw new ConflictException("Giá trị còn lại của gói hiện tại lớn hơn hoặc bằng giá gói mới; cần chọn chu kỳ nâng cấp dài hơn.");
+
+        return new UpgradeCalculation(current, target, today, credit, quote);
+    }
+
+    private sealed record UpgradeCalculation(
+        Subscription Current,
+        Package Target,
+        DateTime Today,
+        decimal Credit,
+        (int Months, int Quantity, decimal UnitAmount, decimal Amount, decimal DiscountPct, decimal DiscountAmount, string PaymentMethod) Quote);
 
     public async Task<SubscriptionResponse> SuspendAsync(Guid subscriptionId, CancellationToken cancellationToken = default)
     {
@@ -234,6 +291,24 @@ public sealed class SubscriptionService(
             OldValue = JsonSerializer.Serialize(previousState),
             NewValue = JsonSerializer.Serialize(Snapshot(subscription))
         });
+
+    private static void EnsureNoOverlappingMembership(
+        IReadOnlyList<Subscription> existing,
+        DateTime startsAt,
+        DateTime endsAt,
+        Guid? excludedSubscriptionId = null)
+    {
+        var overlaps = existing.Any(subscription =>
+            subscription.Id != excludedSubscriptionId
+            && (SubscriptionLifecycleRules.IsStatus(subscription, SubscriptionPaymentStatuses.Pending)
+                || SubscriptionLifecycleRules.IsStatus(subscription, SubscriptionPaymentStatuses.Completed)
+                || SubscriptionLifecycleRules.IsStatus(subscription, SubscriptionPaymentStatuses.Suspended))
+            && subscription.StartDate.Date <= endsAt.Date
+            && subscription.EndDate.Date >= startsAt.Date);
+
+        if (overlaps)
+            throw new ConflictException("Thời hạn gói mới bị trùng với một subscription đang chờ thanh toán hoặc còn hiệu lực.");
+    }
 
     private static object Snapshot(Subscription subscription) => new
     {

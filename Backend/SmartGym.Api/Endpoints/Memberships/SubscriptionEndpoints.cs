@@ -50,6 +50,20 @@ public static class SubscriptionEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict);
 
+        group.MapPost("/{subscriptionId:guid}/upgrade/preview", async (
+            Guid subscriptionId,
+            SubscriptionUpgradeRequest request,
+            ISubscriptionService service,
+            CancellationToken cancellationToken) =>
+            Results.Ok(await service.PreviewUpgradeAsync(subscriptionId, request, cancellationToken)))
+            .WithName("PreviewSubscriptionUpgrade")
+            .WithSummary("Xem giá gói nâng cấp, phần giá trị còn lại được khấu trừ và số tiền cần trả; không tạo subscription")
+            .Produces<SubscriptionUpgradeQuoteResponse>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict);
+
         group.MapPost("/{subscriptionId:guid}/suspend", async (
             Guid subscriptionId,
             ISubscriptionService service,
