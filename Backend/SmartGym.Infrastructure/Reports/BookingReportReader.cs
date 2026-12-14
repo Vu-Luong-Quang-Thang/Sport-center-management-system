@@ -40,7 +40,23 @@ public sealed class BookingReportReader(SmartGymDbContext db) : IBookingReportRe
         var scheduledClasses = await db.Classes.AsNoTracking()
             .Where(x => x.ScheduleTime >= from && x.ScheduleTime < to)
             .OrderByDescending(x => x.ScheduleTime)
-            .Select(x => new { x.Id, x.ClassName, x.ScheduleTime, x.Capacity, x.CurrentEnrolled })
+            .Select(x => new
+            {
+                x.Id,
+                x.ClassName,
+                x.ScheduleTime,
+                x.RoomId,
+                RoomName = x.RoomId == null
+                    ? x.Room
+                    : db.Rooms.Where(room => room.Id == x.RoomId).Select(room => room.Name).FirstOrDefault() ?? x.Room,
+                RoomMaxCapacity = x.RoomId == null
+                    ? null
+                    : db.Rooms.Where(room => room.Id == x.RoomId && room.Status)
+                        .Select(room => (int?)room.MaxCapacity)
+                        .FirstOrDefault(),
+                x.Capacity,
+                x.CurrentEnrolled
+            })
             .ToListAsync(ct);
 
         var classIds = scheduledClasses.Select(x => x.Id).ToList();
@@ -61,16 +77,25 @@ public sealed class BookingReportReader(SmartGymDbContext db) : IBookingReportRe
             var classOcc = list?.Count(x => x.Status is BookingStatus.Pending or BookingStatus.Confirmed) ?? 0;
             var classWait = list?.Count(x => x.Status == BookingStatus.Waiting) ?? 0;
             var classCancel = list?.Count(x => x.Status is BookingStatus.Cancelled or BookingStatus.ClassCancelled) ?? 0;
+            var effectiveCapacity = c.RoomId.HasValue
+                ? Math.Min(c.Capacity, c.RoomMaxCapacity ?? 0)
+                : c.Capacity;
             return new ClassBookingReconciliationItem(
                 c.Id,
                 c.ClassName,
                 c.ScheduleTime,
+                c.RoomId,
+                c.RoomName,
                 c.Capacity,
+                c.RoomMaxCapacity,
+                effectiveCapacity,
                 c.CurrentEnrolled,
                 classOcc,
                 classWait,
                 classCancel,
-                c.CurrentEnrolled != classOcc);
+                c.CurrentEnrolled != classOcc ||
+                c.CurrentEnrolled > effectiveCapacity ||
+                classOcc > effectiveCapacity);
         }).ToArray();
 
         return new BookingReportSummary(

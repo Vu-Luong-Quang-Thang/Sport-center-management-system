@@ -64,7 +64,10 @@ public sealed record InvoiceReceiptData(
     DateTime? PaidAtUtc,
     string? CollectorName,
     string? GatewayTransactionReference,
-    string? Note);
+    string? Note,
+    IReadOnlyList<InvoiceLineItemResponse>? Items = null);
+
+public sealed record InvoiceLineItemResponse(Guid Id, string? Description, int Quantity, decimal UnitPrice, decimal LineTotal);
 
 public interface IPaymentService
 {

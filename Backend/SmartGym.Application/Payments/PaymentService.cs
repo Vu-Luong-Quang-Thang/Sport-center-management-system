@@ -40,7 +40,6 @@ public sealed class PaymentService(IPaymentRepository repository, ICurrentUserSe
             ? Math.Round(subscription.TotalAmount / lineQuantity, 2, MidpointRounding.AwayFromZero)
             : subscription.TotalAmount;
         var lineDescription = BuildLineDescription(subscription, subscriptionQuantity);
-
         var invoice = new Invoice(
             Guid.NewGuid(),
             subscription.UserId,
@@ -279,11 +278,9 @@ public sealed class PaymentService(IPaymentRepository repository, ICurrentUserSe
             ? "Gói năm"
             : "Gói tháng";
 
-        var description = $"Gói {pkgName} ({periodLabel} x{quantity})";
-        if (subscription.CreditApplied > 0m)
-        {
-            description += $" - Đã khấu trừ {subscription.CreditApplied:N0} đ từ gói cũ";
-        }
+        var description = string.Equals(subscription.ChangeType, SubscriptionChangeTypes.Upgrade, StringComparison.OrdinalIgnoreCase)
+            ? $"Nâng cấp {pkgName} ({periodLabel} × {quantity}): giá gói mới {subscription.TotalAmount + subscription.CreditApplied:N0} đ - giá trị còn lại {subscription.CreditApplied:N0} đ"
+            : $"Gói {pkgName} ({periodLabel} × {quantity})";
 
         return description.Length <= 300 ? description : description[..300];
     }

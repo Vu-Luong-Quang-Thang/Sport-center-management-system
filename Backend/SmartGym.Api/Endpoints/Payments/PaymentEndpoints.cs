@@ -89,6 +89,8 @@ public static class PaymentEndpoints
                 "bank_transfer" => "Chuyển khoản / VNPay",
                 _ => "Chưa chọn"
             };
+            var lineRows = string.Join("", (receipt.Items ?? []).Select(item =>
+                $"<tr><td>{WebUtility.HtmlEncode(item.Description ?? "Gói tập")}</td><td>{item.Quantity}</td><td>{item.UnitPrice:N0} VND</td><td>{item.LineTotal:N0} VND</td></tr>"));
             var periodText = receipt.StartDate is not null && receipt.EndDate is not null
                 ? $"{receipt.StartDate:dd/MM/yyyy} - {receipt.EndDate:dd/MM/yyyy}"
                 : "Chưa xác định";
@@ -119,6 +121,7 @@ public static class PaymentEndpoints
                       <tr><td class="label">Hội viên</td><td>{{WebUtility.HtmlEncode(receipt.MemberName)}} ({{WebUtility.HtmlEncode(receipt.MemberCode ?? "N/A")}})</td></tr>
                       <tr><td class="label">Gói tập</td><td>{{WebUtility.HtmlEncode(receipt.PackageName ?? "Gói hội viên")}} ({{WebUtility.HtmlEncode(receipt.BillingPeriod ?? "-")}})</td></tr>
                       <tr><td class="label">Hiệu lực gói</td><td>{{WebUtility.HtmlEncode(periodText)}}</td></tr>
+                      <tr><td colspan="2"><table><thead><tr><th>Khoản thu</th><th>Số lượng</th><th>Đơn giá</th><th>Thành tiền</th></tr></thead><tbody>{{lineRows}}</tbody></table></td></tr>
                       <tr><td class="label">Số tiền</td><td class="total">{{receipt.TotalAmount:N0}} VND</td></tr>
                       <tr><td class="label">Phương thức</td><td>{{WebUtility.HtmlEncode(methodLabel)}}</td></tr>
                       <tr><td class="label">Trạng thái</td><td>{{WebUtility.HtmlEncode(receipt.Status)}}</td></tr>

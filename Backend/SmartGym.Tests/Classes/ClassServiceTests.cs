@@ -90,6 +90,37 @@ public sealed class ClassServiceTests
     }
 
     [Fact]
+    public async Task GetAvailableClassesAsync_UsesRoomCapacityForAvailableSpots()
+    {
+        var fixture = CreateFixture(RoleNames.Member);
+        var roomId = Guid.NewGuid();
+        var groupClass = GroupClass.CreateScheduled(
+            fixture.YogaSportId,
+            fixture.Coach1Id,
+            fixture.FacilityId,
+            "Room limited class",
+            FixedNowUtc.AddDays(3),
+            60,
+            20,
+            "approved",
+            room: "Studio nhỏ",
+            roomId: roomId);
+        for (var i = 0; i < 10; i++)
+            groupClass.ReserveSeat();
+
+        fixture.ReferenceReader.Rooms[roomId] = new RoomReference(roomId, "Studio nhỏ", 10);
+        fixture.Db.Classes.Add(groupClass);
+        await fixture.Db.SaveChangesAsync();
+
+        var row = Assert.Single(await fixture.Service.GetAvailableClassesAsync(new ClassQueryFilter()));
+
+        Assert.Equal(20, row.ConfiguredCapacity);
+        Assert.Equal(10, row.Capacity);
+        Assert.Equal(10, row.EffectiveCapacity);
+        Assert.Equal(0, row.AvailableSpots);
+    }
+
+    [Fact]
     public async Task CreateClassesAsync_RejectsCoachWithoutSportSpecialization()
     {
         var fixture = CreateFixture(RoleNames.CenterManager);
@@ -661,6 +692,7 @@ public sealed class ClassServiceTests
         public Dictionary<Guid, SportReference> Sports { get; } = [];
         public Dictionary<Guid, FacilityReference> Facilities { get; } = [];
         public Dictionary<Guid, CoachReference> Coaches { get; } = [];
+        public Dictionary<Guid, RoomReference> Rooms { get; } = [];
         public HashSet<(Guid CoachId, Guid SportId)> Specializations { get; } = [];
         public Dictionary<Guid, IReadOnlyList<EnrolledMemberSummary>> EnrolledMembersByClass { get; } = [];
 
@@ -696,6 +728,12 @@ public sealed class ClassServiceTests
             CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyDictionary<Guid, string>>(
                 coachIds.Where(Coaches.ContainsKey).ToDictionary(id => id, id => Coaches[id].FullName));
+
+        public Task<IReadOnlyDictionary<Guid, RoomReference>> GetRoomsAsync(
+            IReadOnlyCollection<Guid> roomIds,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyDictionary<Guid, RoomReference>>(
+                roomIds.Where(Rooms.ContainsKey).ToDictionary(id => id, id => Rooms[id]));
 
         public Task<IReadOnlyList<EnrolledMemberSummary>> GetEnrolledMembersAsync(
             Guid classId,

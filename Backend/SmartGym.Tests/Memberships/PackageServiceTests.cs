@@ -19,6 +19,9 @@ public sealed class PackageServiceTests
             Name = " Yoga Plan ",
             PackageType = " SPORT ",
             MonthlyPrice = 250_000m,
+            TierRank = 3,
+            FacilityScope = "single_facility",
+            ClassDiscountPct = 12.5m,
             Features = [new(" Weekly classes ", true)],
             Benefits = [new("priority_booking", " Priority booking ")],
             SportIds = [sportId, sportId]
@@ -29,6 +32,9 @@ public sealed class PackageServiceTests
         Assert.Equal("sport", result.PackageType);
         Assert.Equal(250_000m, result.MonthlyPrice);
         Assert.Equal(0m, result.YearlyPrice);
+        Assert.Equal(3, result.TierRank);
+        Assert.Equal("single_facility", result.FacilityScope);
+        Assert.Equal(12.5m, result.ClassDiscountPct);
         Assert.True(result.IsActive);
         Assert.Single(result.Features);
         Assert.Equal("Weekly classes", result.Features[0].Text);

@@ -1,11 +1,15 @@
 using Microsoft.EntityFrameworkCore;
 using SmartGym.Application.Abstractions.Authentication;
+using SmartGym.Application.Common;
 using SmartGym.Application.Common.Exceptions;
+using SmartGym.Application.Memberships;
 using SmartGym.Application.Payments;
 using SmartGym.Domain.Constants;
 using SmartGym.Domain.Entities;
 using SmartGym.Infrastructure.Payments;
 using SmartGym.Infrastructure.Persistence;
+using SmartGym.Infrastructure.Memberships;
+using SmartGym.Infrastructure.Users;
 
 namespace SmartGym.Tests.Payments;
 
@@ -30,6 +34,28 @@ public sealed class PaymentServiceTests
     }
 
     [Fact]
+    public async Task Create_invoice_preserves_subscription_quantity_and_unit_price()
+    {
+        using var db = CreateDb();
+        var memberId = Guid.NewGuid();
+        var subscription = SeedPendingSubscription(db, memberId, 750_000m);
+        subscription.Quantity = 3;
+        subscription.DurationMonths = 3;
+        await db.SaveChangesAsync();
+        var service = new PaymentService(new PaymentRepository(db), new FakeCurrentUser(memberId, RoleNames.Member));
+
+        var created = await service.CreateForSubscriptionAsync(subscription.Id);
+
+        var invoice = await db.Invoices.SingleAsync(x => x.Id == created.Id);
+        var line = await db.InvoiceItems.SingleAsync(x => x.InvoiceId == created.Id);
+        Assert.Equal(InvoiceTypes.Membership, invoice.InvoiceType);
+        Assert.Equal(3, line.Quantity);
+        Assert.Equal(250_000m, line.UnitPrice);
+        Assert.Equal(750_000m, line.Quantity * line.UnitPrice);
+        Assert.Contains("× 3", line.Description);
+    }
+
+    [Fact]
     public async Task Receptionist_collect_activates_subscription_and_writes_audit_log()
     {
         using var db = CreateDb();
@@ -49,6 +75,66 @@ public sealed class PaymentServiceTests
         Assert.NotNull(updatedSub.PaidAt);
         Assert.True(updatedSub.StartDate.Date >= DateTime.UtcNow.Date.AddDays(-1));
         Assert.Equal(1, await db.AuditLogs.CountAsync(x => x.Action == "invoice.collected" && x.EntityId == invoice.Id));
+    }
+
+    [Fact]
+    public async Task UpgradeAsync_CreateInvoice_AndCollect_UseSameProrationAndKeepValidOldDates()
+    {
+        using var db = CreateDb();
+        var memberId = Guid.NewGuid();
+        var receptionistId = Guid.NewGuid();
+        var today = CenterTime.ToLocal(DateTime.UtcNow).Date;
+        var oldSubscription = SeedPendingSubscription(db, memberId, 490_000m);
+        var oldPackage = db.Packages.Single(x => x.Id == oldSubscription.PackageId);
+        oldPackage.TierRank = 1;
+        oldSubscription.PaymentStatus = SubscriptionPaymentStatuses.Completed;
+        oldSubscription.AutoRenew = true;
+        oldSubscription.StartDate = today;
+        oldSubscription.EndDate = today.AddDays(29);
+        var targetPackage = new Package
+        {
+            Id = "premium",
+            Name = "Premium",
+            MonthlyPrice = 890_000m,
+            YearlyPrice = 8_900_000m,
+            TierRank = 2
+        };
+        db.Packages.Add(targetPackage);
+        await db.SaveChangesAsync();
+
+        var member = new FakeCurrentUser(memberId, RoleNames.Member);
+        var subscriptionService = new SubscriptionService(
+            new SubscriptionRepository(db),
+            new PackageRepository(db),
+            new UserRepository(db, member),
+            new AuditLogRepository(db),
+            member);
+        var upgraded = await subscriptionService.UpgradeAsync(
+            oldSubscription.Id,
+            new SubscriptionUpgradeRequest(targetPackage.Id, "monthly", PaymentMethods.BankTransfer));
+        var upgrade = await db.Subscriptions.SingleAsync(x => x.Id == upgraded.Id);
+        var credit = upgrade.CreditApplied;
+        Assert.Equal(473_667m, credit);
+        Assert.Equal(416_333m, upgrade.TotalAmount);
+
+        var memberPaymentService = new PaymentService(new PaymentRepository(db), member);
+        var created = await memberPaymentService.CreateForSubscriptionAsync(upgrade.Id);
+        var upgradeInvoice = await db.Invoices.SingleAsync(x => x.Id == created.Id);
+        var upgradeLine = await db.InvoiceItems.SingleAsync(x => x.InvoiceId == created.Id);
+        Assert.Equal(InvoiceTypes.Upgrade, upgradeInvoice.InvoiceType);
+        Assert.Equal(1, upgradeLine.Quantity);
+        Assert.Equal(upgrade.TotalAmount, upgradeInvoice.TotalAmount);
+        Assert.Contains($"giá trị còn lại {credit:N0}", upgradeLine.Description, StringComparison.OrdinalIgnoreCase);
+
+        var service = new PaymentService(new PaymentRepository(db), new FakeCurrentUser(receptionistId, RoleNames.Receptionist));
+        await service.CollectAsync(created.Id, PaymentMethods.Cash, "upgrade");
+
+        Assert.Equal(SubscriptionPaymentStatuses.Upgraded, oldSubscription.PaymentStatus);
+        Assert.False(oldSubscription.AutoRenew);
+        Assert.True(oldSubscription.EndDate.Date >= oldSubscription.StartDate.Date);
+        Assert.Equal(today, oldSubscription.EndDate.Date);
+        Assert.Equal(SubscriptionPaymentStatuses.Completed, upgrade.PaymentStatus);
+        Assert.Equal(1, await db.AuditLogs.CountAsync(x => x.Action == "subscription.upgraded" && x.EntityId == oldSubscription.Id));
     }
 
     [Fact]

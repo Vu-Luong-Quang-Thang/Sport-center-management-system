@@ -26,6 +26,7 @@ export function FrontDeskModulePage() {
   const [loadingPackages, setLoadingPackages] = useState(true);
   const [selectedPackageId, setSelectedPackageId] = useState('');
   const [billingPeriod, setBillingPeriod] = useState<'monthly' | 'yearly'>('monthly');
+  const [quantity, setQuantity] = useState(1);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [result, setResult] = useState<FrontDeskRegistrationResult | null>(null);
@@ -66,6 +67,7 @@ export function FrontDeskModulePage() {
         address: value('address') || null,
         packageId: value('packageId'),
         billingPeriod: value('billingPeriod') as 'monthly' | 'yearly',
+        quantity: Number(value('quantity')) || 1,
         paymentMethod: value('paymentMethod') as 'cash' | 'bank_transfer',
       });
       setResult(registered);
@@ -74,6 +76,7 @@ export function FrontDeskModulePage() {
         setSelectedPackageId(packages[0].id);
       }
       setBillingPeriod('monthly');
+      setQuantity(1);
     } catch (err) {
       setError(err instanceof Error ? err : 'Không thể đăng ký hội viên tại quầy.');
     } finally {
@@ -87,6 +90,8 @@ export function FrontDeskModulePage() {
         ? selectedPackage.yearlyPrice
         : selectedPackage.monthlyPrice
       : null;
+  const discountPct = billingPeriod === 'monthly' ? (quantity >= 6 ? 10 : quantity >= 3 ? 5 : 0) : 0;
+  const totalPrice = previewPrice === null ? null : Math.round(previewPrice * quantity * (1 - discountPct / 100));
 
   return (
     <div className="space-y-6">
@@ -318,6 +323,13 @@ export function FrontDeskModulePage() {
                     </select>
                   </div>
 
+                  <div className="space-y-1.5 sm:col-span-1">
+                    <label htmlFor="fd-quantity" className="scms-label">Số kỳ mua trước</label>
+                    <input id="fd-quantity" name="quantity" type="number" min="1" max={billingPeriod === 'yearly' ? 3 : 12}
+                      value={quantity} onChange={(event) => setQuantity(Math.max(1, Math.min(Number(event.target.value) || 1, billingPeriod === 'yearly' ? 3 : 12)))}
+                      className="scms-input" />
+                  </div>
+
                   <div className="space-y-1.5 sm:col-span-2">
                     <label htmlFor="fd-method" className="scms-label">
                       Phương thức thanh toán <span className="text-[var(--scms-danger)]">*</span>
@@ -391,10 +403,11 @@ export function FrontDeskModulePage() {
                       Mức phí dự kiến ({billingPeriod === 'yearly' ? 'Hàng năm' : 'Hàng tháng'})
                     </p>
                     <p className="mt-1 font-display text-3xl font-extrabold text-[var(--scms-text)] tabular-nums">
-                      {previewPrice !== null
-                        ? `${previewPrice.toLocaleString('vi-VN')}₫`
+                      {totalPrice !== null
+                        ? `${totalPrice.toLocaleString('vi-VN')}₫`
                         : 'Chưa cấu hình giá'}
                     </p>
+                    {previewPrice !== null && quantity > 1 ? <p className="mt-1 text-xs text-[var(--scms-text-muted)]">{quantity} kỳ × {previewPrice.toLocaleString('vi-VN')}₫{discountPct ? ` · giảm ${discountPct}%` : ''}</p> : null}
                   </div>
 
                   {selectedPackage.features.length > 0 ? (

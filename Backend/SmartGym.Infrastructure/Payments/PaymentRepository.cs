@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore.Storage;
 using SmartGym.Application.Common;
 using SmartGym.Application.Common.Exceptions;
 using SmartGym.Application.Common.Models;
+using SmartGym.Application.Memberships;
 using SmartGym.Application.Payments;
 using SmartGym.Domain.Constants;
 using SmartGym.Domain.Entities;
@@ -136,6 +137,11 @@ public sealed class PaymentRepository(SmartGymDbContext db) : IPaymentRepository
         var subscription = invoice.SubscriptionId is { } subId
             ? await db.Subscriptions.AsNoTracking().Include(x => x.Package).FirstOrDefaultAsync(x => x.Id == subId, ct)
             : null;
+        var items = await db.InvoiceItems.AsNoTracking()
+            .Where(x => x.InvoiceId == invoiceId)
+            .OrderBy(x => x.Id)
+            .Select(x => new InvoiceLineItemResponse(x.Id, x.Description, x.Quantity, x.UnitPrice, x.Quantity * x.UnitPrice))
+            .ToArrayAsync(ct);
 
         return new InvoiceReceiptData(
             invoice.Id,
@@ -153,7 +159,8 @@ public sealed class PaymentRepository(SmartGymDbContext db) : IPaymentRepository
             invoice.PaidAt,
             collector?.FullName,
             invoice.GatewayTransactionReference,
-            invoice.Note);
+            invoice.Note,
+            items);
     }
 
     public async Task AddAsync(Invoice invoice, InvoiceLineItem lineItem, AuditLog auditLog, CancellationToken ct)
@@ -223,6 +230,37 @@ public sealed class PaymentRepository(SmartGymDbContext db) : IPaymentRepository
             if (subscription.UserId != invoice.UserId || subscription.TotalAmount != invoice.TotalAmount)
                 throw new ConflictException("Hóa đơn không còn khớp với dữ liệu gói tập đã đăng ký.");
 
+            Subscription? previousSubscription = null;
+            if (string.Equals(subscription.ChangeType, SubscriptionChangeTypes.Upgrade, StringComparison.OrdinalIgnoreCase))
+            {
+                if (subscription.PreviousSubscriptionId is not { } previousId || previousId == Guid.Empty)
+                    throw new ConflictException("Đăng ký nâng cấp thiếu liên kết tới gói cũ.");
+
+                previousSubscription = isRelational
+                    ? await db.Subscriptions
+                        .FromSqlInterpolated($"SELECT * FROM public.subscriptions WHERE id = {previousId} FOR UPDATE")
+                        .SingleOrDefaultAsync(ct)
+                    : await db.Subscriptions
+                        .SingleOrDefaultAsync(x => x.Id == previousId, ct);
+
+                if (previousSubscription is null || previousSubscription.UserId != subscription.UserId)
+                    throw new ConflictException("Không tìm thấy đăng ký gốc của yêu cầu nâng cấp hoặc gói cũ không thuộc hội viên này.");
+
+                var today = CenterTime.ToLocal(DateTime.SpecifyKind(utcNow, DateTimeKind.Utc)).Date;
+                if (!string.Equals(previousSubscription.PaymentStatus, SubscriptionPaymentStatuses.Completed, StringComparison.OrdinalIgnoreCase)
+                    || previousSubscription.StartDate.Date > today
+                    || previousSubscription.EndDate.Date < today)
+                    throw new ConflictException("Gói cũ không còn hiệu lực; yêu cầu nâng cấp không thể được thu tiền.");
+
+                var currentCredit = UpgradeProrationCalculator.Calculate(
+                    previousSubscription.TotalAmount,
+                    previousSubscription.StartDate,
+                    previousSubscription.EndDate,
+                    today).Credit;
+                if (currentCredit != subscription.CreditApplied)
+                    throw new ConflictException("Giá trị gói cũ đã thay đổi theo ngày; hãy tạo lại yêu cầu nâng cấp để tính lại số tiền.");
+            }
+
             if (!string.IsNullOrWhiteSpace(gatewayReference)
                 && await db.Invoices.AnyAsync(x => x.GatewayTransactionReference == gatewayReference && x.Id != invoiceId, ct))
             {
@@ -256,42 +294,19 @@ public sealed class PaymentRepository(SmartGymDbContext db) : IPaymentRepository
             subscription.PaymentStatus = SubscriptionPaymentStatuses.Completed;
             subscription.PaidAt = normalizedUtcNow;
 
-            if (string.Equals(subscription.ChangeType, SubscriptionChangeTypes.Upgrade, StringComparison.OrdinalIgnoreCase))
+            if (previousSubscription is not null)
             {
-                if (subscription.PreviousSubscriptionId is not { } previousSubscriptionId || previousSubscriptionId == Guid.Empty)
+                var previousState = new
                 {
-                    throw new ConflictException("Đăng ký nâng cấp thiếu thông tin gói tập gốc hợp lệ nên không thể kích hoạt.");
-                }
-
-                var previousSubscription = isRelational
-                    ? await db.Subscriptions.FromSqlInterpolated($"SELECT * FROM public.subscriptions WHERE id = {previousSubscriptionId} FOR UPDATE")
-                        .SingleOrDefaultAsync(ct)
-                    : await db.Subscriptions.SingleOrDefaultAsync(x => x.Id == previousSubscriptionId, ct);
-
-                if (previousSubscription is null
-                    || previousSubscription.UserId != subscription.UserId
-                    || !string.Equals(previousSubscription.PaymentStatus, SubscriptionPaymentStatuses.Completed, StringComparison.OrdinalIgnoreCase))
-                {
-                    throw new ConflictException("Gói tập gốc đã được nâng cấp, không thuộc hội viên này hoặc không còn hiệu lực nên không thể áp dụng khấu trừ.");
-                }
-
-                if (previousSubscription.EndDate.Date < todayVn)
-                {
-                    throw new ConflictException("Gói tập gốc đã hết hạn tại thời điểm thanh toán nên không thể áp dụng khấu trừ nâng cấp.");
-                }
-
-                var previousSubOldSnapshot = new
-                {
-                    previousSubscription.PaymentStatus,
-                    previousSubscription.StartDate,
-                    previousSubscription.EndDate,
-                    previousSubscription.AutoRenew
+                    paymentStatus = previousSubscription.PaymentStatus,
+                    endDate = previousSubscription.EndDate,
+                    autoRenew = previousSubscription.AutoRenew
                 };
-
                 previousSubscription.PaymentStatus = SubscriptionPaymentStatuses.Upgraded;
-                previousSubscription.EndDate = previousSubscription.StartDate.Date > todayVn.AddDays(-1)
+                var dayBeforeUpgrade = todayVn.AddDays(-1);
+                previousSubscription.EndDate = previousSubscription.StartDate.Date > dayBeforeUpgrade
                     ? previousSubscription.StartDate.Date
-                    : todayVn.AddDays(-1);
+                    : dayBeforeUpgrade;
                 previousSubscription.AutoRenew = false;
 
                 db.AuditLogs.Add(new AuditLog
@@ -301,13 +316,13 @@ public sealed class PaymentRepository(SmartGymDbContext db) : IPaymentRepository
                     Action = "subscription.upgraded",
                     EntityType = "subscription",
                     EntityId = previousSubscription.Id,
-                    OldValue = JsonSerializer.Serialize(previousSubOldSnapshot),
+                    OldValue = JsonSerializer.Serialize(previousState),
                     NewValue = JsonSerializer.Serialize(new
                     {
-                        previousSubscription.PaymentStatus,
-                        previousSubscription.EndDate,
-                        previousSubscription.AutoRenew,
-                        upgradedToSubscriptionId = subscription.Id,
+                        paymentStatus = previousSubscription.PaymentStatus,
+                        endDate = previousSubscription.EndDate,
+                        autoRenew = previousSubscription.AutoRenew,
+                        replacedBySubscriptionId = subscription.Id,
                         invoiceId = invoice.Id
                     })
                 });
