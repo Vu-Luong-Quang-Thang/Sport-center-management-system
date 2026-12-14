@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using SmartGym.Domain.Constants;
 using SmartGym.Domain.Entities;
 
 namespace SmartGym.Infrastructure.Persistence.Configurations.Memberships;
@@ -18,6 +19,10 @@ public sealed class SubscriptionConfiguration : IEntityTypeConfiguration<Subscri
         builder.Property(x => x.FacilityId).HasColumnName("facility_id");
         builder.Property(x => x.BillingPeriod).HasColumnName("billing_period").HasMaxLength(20);
         builder.Property(x => x.DurationMonths).HasColumnName("duration_months");
+        builder.Property(x => x.Quantity).HasColumnName("quantity").HasDefaultValue(1).IsRequired();
+        builder.Property(x => x.ChangeType).HasColumnName("change_type").HasMaxLength(20).HasDefaultValue(SubscriptionChangeTypes.New).IsRequired();
+        builder.Property(x => x.PreviousSubscriptionId).HasColumnName("previous_subscription_id");
+        builder.Property(x => x.CreditApplied).HasColumnName("credit_applied").HasPrecision(12, 2).HasDefaultValue(0m).IsRequired();
         builder.Property(x => x.TotalAmount).HasColumnName("total_amount").HasPrecision(12, 2);
         builder.Property(x => x.DiscountPct).HasColumnName("discount_pct").HasPrecision(6, 2);
         builder.Property(x => x.DiscountAmount).HasColumnName("discount_amount").HasPrecision(12, 2);
@@ -32,8 +37,14 @@ public sealed class SubscriptionConfiguration : IEntityTypeConfiguration<Subscri
 
         builder.HasIndex(x => new { x.UserId, x.EndDate });
         builder.HasIndex(x => x.PackageId);
+        builder.HasIndex(x => new { x.BillingPeriod, x.PaymentStatus, x.StartDate, x.EndDate });
+        builder.HasIndex(x => x.ChangeType);
+        builder.HasIndex(x => x.PreviousSubscriptionId).HasFilter("previous_subscription_id IS NOT NULL");
+
         builder.HasOne(x => x.User).WithMany(x => x.Subscriptions)
             .HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne(x => x.PreviousSubscription).WithMany()
+            .HasForeignKey(x => x.PreviousSubscriptionId).OnDelete(DeleteBehavior.SetNull);
         builder.HasMany(x => x.Sports).WithOne(x => x.Subscription)
             .HasForeignKey(x => x.SubscriptionId).OnDelete(DeleteBehavior.Cascade);
     }

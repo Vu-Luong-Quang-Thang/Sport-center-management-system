@@ -1,4 +1,5 @@
 using SmartGym.Domain.Common;
+using SmartGym.Domain.Constants;
 
 namespace SmartGym.Domain.Bookings;
 
@@ -7,6 +8,10 @@ public sealed partial class GroupClass
     public DateTimeOffset CreatedAt { get; private set; } = DateTimeOffset.UtcNow;
     public string? Level { get; private set; }
     public string? Room { get; private set; }
+    public Guid? RoomId { get; private set; }
+    public Guid? SeriesId { get; private set; }
+    public int? SessionNumber { get; private set; }
+    public string ClassType { get; private set; } = ClassTypes.Group;
 
     public static GroupClass CreateScheduled(
         Guid sportId,
@@ -19,7 +24,11 @@ public sealed partial class GroupClass
         string approvalStatus,
         string? level = null,
         string? room = null,
-        DateTimeOffset? createdAtUtc = null)
+        DateTimeOffset? createdAtUtc = null,
+        Guid? roomId = null,
+        Guid? seriesId = null,
+        int? sessionNumber = null,
+        string? classType = null)
     {
         if (sportId == Guid.Empty)
             throw new DomainException("SportId is required.");
@@ -30,11 +39,14 @@ public sealed partial class GroupClass
         var normalizedApproval = NormalizeApprovalStatus(approvalStatus);
         var normalizedLevel = NormalizeOptionalText(level, "Level", 50);
         var normalizedRoom = NormalizeOptionalText(room, "Room", 100);
+        var normalizedClassType = NormalizeClassType(classType);
 
         if (durationMinutes <= 0)
             throw new DomainException("DurationMinutes must be greater than 0.");
         if (capacity <= 0)
             throw new DomainException("Capacity must be greater than 0.");
+        if (sessionNumber is <= 0)
+            throw new DomainException("SessionNumber must be greater than 0.");
 
         return new GroupClass
         {
@@ -42,6 +54,10 @@ public sealed partial class GroupClass
             SportId = sportId,
             CoachId = coachId,
             FacilityId = facilityId,
+            RoomId = roomId,
+            SeriesId = seriesId,
+            SessionNumber = sessionNumber,
+            ClassType = normalizedClassType,
             ClassName = normalizedName,
             ScheduleTime = scheduleTimeUtc.ToUniversalTime(),
             DurationMinutes = durationMinutes,
@@ -85,7 +101,9 @@ public sealed partial class GroupClass
         int durationMinutes,
         int capacity,
         string? level,
-        string? room)
+        string? room,
+        Guid? roomId = null,
+        string? classType = null)
     {
         if (!Status)
             throw new DomainException("Cannot update a cancelled class.");
@@ -111,6 +129,19 @@ public sealed partial class GroupClass
         Capacity = capacity;
         Level = NormalizeOptionalText(level, "Level", 50);
         Room = NormalizeOptionalText(room, "Room", 100);
+        if (roomId.HasValue)
+            RoomId = roomId;
+        if (!string.IsNullOrWhiteSpace(classType))
+            ClassType = NormalizeClassType(classType);
+    }
+
+    public void AssignRoom(Guid roomId, string roomName)
+    {
+        if (roomId == Guid.Empty)
+            throw new DomainException("RoomId is required.");
+
+        RoomId = roomId;
+        Room = NormalizeRequiredText(roomName, "Room", 100);
     }
 
     public void CancelClass()
@@ -125,6 +156,17 @@ public sealed partial class GroupClass
         if (normalized is not ("approved" or "pending"))
             throw new DomainException("ApprovalStatus must be 'approved' or 'pending'.");
         return normalized;
+    }
+
+    private static string NormalizeClassType(string? classType)
+    {
+        if (string.IsNullOrWhiteSpace(classType))
+            return ClassTypes.Group;
+
+        var normalized = ClassTypes.Normalize(classType);
+        if (!ClassTypes.IsSupported(normalized))
+            throw new DomainException("ClassType must be 'group' or 'private'.");
+        return normalized!;
     }
 
     private static string NormalizeRequiredText(string value, string fieldName, int maxLength)

@@ -54,9 +54,19 @@ public sealed class ClassSchedulingRepositoryPostgresTests : IAsyncLifetime
                 address text NULL
             );
 
+            CREATE TABLE facilities (
+                id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+                name varchar(200) NOT NULL,
+                address text NULL,
+                hotline varchar(50) NULL,
+                image_url text NULL,
+                status boolean NOT NULL DEFAULT TRUE
+            );
+
             CREATE TABLE coaches (
                 id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
                 user_id uuid NULL UNIQUE REFERENCES users(id),
+                facility_id uuid NULL REFERENCES facilities(id) ON DELETE SET NULL,
                 specialty text NULL,
                 bio text NULL,
                 experience_years integer NULL DEFAULT 0,
@@ -69,16 +79,9 @@ public sealed class ClassSchedulingRepositoryPostgresTests : IAsyncLifetime
                 name varchar(200) NOT NULL,
                 description text NULL,
                 image_url text NULL,
-                status boolean NOT NULL DEFAULT TRUE
-            );
-
-            CREATE TABLE facilities (
-                id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-                name varchar(200) NOT NULL,
-                address text NULL,
-                hotline varchar(50) NULL,
-                image_url text NULL,
-                status boolean NOT NULL DEFAULT TRUE
+                status boolean NOT NULL DEFAULT TRUE,
+                supports_private_class boolean NOT NULL DEFAULT FALSE,
+                requires_private_class boolean NOT NULL DEFAULT FALSE
             );
 
             CREATE TABLE coach_sports (
@@ -93,6 +96,10 @@ public sealed class ClassSchedulingRepositoryPostgresTests : IAsyncLifetime
                 sport_id uuid NULL,
                 coach_id uuid NULL,
                 facility_id uuid NULL,
+                room_id uuid NULL,
+                series_id uuid NULL,
+                session_number integer NULL,
+                class_type varchar(20) NOT NULL DEFAULT 'group',
                 class_name varchar(200) NOT NULL,
                 schedule_time timestamptz NOT NULL,
                 duration_minutes integer NOT NULL,

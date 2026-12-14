@@ -30,6 +30,14 @@ public sealed class SportConfiguration : IEntityTypeConfiguration<Sport>
             .HasColumnName("status")
             .HasDefaultValue(true);
 
+        builder.Property(x => x.SupportsPrivateClass)
+            .HasColumnName("supports_private_class")
+            .HasDefaultValue(false);
+
+        builder.Property(x => x.RequiresPrivateClass)
+            .HasColumnName("requires_private_class")
+            .HasDefaultValue(false);
+
         builder.HasIndex(x => x.Name);
     }
 }

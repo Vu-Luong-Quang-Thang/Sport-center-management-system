@@ -1,3 +1,5 @@
+using SmartGym.Domain.Constants;
+
 namespace SmartGym.Domain.Entities;
 
 /// <summary>Membership or sport package listed in the public package catalog.</summary>
@@ -12,6 +14,9 @@ public sealed class Package
     public string? Description { get; set; }
     public bool Status { get; set; } = true;
     public string? CatalogJson { get; set; }
+    public int TierRank { get; set; } = 1;
+    public string FacilityScope { get; set; } = PackageFacilityScopes.AllFacilities;
+    public decimal ClassDiscountPct { get; set; }
 
     public ICollection<PackageFeature> Features { get; set; } = new List<PackageFeature>();
     public ICollection<MembershipBenefit> Benefits { get; set; } = new List<MembershipBenefit>();

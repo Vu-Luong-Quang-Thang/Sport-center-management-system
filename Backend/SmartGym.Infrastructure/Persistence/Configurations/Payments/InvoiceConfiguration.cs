@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using SmartGym.Domain.Constants;
 using SmartGym.Domain.Entities;
 
 namespace SmartGym.Infrastructure.Persistence.Configurations.Payments;
@@ -17,6 +18,7 @@ public sealed class InvoiceConfiguration : IEntityTypeConfiguration<Invoice>
         builder.Property(x => x.CreatedBy).HasColumnName("created_by");
         builder.Property(x => x.FacilityId).HasColumnName("facility_id");
         builder.Property(x => x.TotalAmount).HasColumnName("total_amount").HasPrecision(14, 2).IsRequired();
+        builder.Property(x => x.InvoiceType).HasColumnName("invoice_type").HasMaxLength(30).HasDefaultValue(InvoiceTypes.Membership).IsRequired();
         builder.Property(x => x.PaymentMethod).HasColumnName("payment_method").HasMaxLength(50);
         builder.Property(x => x.Status).HasColumnName("payment_status").HasMaxLength(50).HasDefaultValue("pending").IsRequired();
         builder.Property(x => x.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz").HasDefaultValueSql("now()");
@@ -37,6 +39,7 @@ public sealed class InvoiceConfiguration : IEntityTypeConfiguration<Invoice>
             .HasFilter("subscription_id IS NOT NULL AND payment_status IN ('pending', 'completed')");
 
         builder.HasIndex(x => new { x.Status, x.PaidAt });
+        builder.HasIndex(x => x.InvoiceType);
 
         builder.HasIndex(x => x.GatewayTransactionReference)
             .IsUnique()

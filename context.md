@@ -30,3 +30,11 @@ A web-based management platform for a sports/fitness center supporting four user
 - Always enforce role permissions (RBAC) and input validation on Backend APIs, not just Frontend UI.
 - Never commit `.env`, `Frontend/.env`, `appsettings.Development.json`, `secrets.json`, or real API keys; use `templates/Frontend.env.example`, `templates/appsettings.Development.example.json`, and `.NET User Secrets` locally.
 - Every Pull Request must link to an issue (`Closes #<issue-number>`) and pass applicable build/test checks (`dotnet build`, `dotnet test`, `npm run build`) before merge.
+
+## 7. Post-Demo P0 Schema & Contract Alignment
+Following the post-demo review (`REVIEW_MODIFICATION_PLAN.docx` & `Phan_cong_5_thanh_vien_sua_SCMS.md`), the shared P0 foundation extends the 29-table baseline without breaking existing flows:
+- **Catalog & Rooms (Flow 2):** Added `public.facility_sports`, `public.rooms` (`facility_id`, nullable `sport_id`, `name`, `max_capacity > 0`, `room_type`, `status`), and `public.room_sports`; bound each coach to one facility (`coaches.facility_id`) while retaining multi-sport qualifications (`coach_sports`); added private-class capability flags (`sports.supports_private_class`, `sports.requires_private_class`).
+- **Scheduling (Flow 2):** Added `classes.room_id`, `series_id`, `session_number`, and `class_type` (`group` | `private`) while keeping legacy `classes.room` synchronized automatically via PostgreSQL triggers (`trg_classes_sync_room_name`, `trg_rooms_sync_classes_room_name`).
+- **Packages, Subscriptions & Invoices (Flow 1 & 3):** Added `packages.tier_rank`, `facility_scope` (`single_facility` | `all_facilities`), and `class_discount_pct`; added `subscriptions.quantity`, `change_type` (`new` | `renew` | `upgrade` | `downgrade`), `previous_subscription_id`, and `credit_applied`; added `invoices.invoice_type` and `invoice_items.description`.
+- **Standardized Options:** Canonical whitelists for `TrainingGoals`, `TrainingLevels`, `ClassTypes`, `RoomTypes`, `PackageFacilityScopes`, `SubscriptionChangeTypes`, and `InvoiceTypes` live in `SmartGym.Domain/Constants/TrainingOptions.cs`.
+- **P1 Deferral:** `expenses`, `refunds`, `class_series`, and `classes.price` / `class_fee` are intentionally deferred to P1 after all P0 items are verified.
