@@ -12,4 +12,8 @@ public sealed class Facility : BaseEntity
     public string? Hotline { get; set; }
     public string? ImageUrl { get; set; }
     public bool Status { get; set; } = true;
+
+    public ICollection<Room> Rooms { get; set; } = new List<Room>();
+    public ICollection<FacilitySport> FacilitySports { get; set; } = new List<FacilitySport>();
+    public ICollection<Coach> Coaches { get; set; } = new List<Coach>();
 }

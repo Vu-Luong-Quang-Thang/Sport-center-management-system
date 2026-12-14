@@ -171,3 +171,30 @@ Tài liệu mô tả sơ đồ quan hệ thực thể (ERD) của hệ thống q
 - **Quy trình duyệt và phiên bản:** `WORKOUT_PLANS` có `version`, `parent_plan_id`, `approved_*`, `archived_*`; `CLASS_ATTENDANCE_SHEETS` có `version`, `state`, `finalized_*`.
 - **Kiểm toán:** `AUDIT_LOGS` lưu `old_value` / `new_value` dạng `jsonb` và `ip_address` để truy vết thay đổi.
 - **Lưu ý:** `COACHES` và `COACH_PROFILES` có một số cột trùng nhau (`experience_years`, `bio`, `speciality` / `specialties`). Có thể cân nhắc gộp hoặc phân định rõ vai trò hai bảng này.
+
+---
+
+## 🔄 Mở rộng Schema P0 sau Demo (`20261214_p0_post_demo_foundation.sql`)
+
+Để đáp ứng kế hoạch sửa đổi P0 sau buổi demo của giảng viên (`Backend/Database/Migrations/20261214_p0_post_demo_foundation.sql`), schema được bổ sung **3 bảng mới** và mở rộng cột trên các bảng hiện có mà không phá vỡ dữ liệu cũ:
+
+### Bảng mới (3 bảng → tổng 32 bảng ở P0)
+
+| Bảng | Mô tả | Cột chính |
+|---|---|---|
+| `FACILITY_SPORTS` | Liên kết N–N xác định những bộ môn được tổ chức tại từng cơ sở. | `id` (PK), `facility_id` (FK), `sport_id` (FK), `status`, `created_at` |
+| `ROOMS` | Phòng tập trực thuộc từng cơ sở, có sức chứa tối đa và loại phòng. | `id` (PK), `facility_id` (FK), `sport_id` (FK nullable), `name`, `max_capacity`, `room_type`, `status`, `created_at` |
+| `ROOM_SPORTS` | Liên kết N–N xác định những bộ môn phù hợp với từng phòng tập (rỗng = phòng đa năng). | `id` (PK), `room_id` (FK), `sport_id` (FK) |
+
+### Cột mở rộng trên các bảng hiện có
+
+| Bảng | Cột bổ sung | Mục đích nghiệp vụ |
+|---|---|---|
+| `COACHES` | `facility_id` (FK → `facilities.id`) | Ràng buộc 1 HLV trực thuộc đúng 1 cơ sở, vẫn dạy được nhiều môn qua `COACH_SPORTS`. |
+| `SPORTS` | `supports_private_class`, `requires_private_class` | Đánh dấu bộ môn đặc thù hỗ trợ hoặc bắt buộc mở lớp riêng (1-1 / nhóm nhỏ). |
+| `CLASSES` | `room_id` (FK → `rooms.id`), `series_id`, `session_number`, `class_type` (`group` / `private`) | Ràng buộc sĩ số lớp <= `rooms.max_capacity`, gom nhóm chuỗi lịch nhiều buổi và phân loại lớp nhóm/riêng. Giữ nguyên cột `room` để tương thích ngược. |
+| `PACKAGES` | `tier_rank`, `facility_scope` (`single_facility` / `all_facilities`), `class_discount_pct` | Phân hạng gói phục vụ Upgrade/Downgrade và giới hạn phạm vi cơ sở (Basic 1 cơ sở, Standard/Premium toàn hệ thống). |
+| `SUBSCRIPTIONS` | `quantity`, `change_type` (`new` / `renew` / `upgrade` / `downgrade`), `previous_subscription_id` (FK), `credit_applied` | Hỗ trợ mua nhiều chu kỳ/tháng và khấu trừ Proration khi nâng cấp gói. |
+| `INVOICES` / `INVOICE_ITEMS` | `invoices.invoice_type`, `invoice_items.description` | Phân loại rõ nguồn hóa đơn (`membership`, `renew`, `upgrade`, `downgrade`, `single_pass`) và diễn giải dòng khấu trừ. |
+
+> Các bảng/cột P1 như `expenses`, `refunds`, `class_series`, `classes.price` / `class_fee` chưa thêm ở migration P0 này.
