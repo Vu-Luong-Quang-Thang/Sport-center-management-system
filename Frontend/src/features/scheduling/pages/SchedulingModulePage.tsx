@@ -8,9 +8,10 @@ import { ROLE_LABELS, USER_ROLES } from '@/lib/roles';
 import { schedulingApi } from '../api/schedulingApi';
 import { ClassDetailModal } from '../components/ClassDetailModal';
 import { ClassesDirectoryPanel } from '../components/ClassesDirectoryPanel';
+import { CoachProposeClassForm } from '../components/CoachProposeClassForm';
+import { ManagerCreateClassForm } from '../components/ManagerCreateClassForm';
 import { MyProposalsPanel } from '../components/MyProposalsPanel';
 import { PendingProposalsPanel } from '../components/PendingProposalsPanel';
-import { ScheduleBuilderForm } from '../components/ScheduleBuilderForm';
 import type { ClassItem, FacilityOption, SportOption } from '../types/scheduling';
 
 export function SchedulingModulePage() {
@@ -198,10 +199,7 @@ export function SchedulingModulePage() {
             <Route
               path="create"
               element={
-                <ScheduleBuilderForm
-                  mode="manager"
-                  coachIdFromAuth={coachId}
-                  sports={sports}
+                <ManagerCreateClassForm
                   facilities={facilities}
                   onCreated={(created) =>
                     triggerRefreshAll(
@@ -239,11 +237,8 @@ export function SchedulingModulePage() {
             <Route
               path="propose"
               element={
-                <ScheduleBuilderForm
-                  mode="coach"
+                <CoachProposeClassForm
                   coachIdFromAuth={coachId}
-                  sports={sports}
-                  facilities={facilities}
                   onCreated={(created) =>
                     triggerRefreshAll(
                       `Đã gửi đề xuất ${created.length} buổi lớp "${created[0]?.className ?? ''}".`,

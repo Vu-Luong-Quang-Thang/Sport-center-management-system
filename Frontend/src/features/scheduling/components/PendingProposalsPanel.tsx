@@ -11,6 +11,7 @@ import {
 import { ApiError } from '@/lib/apiClient';
 import { schedulingApi } from '../api/schedulingApi';
 import type { ClassItem } from '../types/scheduling';
+import { getClassLevelLabel, getClassTypeLabel } from '../utils/levels';
 import { formatCenterDate, formatCenterTime } from '../utils/time';
 import { ReasonOrConfirmModal } from './ReasonOrConfirmModal';
 import { ApprovalStatusBadge } from './StatusBadges';
@@ -117,8 +118,9 @@ export function PendingProposalsPanel({
                     <div className="flex flex-wrap items-center gap-2">
                       <h3 className="text-sm font-bold text-[var(--scms-text)]">{item.className}</h3>
                       <ApprovalStatusBadge status={item.approvalStatus} />
-                      {item.level ? (
-                        <StatusBadge label={item.level} tone="violet" dot={false} />
+                      <StatusBadge label={getClassLevelLabel(item.level)} tone="violet" dot={false} />
+                      {item.classType?.toLowerCase() === 'private' ? (
+                        <StatusBadge label={getClassTypeLabel(item.classType)} tone="sky" dot={false} />
                       ) : null}
                     </div>
 
