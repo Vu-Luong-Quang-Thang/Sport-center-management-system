@@ -416,33 +416,34 @@ export function EditClassModal({
               />
             </div>
 
-            <div>
-              <label htmlFor="edit-class-type" className="scms-label mb-1.5">
-                Hình thức lớp
-              </label>
-              <select
-                id="edit-class-type"
-                value={classType}
-                disabled={!canChooseClassType}
-                onChange={(e) => {
-                  const nextType = e.target.value as ClassTypeValue;
-                  setClassType(nextType);
-                  const minEnrolled = item?.currentEnrolled ?? 0;
-                  if (nextType === 'private' && minEnrolled <= 4) {
-                    setCapacity((prev) => Math.min(Math.max(Math.max(1, minEnrolled), prev), 4));
-                  }
-                }}
-                className="scms-select"
-              >
-                {CLASS_TYPE_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
-            </div>
+            {canChooseClassType ? (
+              <div>
+                <label htmlFor="edit-class-type" className="scms-label mb-1.5">
+                  Hình thức lớp
+                </label>
+                <select
+                  id="edit-class-type"
+                  value={classType}
+                  onChange={(e) => {
+                    const nextType = e.target.value as ClassTypeValue;
+                    setClassType(nextType);
+                    const minEnrolled = item?.currentEnrolled ?? 0;
+                    if (nextType === 'private' && minEnrolled <= 4) {
+                      setCapacity((prev) => Math.min(Math.max(Math.max(1, minEnrolled), prev), 4));
+                    }
+                  }}
+                  className="scms-select"
+                >
+                  {CLASS_TYPE_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ) : null}
 
-            <div>
+            <div className={canChooseClassType ? '' : 'sm:col-span-2'}>
               <label htmlFor="edit-class-level" className="scms-label mb-1.5">
                 Trình độ
               </label>
