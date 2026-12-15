@@ -46,11 +46,20 @@ public static class TrainingLevels
     public static bool IsSupported(string? value) =>
         TryResolveCanonical(value) is not null;
 
-    public static string? Normalize(string? value) =>
-        string.IsNullOrWhiteSpace(value) ? null : value.Trim().ToLowerInvariant();
+    public static string? Normalize(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+            return null;
 
-    public static string? TryResolveCanonical(string? value) =>
-        Normalize(value) switch
+        return TryResolveCanonical(value) ?? value.Trim().ToLowerInvariant();
+    }
+
+    public static string? TryResolveCanonical(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+            return null;
+
+        return value.Trim().ToLowerInvariant() switch
         {
             Beginner or "cơ bản" => Beginner,
             Intermediate or "trung cấp" => Intermediate,
@@ -58,6 +67,7 @@ public static class TrainingLevels
             AllLevels or "all levels" or "mọi trình độ" => AllLevels,
             _ => null
         };
+    }
 }
 
 public static class ClassTypes

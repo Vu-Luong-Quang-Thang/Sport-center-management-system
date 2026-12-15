@@ -431,6 +431,31 @@ public sealed class ClassEndpointsIntegrationTests
         var availOtherFacilityCoachRes = await client.GetAsync($"/api/facilities/{fixture.OtherFacilityId}/rooms/{fixture.RoomId}/availability?date={dateParam}");
         Assert.Equal(HttpStatusCode.Forbidden, availOtherFacilityCoachRes.StatusCode);
 
+        var availOtherCoachRes = await client.GetAsync($"/api/facilities/{fixture.FacilityId}/rooms/{fixture.RoomId}/availability?date={dateParam}&coachId={fixture.Coach2Id}");
+        Assert.Equal(HttpStatusCode.Forbidden, availOtherCoachRes.StatusCode);
+
+        var previewOtherCoachRes = await client.PostAsJsonAsync("/api/classes/schedule-preview", new SchedulePreviewRequest
+        {
+            FacilityId = fixture.FacilityId,
+            RoomId = fixture.RoomId,
+            CoachId = fixture.Coach2Id,
+            ScheduleType = "ONE_TIME",
+            StartDate = startDate,
+            StartTime = new TimeOnly(9, 0),
+            DurationMinutes = 60
+        });
+        Assert.Equal(HttpStatusCode.Forbidden, previewOtherCoachRes.StatusCode);
+
+        var previewOtherFacilityRes = await client.PostAsJsonAsync("/api/classes/schedule-preview", new SchedulePreviewRequest
+        {
+            FacilityId = fixture.OtherFacilityId,
+            ScheduleType = "ONE_TIME",
+            StartDate = startDate,
+            StartTime = new TimeOnly(9, 0),
+            DurationMinutes = 60
+        });
+        Assert.Equal(HttpStatusCode.Forbidden, previewOtherFacilityRes.StatusCode);
+
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", fixture.MemberToken);
         var availMemberRes = await client.GetAsync($"/api/facilities/{fixture.FacilityId}/rooms/{fixture.RoomId}/availability?date={dateParam}");
         Assert.Equal(HttpStatusCode.Forbidden, availMemberRes.StatusCode);
@@ -544,6 +569,7 @@ public sealed class ClassEndpointsIntegrationTests
             otherFacilityId,
             roomId,
             coachId,
+            coach2Id,
             memberUserId,
             managerToken,
             receptionistToken,
@@ -559,6 +585,7 @@ public sealed class ClassEndpointsIntegrationTests
         Guid OtherFacilityId,
         Guid RoomId,
         Guid CoachId,
+        Guid Coach2Id,
         Guid MemberUserId,
         string ManagerToken,
         string ReceptionistToken,

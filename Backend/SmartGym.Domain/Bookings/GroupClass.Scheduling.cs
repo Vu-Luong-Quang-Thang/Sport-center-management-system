@@ -129,8 +129,7 @@ public sealed partial class GroupClass
         Capacity = capacity;
         Level = NormalizeClassLevel(level);
         Room = NormalizeOptionalText(room, "Room", 100);
-        if (roomId.HasValue)
-            RoomId = roomId;
+        RoomId = roomId;
         if (!string.IsNullOrWhiteSpace(classType))
             ClassType = NormalizeClassType(classType);
     }

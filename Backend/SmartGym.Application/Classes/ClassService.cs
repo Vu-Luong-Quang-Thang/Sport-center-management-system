@@ -38,15 +38,27 @@ public sealed partial class ClassService(
         var effectiveFacilityId = request.FacilityId is { } fid && fid != Guid.Empty ? fid : (Guid?)null;
         var effectiveCoachId = request.CoachId is { } cid && cid != Guid.Empty ? cid : (Guid?)null;
         var effectiveRoomId = request.RoomId is { } rid && rid != Guid.Empty ? rid : (Guid?)null;
+        Guid? callerCoachFacilityId = null;
 
-        if (IsCoach() && currentUser.UserId.HasValue)
+        if (IsCoach())
         {
-            var callerCoach = await referenceReader.GetCoachByUserIdAsync(currentUser.UserId.Value, cancellationToken);
-            if (callerCoach is not null)
+            var actorUserId = RequireRole(UserRole.Coach);
+            var callerCoach = await referenceReader.GetCoachByUserIdAsync(actorUserId, cancellationToken)
+                ?? throw new NotFoundException("Tài khoản Coach chưa có hồ sơ huấn luyện viên.");
+            if (!callerCoach.IsActive)
+                throw new ConflictException("Hồ sơ huấn luyện viên hiện đang bị khóa.");
+
+            if (effectiveCoachId.HasValue && effectiveCoachId.Value != callerCoach.Id)
+                throw new ForbiddenException("Huấn luyện viên chỉ được kiểm tra trùng lịch cho chính mình.");
+            if (effectiveFacilityId.HasValue
+                && (!callerCoach.FacilityId.HasValue || effectiveFacilityId.Value != callerCoach.FacilityId.Value))
             {
-                effectiveCoachId ??= callerCoach.Id;
-                effectiveFacilityId ??= callerCoach.FacilityId;
+                throw new ForbiddenException("Huấn luyện viên chỉ được kiểm tra trùng lịch tại cơ sở trực thuộc.");
             }
+
+            callerCoachFacilityId = callerCoach.FacilityId;
+            effectiveCoachId = callerCoach.Id;
+            effectiveFacilityId = callerCoach.FacilityId;
         }
 
         if (!effectiveFacilityId.HasValue && !effectiveCoachId.HasValue && !effectiveRoomId.HasValue)
@@ -58,6 +70,13 @@ public sealed partial class ClassService(
             var roomRef = await referenceReader.GetRoomAsync(effectiveRoomId.Value, cancellationToken);
             if (roomRef is not null)
             {
+                if (IsCoach()
+                    && roomRef.FacilityId.HasValue
+                    && (!callerCoachFacilityId.HasValue || roomRef.FacilityId.Value != callerCoachFacilityId.Value))
+                {
+                    throw new ForbiddenException("Huấn luyện viên chỉ được kiểm tra trùng lịch phòng tại cơ sở trực thuộc.");
+                }
+
                 resolvedRoomName = roomRef.Name;
                 effectiveFacilityId ??= roomRef.FacilityId;
             }
@@ -123,8 +142,10 @@ public sealed partial class ClassService(
                 throw new ConflictException("Hồ sơ huấn luyện viên hiện đang bị khóa.");
             if (!callerCoach.FacilityId.HasValue || callerCoach.FacilityId.Value != facilityId)
                 throw new ForbiddenException("Huấn luyện viên chỉ được xem lịch trống phòng tại cơ sở trực thuộc.");
+            if (coachId.HasValue && coachId.Value != Guid.Empty && coachId.Value != callerCoach.Id)
+                throw new ForbiddenException("Huấn luyện viên chỉ được xem lịch bận của chính mình.");
 
-            coachId ??= callerCoach.Id;
+            coachId = callerCoach.Id;
         }
 
         var facility = await referenceReader.GetFacilityAsync(facilityId, cancellationToken)

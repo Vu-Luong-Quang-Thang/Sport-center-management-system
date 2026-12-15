@@ -1085,6 +1085,109 @@ public sealed class ClassServiceTests
         Assert.Equal([1, 2], byEndDate.Select(c => c.SessionNumber).ToArray());
     }
 
+    [Fact]
+    public async Task UpdateClassAsync_ClearsRoomIdWhenRemoved()
+    {
+        var fixture = CreateFixture(RoleNames.CenterManager);
+        var roomId = Guid.NewGuid();
+        fixture.ReferenceReader.Rooms[roomId] = new RoomReference(roomId, "Studio Cũ", 15, fixture.FacilityId, true);
+
+        var created = (await fixture.Service.CreateClassesAsync(new CreateClassRequest
+        {
+            SportId = fixture.YogaSportId,
+            FacilityId = fixture.FacilityId,
+            CoachId = fixture.Coach1Id,
+            RoomId = roomId,
+            ClassName = "Yoga Có Phòng",
+            StartDate = new DateOnly(2027, 4, 15),
+            StartTime = new TimeOnly(9, 0),
+            DurationMinutes = 60,
+            Capacity = 12
+        })).Single();
+        Assert.Equal(roomId, created.RoomId);
+
+        var updated = await fixture.Service.UpdateClassAsync(created.Id, new UpdateClassRequest
+        {
+            SportId = fixture.YogaSportId,
+            FacilityId = fixture.FacilityId,
+            CoachId = fixture.Coach1Id,
+            RoomId = null,
+            ClassName = "Yoga Đổi Phòng Tự Do",
+            ScheduleTime = created.ScheduleTime,
+            DurationMinutes = 60,
+            Capacity = 12,
+            Room = "Sân Ngoài Trời"
+        });
+
+        Assert.Null(updated.RoomId);
+        Assert.Equal("Sân Ngoài Trời", updated.Room);
+        var entity = await fixture.Db.Classes.AsNoTracking().SingleAsync(c => c.Id == created.Id);
+        Assert.Null(entity.RoomId);
+        Assert.Equal("Sân Ngoài Trời", entity.Room);
+    }
+
+    [Fact]
+    public async Task CoachRbac_BlocksPreviewAndAvailabilityForOtherCoachOrFacility()
+    {
+        var fixture = CreateFixture(RoleNames.Coach, Guid.NewGuid());
+        fixture.RegisterCoachUser(fixture.CurrentUser.UserId!.Value, fixture.Coach1Id);
+
+        var roomId = Guid.NewGuid();
+        var otherFacilityId = Guid.NewGuid();
+        var otherFacilityRoomId = Guid.NewGuid();
+        fixture.ReferenceReader.Facilities[otherFacilityId] = new FacilityReference(otherFacilityId, "Center B", true);
+        fixture.ReferenceReader.Rooms[roomId] = new RoomReference(roomId, "Studio A", 15, fixture.FacilityId, true);
+        fixture.ReferenceReader.Rooms[otherFacilityRoomId] = new RoomReference(otherFacilityRoomId, "Studio B", 15, otherFacilityId, true);
+
+        await Assert.ThrowsAsync<ForbiddenException>(() =>
+            fixture.Service.GetRoomAvailabilityAsync(fixture.FacilityId, roomId, new DateOnly(2027, 4, 20), fixture.Coach2Id));
+
+        await Assert.ThrowsAsync<ForbiddenException>(() =>
+            fixture.Service.PreviewScheduleAsync(new SchedulePreviewRequest
+            {
+                FacilityId = fixture.FacilityId,
+                RoomId = roomId,
+                CoachId = fixture.Coach2Id,
+                ScheduleType = "ONE_TIME",
+                StartDate = new DateOnly(2027, 4, 20),
+                StartTime = new TimeOnly(9, 0),
+                DurationMinutes = 60
+            }));
+
+        await Assert.ThrowsAsync<ForbiddenException>(() =>
+            fixture.Service.PreviewScheduleAsync(new SchedulePreviewRequest
+            {
+                FacilityId = otherFacilityId,
+                ScheduleType = "ONE_TIME",
+                StartDate = new DateOnly(2027, 4, 20),
+                StartTime = new TimeOnly(9, 0),
+                DurationMinutes = 60
+            }));
+
+        await Assert.ThrowsAsync<ForbiddenException>(() =>
+            fixture.Service.PreviewScheduleAsync(new SchedulePreviewRequest
+            {
+                RoomId = otherFacilityRoomId,
+                ScheduleType = "ONE_TIME",
+                StartDate = new DateOnly(2027, 4, 20),
+                StartTime = new TimeOnly(9, 0),
+                DurationMinutes = 60
+            }));
+    }
+
+    [Fact]
+    public void TrainingLevels_Normalize_ReturnsCanonicalKeyForVietnameseAndLegacyLabels()
+    {
+        Assert.Equal(TrainingLevels.Beginner, TrainingLevels.Normalize("Cơ bản"));
+        Assert.Equal(TrainingLevels.Intermediate, TrainingLevels.Normalize("Trung cấp"));
+        Assert.Equal(TrainingLevels.Advanced, TrainingLevels.Normalize("Nâng cao"));
+        Assert.Equal(TrainingLevels.AllLevels, TrainingLevels.Normalize("All Levels"));
+        Assert.Equal(TrainingLevels.AllLevels, TrainingLevels.Normalize("Mọi trình độ"));
+        Assert.Equal("pro_max", TrainingLevels.Normalize(" pro_max "));
+        Assert.False(TrainingLevels.IsSupported("pro_max"));
+        Assert.Null(TrainingLevels.Normalize("   "));
+    }
+
     private static TestFixture CreateFixture(string role, Guid? userId = null) => new(role, userId ?? Guid.NewGuid());
 
     private sealed class TestFixture

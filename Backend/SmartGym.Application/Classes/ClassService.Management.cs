@@ -150,6 +150,8 @@ public sealed partial class ClassService
                         target.SportId,
                         target.FacilityId,
                         target.CoachId,
+                        target.RoomId,
+                        target.ClassType,
                         target.ClassName,
                         target.ScheduleTime,
                         target.DurationMinutes,
