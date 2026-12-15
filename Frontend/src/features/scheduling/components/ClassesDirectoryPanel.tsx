@@ -8,6 +8,7 @@ import {
   SkeletonCard,
 } from '@/components/ui';
 import { ApiError } from '@/lib/apiClient';
+import { getTrainingLevelLabel } from '@/lib/trainingOptions';
 import { schedulingApi } from '../api/schedulingApi';
 import {
   CLASS_LEVEL_SUGGESTIONS,
@@ -355,7 +356,7 @@ export function ClassesDirectoryPanel({
                     <td className="scms-td">
                       <p className="font-bold text-[var(--scms-text)]">{item.className}</p>
                       <p className="mt-0.5 text-[11px] text-[var(--scms-text-muted)]">
-                        {item.level ?? 'Tất cả trình độ'} · {item.durationMinutes} phút
+                        {item.level ? getTrainingLevelLabel(item.level) : 'Mọi trình độ'} · {item.durationMinutes} phút
                       </p>
                     </td>
                     <td className="scms-td">

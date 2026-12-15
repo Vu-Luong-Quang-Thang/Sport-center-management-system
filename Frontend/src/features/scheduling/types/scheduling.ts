@@ -63,6 +63,7 @@ export interface UpdateClassRequest {
   capacity: number;
   level?: string | null;
   room?: string | null;
+  roomId?: string | null;
   reason?: string | null;
 }
 

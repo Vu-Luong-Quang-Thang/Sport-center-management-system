@@ -26,6 +26,7 @@ export function FrontDeskModulePage() {
   const [loadingPackages, setLoadingPackages] = useState(true);
   const [selectedPackageId, setSelectedPackageId] = useState('');
   const [billingPeriod, setBillingPeriod] = useState<'monthly' | 'yearly'>('monthly');
+  const [quantity, setQuantity] = useState<number>(1);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [result, setResult] = useState<FrontDeskRegistrationResult | null>(null);
@@ -66,6 +67,7 @@ export function FrontDeskModulePage() {
         address: value('address') || null,
         packageId: value('packageId'),
         billingPeriod: value('billingPeriod') as 'monthly' | 'yearly',
+        quantity,
         paymentMethod: value('paymentMethod') as 'cash' | 'bank_transfer',
       });
       setResult(registered);
@@ -74,6 +76,7 @@ export function FrontDeskModulePage() {
         setSelectedPackageId(packages[0].id);
       }
       setBillingPeriod('monthly');
+      setQuantity(1);
     } catch (err) {
       setError(err instanceof Error ? err : 'Không thể đăng ký hội viên tại quầy.');
     } finally {
@@ -81,12 +84,18 @@ export function FrontDeskModulePage() {
     }
   };
 
-  const previewPrice =
+  const quantityOptions = billingPeriod === 'yearly' ? [1, 2, 3] : [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+  const unitPrice =
     selectedPackage !== null
       ? billingPeriod === 'yearly'
         ? selectedPackage.yearlyPrice
         : selectedPackage.monthlyPrice
       : null;
+  const grossPrice = unitPrice !== null ? unitPrice * quantity : null;
+  const discountPct =
+    billingPeriod === 'monthly' ? (quantity >= 6 ? 10 : quantity >= 3 ? 5 : 0) : 0;
+  const discountAmount = grossPrice !== null ? Math.round((grossPrice * discountPct) / 100) : 0;
+  const previewPrice = grossPrice !== null ? grossPrice - discountAmount : null;
 
   return (
     <div className="space-y-6">
@@ -310,7 +319,11 @@ export function FrontDeskModulePage() {
                       id="fd-billing"
                       name="billingPeriod"
                       value={billingPeriod}
-                      onChange={(e) => setBillingPeriod(e.target.value as 'monthly' | 'yearly')}
+                      onChange={(e) => {
+                        const next = e.target.value as 'monthly' | 'yearly';
+                        setBillingPeriod(next);
+                        setQuantity((q) => Math.min(next === 'yearly' ? 3 : 12, Math.max(1, q)));
+                      }}
                       className="scms-select"
                     >
                       <option value="monthly">Hàng tháng</option>
@@ -318,7 +331,32 @@ export function FrontDeskModulePage() {
                     </select>
                   </div>
 
-                  <div className="space-y-1.5 sm:col-span-2">
+                  <div className="space-y-1.5 sm:col-span-1">
+                    <label htmlFor="fd-quantity" className="scms-label">
+                      Số lượng chu kỳ <span className="text-[var(--scms-danger)]">*</span>
+                    </label>
+                    <select
+                      id="fd-quantity"
+                      name="quantity"
+                      value={quantity}
+                      onChange={(e) => setQuantity(Number(e.target.value))}
+                      className="scms-select"
+                    >
+                      {quantityOptions.map((qty) => (
+                        <option key={qty} value={qty}>
+                          {billingPeriod === 'yearly'
+                            ? `${qty} năm`
+                            : qty >= 6
+                              ? `${qty} tháng (-10%)`
+                              : qty >= 3
+                                ? `${qty} tháng (-5%)`
+                                : `${qty} tháng`}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="space-y-1.5 sm:col-span-1">
                     <label htmlFor="fd-method" className="scms-label">
                       Phương thức thanh toán <span className="text-[var(--scms-danger)]">*</span>
                     </label>
@@ -388,13 +426,19 @@ export function FrontDeskModulePage() {
 
                   <div className="rounded-[var(--scms-radius-card)] border border-[var(--scms-border)] bg-[var(--scms-surface-alt)] p-4">
                     <p className="text-[11px] font-bold tracking-wider text-[var(--scms-text-muted)] uppercase">
-                      Mức phí dự kiến ({billingPeriod === 'yearly' ? 'Hàng năm' : 'Hàng tháng'})
+                      Mức phí dự kiến ({quantity} {billingPeriod === 'yearly' ? 'năm' : 'tháng'})
                     </p>
                     <p className="mt-1 font-display text-3xl font-extrabold text-[var(--scms-text)] tabular-nums">
                       {previewPrice !== null
                         ? `${previewPrice.toLocaleString('vi-VN')}₫`
                         : 'Chưa cấu hình giá'}
                     </p>
+                    {discountAmount > 0 && grossPrice !== null ? (
+                      <p className="mt-1 text-xs font-semibold text-[var(--scms-accent-text)] tabular-nums">
+                        Giá gốc {grossPrice.toLocaleString('vi-VN')}₫ · Giảm {discountPct}% (−
+                        {discountAmount.toLocaleString('vi-VN')}₫)
+                      </p>
+                    ) : null}
                   </div>
 
                   {selectedPackage.features.length > 0 ? (

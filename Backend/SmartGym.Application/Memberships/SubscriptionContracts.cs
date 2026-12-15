@@ -59,6 +59,7 @@ public sealed class FrontDeskRegistrationRequest
     public string? Address { get; init; }
     public string? PackageId { get; init; }
     public string? BillingPeriod { get; init; }
+    public int Quantity { get; init; } = 1;
     public string PaymentMethod { get; init; } = "cash";
 }
 

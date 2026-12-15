@@ -67,6 +67,7 @@ export interface PackageItem {
   yearlyPrice: number | null;
   description: string | null;
   isActive: boolean;
+  tierRank?: number;
   catalogJson: string | null;
   features: PackageFeature[];
   benefits: MembershipBenefit[];
@@ -150,6 +151,7 @@ export interface FrontDeskRegistration {
   address: string | null;
   packageId: string;
   billingPeriod: 'monthly' | 'yearly';
+  quantity?: number;
   paymentMethod: 'cash' | 'bank_transfer';
 }
 

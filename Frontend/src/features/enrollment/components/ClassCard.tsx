@@ -1,5 +1,6 @@
 import { CalendarDays, Clock3, Dumbbell, MapPin, UserCheck, UserRound } from 'lucide-react';
 import { Button, StatusBadge } from '@/components/ui';
+import { getTrainingLevelLabel } from '@/lib/trainingOptions';
 import type { AvailableClass } from '../types/booking';
 
 interface Props {
@@ -84,7 +85,7 @@ export function ClassCard({
             {item.level ? (
               <p className="mt-1 inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--scms-text-muted)]">
                 <Dumbbell className="h-3.5 w-3.5 text-[var(--scms-accent-text)]" />
-                {item.level}
+                {getTrainingLevelLabel(item.level)}
               </p>
             ) : null}
           </div>
@@ -177,7 +178,7 @@ export function ClassCard({
         {item.level ? (
           <p className="mt-0.5 inline-flex items-center gap-1.5 text-xs font-medium text-[var(--scms-text-muted)]">
             <Dumbbell className="h-3.5 w-3.5 text-[var(--scms-accent-text)]" />
-            {item.level}
+            {getTrainingLevelLabel(item.level)}
           </p>
         ) : null}
       </div>

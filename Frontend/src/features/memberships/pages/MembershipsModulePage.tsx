@@ -121,6 +121,24 @@ function calculatePackageQuote(
   return { unitPrice, quantity: qty, gross, discountPct, discountAmount, net };
 }
 
+function getEffectiveMonthlyRate(pkg: PackageItem): number {
+  if (pkg.monthlyPrice !== null) return pkg.monthlyPrice;
+  if (pkg.yearlyPrice !== null) return pkg.yearlyPrice / 12;
+  return 0;
+}
+
+function getUpgradeCandidates(sub: SubscriptionItem, allPackages: PackageItem[]): PackageItem[] {
+  const currentPkg = allPackages.find((p) => p.id === sub.packageId) ?? null;
+  return allPackages.filter((p) => {
+    if (!p.isActive || p.id === sub.packageId) return false;
+    if (!currentPkg) return true;
+    if (typeof p.tierRank === 'number' && typeof currentPkg.tierRank === 'number' && p.tierRank !== currentPkg.tierRank) {
+      return p.tierRank > currentPkg.tierRank;
+    }
+    return getEffectiveMonthlyRate(p) > getEffectiveMonthlyRate(currentPkg);
+  });
+}
+
 const today = new Date().toISOString().slice(0, 10);
 
 function getInitials(name: string): string {
@@ -134,8 +152,18 @@ export function MembershipsModulePage() {
   const { role } = useAuth();
   const isManager = role === USER_ROLES.CENTER_MANAGER;
   const isMember = role === USER_ROLES.MEMBER;
+  const isCoach = role === USER_ROLES.COACH;
+  const isReceptionist = role === USER_ROLES.RECEPTIONIST;
 
-  const [activeTab, setActiveTab] = useState<TabKey>('packages');
+  const [activeTab, setActiveTab] = useState<TabKey>(isCoach ? 'profile' : 'packages');
+
+  useEffect(() => {
+    if (isCoach && activeTab !== 'profile') {
+      setActiveTab('profile');
+    } else if (!isMember && activeTab === 'subscriptions') {
+      setActiveTab('packages');
+    }
+  }, [activeTab, isCoach, isMember]);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [packages, setPackages] = useState<PackageItem[]>([]);
   const [sports, setSports] = useState<SportItem[]>([]);
@@ -284,7 +312,7 @@ export function MembershipsModulePage() {
   };
 
   const openUpgradeModal = (sub: SubscriptionItem) => {
-    const candidates = packages.filter((p) => p.isActive && p.id !== sub.packageId);
+    const candidates = getUpgradeCandidates(sub, packages);
     const defaultTarget = candidates[0] ?? null;
     const defaultPeriod: 'monthly' | 'yearly' =
       defaultTarget?.monthlyPrice !== null ? 'monthly' : 'yearly';
@@ -530,12 +558,32 @@ export function MembershipsModulePage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow={isMember ? 'Hội viên SmartGym · Gói tập' : 'Quản lý Hội viên & Gói tập'}
-        title={isMember ? 'Gói hội viên & Thẻ tập' : 'Hồ sơ và gói hội viên'}
+        eyebrow={
+          isCoach
+            ? 'Tài khoản Huấn luyện viên'
+            : isMember
+              ? 'Hội viên SmartGym · Gói tập'
+              : isReceptionist
+                ? 'Lễ tân · Tư vấn gói tập & Hồ sơ'
+                : 'Quản lý Hội viên & Gói tập'
+        }
+        title={
+          isCoach
+            ? 'Hồ sơ cá nhân'
+            : isMember
+              ? 'Gói hội viên & Thẻ tập'
+              : isReceptionist
+                ? 'Bảng giá gói tập & Hồ sơ'
+                : 'Hồ sơ và gói hội viên'
+        }
         description={
-          isMember
-            ? 'Khám phá gói tập phù hợp mục tiêu, quản lý thẻ hội viên đang hiệu lực và cập nhật hồ sơ cá nhân.'
-            : 'Quản lý hồ sơ cá nhân, khám phá và đăng ký gói tập, theo dõi gia hạn hoặc quản trị danh mục gói tập.'
+          isCoach
+            ? 'Cập nhật thông tin tài khoản, số điện thoại và hồ sơ cá nhân của huấn luyện viên.'
+            : isMember
+              ? 'Khám phá gói tập phù hợp mục tiêu, quản lý thẻ hội viên đang hiệu lực và cập nhật hồ sơ cá nhân.'
+              : isReceptionist
+                ? 'Tra cứu chi tiết các gói tập đang mở bán để tư vấn cho khách tại quầy và cập nhật hồ sơ cá nhân.'
+                : 'Quản trị danh mục gói tập đang mở bán và cập nhật hồ sơ cá nhân.'
         }
         actions={
           <div className="flex flex-wrap items-center gap-2">
@@ -643,85 +691,95 @@ export function MembershipsModulePage() {
             </section>
           ) : null}
 
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <StatCard
-              label={isManager ? 'Gói đang mở bán' : 'Gói khả dụng'}
-              value={activePackagesCount}
-              hint={`Tổng ${packages.length} gói trong danh mục`}
-              icon={Award}
-              accent="lime"
-            />
-            <StatCard
-              label="Subscription hiệu lực"
-              value={activeSubsCount}
-              hint={`Tổng ${subscriptions.length} lượt đăng ký`}
-              icon={CreditCard}
-              accent="sky"
-            />
-            <StatCard
-              label="Bộ môn hoạt động"
-              value={activeSportsCount}
-              hint="Đa dạng bộ môn trong trung tâm"
-              icon={Dumbbell}
-              accent="orange"
-            />
-            <StatCard
-              label="Mã hội viên"
-              value={profile?.memberCode ?? '—'}
-              hint={profile ? (ROLE_LABELS[profile.role as UserRole] ?? profile.role) : 'Tài khoản'}
-              icon={UserIcon}
-              accent="slate"
-            />
-          </div>
+          {!isCoach ? (
+            <div className={`grid gap-4 sm:grid-cols-2 ${isMember ? 'xl:grid-cols-4' : 'xl:grid-cols-3'}`}>
+              <StatCard
+                label="Gói đang mở bán"
+                value={activePackagesCount}
+                hint={`Tổng ${packages.length} gói trong danh mục`}
+                icon={Award}
+                accent="lime"
+              />
+              {isMember ? (
+                <StatCard
+                  label="Gói tập hiệu lực"
+                  value={activeSubsCount}
+                  hint={`Tổng ${subscriptions.length} lượt đăng ký`}
+                  icon={CreditCard}
+                  accent="sky"
+                />
+              ) : null}
+              <StatCard
+                label="Bộ môn hoạt động"
+                value={activeSportsCount}
+                hint="Đa dạng bộ môn trong trung tâm"
+                icon={Dumbbell}
+                accent="orange"
+              />
+              <StatCard
+                label={isMember ? 'Mã hội viên' : 'Mã nhân sự'}
+                value={profile?.memberCode ?? '—'}
+                hint={profile ? (ROLE_LABELS[profile.role as UserRole] ?? profile.role) : 'Tài khoản'}
+                icon={UserIcon}
+                accent="slate"
+              />
+            </div>
+          ) : null}
 
-          <div
-            role="tablist"
-            aria-label="Phân mục hội viên"
-            className="inline-flex flex-wrap gap-1 rounded-[var(--scms-radius-card)] border border-[var(--scms-border)] bg-[var(--scms-surface-alt)] p-1"
-          >
-            {[
-              {
-                key: 'packages' as const,
-                label: isManager ? 'Danh mục gói tập' : 'Gói đang mở bán',
-                count: packages.length,
-              },
-              {
-                key: 'subscriptions' as const,
-                label: 'Subscription của tôi',
-                count: subscriptions.length,
-              },
-              { key: 'profile' as const, label: 'Hồ sơ cá nhân' },
-            ].map((tab) => {
-              const active = activeTab === tab.key;
-              return (
-                <button
-                  key={tab.key}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => setActiveTab(tab.key)}
-                  className={
-                    active
-                      ? 'inline-flex items-center gap-2 rounded-[var(--scms-radius-btn)] bg-[var(--scms-accent)] px-3.5 py-2 text-xs font-bold text-[var(--scms-accent-ink)] shadow-xs transition-colors'
-                      : 'inline-flex items-center gap-2 rounded-[var(--scms-radius-btn)] px-3.5 py-2 text-xs font-medium text-[var(--scms-text-secondary)] transition-colors hover:bg-[var(--scms-surface)] hover:text-[var(--scms-text)]'
-                  }
-                >
-                  <span>{tab.label}</span>
-                  {tab.count !== undefined ? (
-                    <span
-                      className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${
-                        active
-                          ? 'bg-black/15 text-[var(--scms-accent-ink)]'
-                          : 'border border-[var(--scms-border)] bg-[var(--scms-surface)] text-[var(--scms-text-muted)]'
-                      }`}
-                    >
-                      {tab.count}
-                    </span>
-                  ) : null}
-                </button>
-              );
-            })}
-          </div>
+          {!isCoach ? (
+            <div
+              role="tablist"
+              aria-label="Phân mục hội viên"
+              className="inline-flex flex-wrap gap-1 rounded-[var(--scms-radius-card)] border border-[var(--scms-border)] bg-[var(--scms-surface-alt)] p-1"
+            >
+              {[
+                {
+                  key: 'packages' as const,
+                  label: isManager ? 'Danh mục gói tập' : 'Gói đang mở bán',
+                  count: packages.length,
+                },
+                ...(isMember
+                  ? [
+                      {
+                        key: 'subscriptions' as const,
+                        label: 'Gói tập của tôi',
+                        count: subscriptions.length,
+                      },
+                    ]
+                  : []),
+                { key: 'profile' as const, label: 'Hồ sơ cá nhân' },
+              ].map((tab) => {
+                const active = activeTab === tab.key;
+                return (
+                  <button
+                    key={tab.key}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => setActiveTab(tab.key)}
+                    className={
+                      active
+                        ? 'inline-flex items-center gap-2 rounded-[var(--scms-radius-btn)] bg-[var(--scms-accent)] px-3.5 py-2 text-xs font-bold text-[var(--scms-accent-ink)] shadow-xs transition-colors'
+                        : 'inline-flex items-center gap-2 rounded-[var(--scms-radius-btn)] px-3.5 py-2 text-xs font-medium text-[var(--scms-text-secondary)] transition-colors hover:bg-[var(--scms-surface)] hover:text-[var(--scms-text)]'
+                    }
+                  >
+                    <span>{tab.label}</span>
+                    {tab.count !== undefined ? (
+                      <span
+                        className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${
+                          active
+                            ? 'bg-black/15 text-[var(--scms-accent-ink)]'
+                            : 'border border-[var(--scms-border)] bg-[var(--scms-surface)] text-[var(--scms-text-muted)]'
+                        }`}
+                      >
+                        {tab.count}
+                      </span>
+                    ) : null}
+                  </button>
+                );
+              })}
+            </div>
+          ) : null}
 
           {activeTab === 'packages' ? (
             <SectionCard
@@ -1368,7 +1426,7 @@ export function MembershipsModulePage() {
                     const canUpgrade =
                       status === 'completed' &&
                       sub.endDate.slice(0, 10) >= today &&
-                      activePackages.some((p) => p.id !== sub.packageId);
+                      getUpgradeCandidates(sub, packages).length > 0;
                     const canCancel =
                       ['pending', 'completed', 'suspended'].includes(status) &&
                       sub.endDate.slice(0, 10) >= today;
@@ -2102,7 +2160,7 @@ export function MembershipsModulePage() {
       <ModalDialog
         open={upgradeSourceSub !== null}
         onClose={closeUpgradeModal}
-        title="Nâng cấp gói tập (Proration)"
+        title="Nâng cấp gói tập"
         subtitle={
           upgradeSourceSub
             ? `Từ gói hiện tại: ${upgradeSourceSub.packageName ?? upgradeSourceSub.packageId ?? 'Gói hội viên'}`
@@ -2155,9 +2213,7 @@ export function MembershipsModulePage() {
                   }}
                   className="scms-select"
                 >
-                  {activePackages
-                    .filter((p) => p.id !== upgradeSourceSub.packageId)
-                    .map((p) => (
+                  {getUpgradeCandidates(upgradeSourceSub, packages).map((p) => (
                       <option key={p.id} value={p.id}>
                         {p.name}
                         {p.monthlyPrice !== null

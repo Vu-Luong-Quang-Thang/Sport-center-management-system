@@ -58,7 +58,13 @@ public sealed class FrontDeskRegistrationService(
             CreatedAt = DateTime.UtcNow,
             MemberCode = $"MEM-{Guid.NewGuid():N}"[..16].ToUpperInvariant()
         };
-        var subscription = SubscriptionFactory.Create(package, member.Id, request.BillingPeriod ?? "monthly", request.PaymentMethod, CenterTime.ToLocal(DateTime.UtcNow).Date);
+        var subscription = SubscriptionFactory.Create(
+            package,
+            member.Id,
+            request.BillingPeriod ?? "monthly",
+            request.PaymentMethod,
+            CenterTime.ToLocal(DateTime.UtcNow).Date,
+            request.Quantity);
         subscription.Sports = package.Sports.Select(x => new SubscriptionSport
         {
             SubscriptionId = subscription.Id,

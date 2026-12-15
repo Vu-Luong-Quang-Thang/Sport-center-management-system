@@ -379,6 +379,10 @@ export function ScheduleBuilderForm({
   };
 
   const startDateWeekday = getWeekdayNumberFromDateString(startDate);
+  const startDateWeekdayOption = useMemo(
+    () => DAY_OF_WEEK_OPTIONS.find((d) => d.value === startDateWeekday) ?? null,
+    [startDateWeekday],
+  );
   const startDayNotSelected =
     scheduleType === 'RECURRING' && startDateWeekday !== null && !daysOfWeek.includes(startDateWeekday);
 
@@ -766,10 +770,21 @@ export function ScheduleBuilderForm({
                       );
                     })}
                   </div>
-                  {startDayNotSelected ? (
-                    <p className="mt-1.5 text-[11px] font-medium text-[var(--scms-danger-text)]">
-                      Ngày bắt đầu đang chọn chưa nằm trong các thứ lặp lại.
-                    </p>
+                  {startDayNotSelected && startDateWeekdayOption ? (
+                    <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] font-medium text-[var(--scms-danger-text)]">
+                      <span>
+                        Ngày bắt đầu ({formatDateOnlyDisplay(startDate)}) là{' '}
+                        <strong>{startDateWeekdayOption.fullLabel}</strong> — buổi học đầu tiên phải nằm trong các thứ
+                        lặp, hoặc bạn hãy đổi Ngày bắt đầu sang đúng thứ muốn dạy.
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => toggleDayOfWeek(startDateWeekdayOption.value)}
+                        className="rounded-md border border-[var(--scms-danger-border)] bg-[var(--scms-danger-bg)] px-2 py-0.5 font-semibold text-[var(--scms-danger-text)] hover:opacity-80"
+                      >
+                        + Bật {startDateWeekdayOption.shortLabel}
+                      </button>
+                    </div>
                   ) : null}
                 </div>
 

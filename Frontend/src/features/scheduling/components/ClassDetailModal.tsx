@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Calendar, Clock, MapPin, Users } from 'lucide-react';
 import { AlertBanner, Button, ModalDialog, SkeletonBlock, StatusBadge } from '@/components/ui';
 import { ApiError } from '@/lib/apiClient';
+import { getTrainingLevelLabel } from '@/lib/trainingOptions';
 import { schedulingApi } from '../api/schedulingApi';
-import type { ClassDetail } from '../types/scheduling';
+import type { ClassDetail, ClassItem } from '../types/scheduling';
 import { formatCenterDate, formatCenterTime } from '../utils/time';
 import { ApprovalStatusBadge, BookingStatusBadge, ClassLifecycleBadge } from './StatusBadges';
 
@@ -14,24 +15,49 @@ interface ClassDetailModalProps {
 
 export function ClassDetailModal({ classId, onClose }: ClassDetailModalProps) {
   const [detail, setDetail] = useState<ClassDetail | null>(null);
+  const [seriesSessions, setSeriesSessions] = useState<ClassItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!classId) {
       setDetail(null);
+      setSeriesSessions([]);
       setError(null);
       return;
     }
 
     let active = true;
     setLoading(true);
+    setSeriesSessions([]);
     setError(null);
 
     schedulingApi
       .getClassDetail(classId)
       .then((res) => {
-        if (active) setDetail(res);
+        if (!active) return;
+        setDetail(res);
+        schedulingApi
+          .getClasses({
+            facilityId: res.facilityId ?? undefined,
+            sportId: res.sportId ?? undefined,
+            coachId: res.coachId ?? undefined,
+          })
+          .then((list) => {
+            if (!active) return;
+            const matching = list
+              .filter(
+                (item) =>
+                  item.className.trim().toLowerCase() === res.className.trim().toLowerCase() &&
+                  (item.room ?? '') === (res.room ?? '') &&
+                  item.approvalStatus === res.approvalStatus,
+              )
+              .sort((a, b) => new Date(a.scheduleTime).getTime() - new Date(b.scheduleTime).getTime());
+            setSeriesSessions(matching);
+          })
+          .catch(() => {
+            if (active) setSeriesSessions([]);
+          });
       })
       .catch((err: unknown) => {
         if (!active) return;
@@ -49,6 +75,19 @@ export function ClassDetailModal({ classId, onClose }: ClassDetailModalProps) {
       active = false;
     };
   }, [classId]);
+
+  const seriesSummary = useMemo(() => {
+    if (!detail || seriesSessions.length <= 1) return null;
+    const currentIndex = seriesSessions.findIndex((s) => s.id === detail.id);
+    const first = seriesSessions[0];
+    const last = seriesSessions[seriesSessions.length - 1];
+    return {
+      total: seriesSessions.length,
+      currentNumber: currentIndex >= 0 ? currentIndex + 1 : null,
+      startLabel: formatCenterDate(first.scheduleTime),
+      endLabel: formatCenterDate(last.scheduleTime),
+    };
+  }, [detail, seriesSessions]);
 
   const occupancyPct =
     detail && detail.capacity > 0
@@ -95,7 +134,18 @@ export function ClassDetailModal({ classId, onClose }: ClassDetailModalProps) {
                 scheduleTime={detail.scheduleTime}
               />
               {detail.level ? (
-                <StatusBadge label={`Trình độ: ${detail.level}`} tone="violet" dot={false} />
+                <StatusBadge label={`Trình độ: ${getTrainingLevelLabel(detail.level)}`} tone="violet" dot={false} />
+              ) : null}
+              {seriesSummary ? (
+                <StatusBadge
+                  label={
+                    seriesSummary.currentNumber
+                      ? `Khóa định kỳ · Buổi ${seriesSummary.currentNumber}/${seriesSummary.total}`
+                      : `Khóa định kỳ · ${seriesSummary.total} buổi`
+                  }
+                  tone="sky"
+                  dot={false}
+                />
               ) : null}
             </div>
 
@@ -103,10 +153,17 @@ export function ClassDetailModal({ classId, onClose }: ClassDetailModalProps) {
               <div className="flex items-start gap-2.5">
                 <Calendar className="mt-0.5 h-4 w-4 shrink-0 text-[var(--scms-accent-text)]" />
                 <div className="text-xs">
-                  <p className="font-medium text-[var(--scms-text-muted)]">Ngày học (UTC+7)</p>
+                  <p className="font-medium text-[var(--scms-text-muted)]">Ngày học buổi này (UTC+7)</p>
                   <p className="mt-0.5 font-semibold text-[var(--scms-text)]">
                     {formatCenterDate(detail.scheduleTime)}
                   </p>
+                  {seriesSummary ? (
+                    <p className="mt-1 text-[11px] text-[var(--scms-text-secondary)]">
+                      Cả khóa ({seriesSummary.total} buổi):{' '}
+                      <strong className="text-[var(--scms-text)]">{seriesSummary.startLabel}</strong> →{' '}
+                      <strong className="text-[var(--scms-text)]">{seriesSummary.endLabel}</strong>
+                    </p>
+                  ) : null}
                 </div>
               </div>
               <div className="flex items-start gap-2.5">
