@@ -820,7 +820,7 @@ export function EnrollmentModulePage() {
           <SectionCard
             className="lg:col-span-8"
             title="Đặt hoặc hủy lớp cho hội viên"
-            subtitle="Chọn hội viên và lớp đang mở. Subscription ID có thể để trống để hệ thống tự chọn gói hợp lệ."
+            subtitle="Chọn hội viên và lớp đang mở. Mã đăng ký gói tập có thể để trống để hệ thống tự chọn gói hợp lệ."
           >
             <form className="space-y-5" onSubmit={submitAssisted}>
               <div className="grid gap-4 md:grid-cols-2">
@@ -850,7 +850,7 @@ export function EnrollmentModulePage() {
 
               <Field
                 id="assist-subscription"
-                label="Subscription ID (không bắt buộc)"
+                label="Mã đăng ký gói tập (không bắt buộc)"
                 value={subscriptionId}
                 onChange={setSubscriptionId}
                 required={false}

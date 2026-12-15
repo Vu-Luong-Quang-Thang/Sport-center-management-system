@@ -101,8 +101,6 @@ public sealed class SubscriptionRepository(SmartGymDbContext dbContext) : ISubsc
         CancellationToken cancellationToken) =>
         dbContext.Subscriptions.AsNoTracking().AnyAsync(subscription =>
             subscription.UserId == userId
-            && subscription.PreviousSubscriptionId == previousSubscriptionId
-            && subscription.ChangeType == SubscriptionChangeTypes.Upgrade
             && subscription.PaymentStatus == SubscriptionPaymentStatuses.Pending,
             cancellationToken);
 

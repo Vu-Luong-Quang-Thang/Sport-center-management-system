@@ -122,9 +122,15 @@ public static class OnlinePaymentEndpoints
             {
                 return Results.Ok(new VnPayIpnResponse("04", "Invalid amount"));
             }
-            catch (ConflictException)
+            catch (ConflictException ex) when (
+                ex.Message.Contains("đã được xác nhận", StringComparison.OrdinalIgnoreCase)
+                || ex.Message.Contains("already confirmed", StringComparison.OrdinalIgnoreCase))
             {
                 return Results.Ok(new VnPayIpnResponse("02", "Order already confirmed"));
+            }
+            catch (ConflictException ex)
+            {
+                return Results.Ok(new VnPayIpnResponse("99", ex.Message));
             }
         })
         .AllowAnonymous()

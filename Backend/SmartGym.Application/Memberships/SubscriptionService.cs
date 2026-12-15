@@ -23,6 +23,13 @@ public sealed class SubscriptionService(
         return items.Select(Map).ToArray();
     }
 
+    public async Task<IReadOnlyList<SubscriptionResponse>> GetByUserAsync(Guid userId, CancellationToken cancellationToken = default)
+    {
+        EnsureCanManage(userId);
+        var items = await subscriptions.GetByUserIdAsync(userId, cancellationToken);
+        return items.Select(Map).ToArray();
+    }
+
     public async Task<SubscriptionResponse> SubscribeAsync(SubscriptionWriteRequest request, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -39,8 +46,8 @@ public sealed class SubscriptionService(
             ?? throw new NotFoundException("Không tìm thấy gói hoặc gói đã ngừng mở bán.");
         var today = CenterTime.ToLocal(DateTime.UtcNow).Date;
         var existing = await subscriptions.GetByUserIdAsync(userId, cancellationToken);
-        if (existing.Any(x => x.PackageId == package.Id && SubscriptionLifecycleRules.IsStatus(x, SubscriptionPaymentStatuses.Pending)))
-            throw new ConflictException("Bạn đã có yêu cầu thanh toán đang chờ cho gói này.");
+        if (existing.Any(x => SubscriptionLifecycleRules.IsStatus(x, SubscriptionPaymentStatuses.Pending)))
+            throw new ConflictException("Bạn đang có một yêu cầu thanh toán chờ xử lý. Vui lòng thanh toán hoặc hủy đơn chờ trước khi đăng ký gói mới.");
 
         var quote = SubscriptionFactory.ValidateAndQuote(package, request.BillingPeriod, request.PaymentMethod, request.Quantity);
         EnsureNoOverlappingMembership(existing, today, today.AddMonths(quote.Months));
@@ -75,9 +82,9 @@ public sealed class SubscriptionService(
         var today = CenterTime.ToLocal(DateTime.UtcNow).Date;
         var startsAt = current.EndDate.Date >= today ? current.EndDate.Date.AddDays(1) : today;
         var existing = await subscriptions.GetByUserIdAsync(current.UserId, cancellationToken);
-        if (existing.Any(x => x.Id != current.Id && x.PackageId == package.Id
+        if (existing.Any(x => x.Id != current.Id
             && SubscriptionLifecycleRules.IsStatus(x, SubscriptionPaymentStatuses.Pending)))
-            throw new ConflictException("Đã có yêu cầu gia hạn gói này đang chờ thanh toán.");
+            throw new ConflictException("Đã có một đơn đăng ký hoặc gia hạn đang chờ thanh toán. Vui lòng thanh toán hoặc hủy đơn chờ trước.");
         var quote = SubscriptionFactory.ValidateAndQuote(package, request.BillingPeriod, request.PaymentMethod, request.Quantity);
         EnsureNoOverlappingMembership(existing, startsAt, startsAt.AddMonths(quote.Months), current.Id);
         var renewal = SubscriptionFactory.Create(package, current.UserId, request.BillingPeriod, request.PaymentMethod, startsAt, request.Quantity, SubscriptionChangeTypes.Renew, current.Id);
@@ -258,11 +265,22 @@ public sealed class SubscriptionService(
         if (!canCancel)
             throw new ConflictException("Trạng thái đăng ký hiện tại không thể hủy.");
 
+        var wasPending = SubscriptionLifecycleRules.IsStatus(subscription, SubscriptionPaymentStatuses.Pending);
+        if (!wasPending
+            && RoleNames.TryParseUserRole(currentUser.Role, out var actorRole)
+            && actorRole == UserRole.Member)
+        {
+            throw new ForbiddenException(
+                "Gói tập đã thanh toán không thể tự hủy trực tuyến theo chính sách không hoàn tiền. Vui lòng liên hệ quầy lễ tân hoặc quản lý trung tâm nếu cần hỗ trợ.");
+        }
+
         var actorId = currentUser.UserId
             ?? throw new UnauthorizedAppException("Không xác định được tài khoản hiện tại.");
         var previous = Snapshot(subscription);
-        var wasPending = SubscriptionLifecycleRules.IsStatus(subscription, SubscriptionPaymentStatuses.Pending);
-        subscription.EndDate = today.AddDays(-1);
+        var cancelledEndDate = today.AddDays(-1);
+        subscription.EndDate = cancelledEndDate < subscription.StartDate.Date
+            ? subscription.StartDate.Date
+            : cancelledEndDate;
         subscription.PaymentStatus = SubscriptionPaymentStatuses.Cancelled;
         subscription.AutoRenew = false;
         AddAudit(actorId, subscription, "subscription.cancelled", previous);

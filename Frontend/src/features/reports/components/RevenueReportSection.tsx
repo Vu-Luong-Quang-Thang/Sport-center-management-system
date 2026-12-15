@@ -876,7 +876,7 @@ export function RevenueReportSection({
             </SectionCard>
 
             <SectionCard
-              title="Thống kê Nâng cấp & Gia hạn"
+              title="Thống kê Nâng cấp (Upgrade) & Gia hạn"
               subtitle="Phân loại giao dịch hoàn tất theo loại chuyển đổi gói"
               actions={<ArrowUpRight className="h-4 w-4 text-[var(--scms-accent-text)]" />}
             >

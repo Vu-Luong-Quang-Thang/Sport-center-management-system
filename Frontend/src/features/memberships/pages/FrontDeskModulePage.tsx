@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import {
+  ArrowUpCircle,
   Check,
   CheckCircle2,
   CreditCard,
@@ -20,8 +21,10 @@ import {
   type FrontDeskRegistrationResult,
   type PackageItem,
 } from '../api/membershipApi';
+import { FrontDeskUpgradePanel } from '../components/FrontDeskUpgradePanel';
 
 export function FrontDeskModulePage() {
+  const [activeTab, setActiveTab] = useState<'register' | 'upgrade'>('register');
   const [packages, setPackages] = useState<PackageItem[]>([]);
   const [loadingPackages, setLoadingPackages] = useState(true);
   const [selectedPackageId, setSelectedPackageId] = useState('');
@@ -96,10 +99,54 @@ export function FrontDeskModulePage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Quầy lễ tân · Đăng ký hội viên"
-        title="Đăng ký hội viên tại quầy"
-        description="Tạo tài khoản hội viên và kích hoạt gói tập đồng bộ ngay trong một thao tác duy nhất. Không phát sinh mật khẩu mặc định."
+        eyebrow="Quầy lễ tân · Đăng ký & Nâng cấp hội viên"
+        title={activeTab === 'register' ? 'Đăng ký hội viên tại quầy' : 'Nâng cấp gói tập tại quầy'}
+        description={
+          activeTab === 'register'
+            ? 'Tạo tài khoản hội viên và kích hoạt gói tập đồng bộ ngay trong một thao tác duy nhất. Không phát sinh mật khẩu mặc định.'
+            : 'Tra cứu hội viên đang có gói hiệu lực, xem trước mức khấu trừ theo ngày còn lại và hoàn tất nâng cấp gói ngay tại quầy.'
+        }
       />
+
+      <div
+        role="tablist"
+        aria-label="Nghiệp vụ quầy lễ tân"
+        className="inline-flex flex-wrap gap-1 rounded-[var(--scms-radius-card)] border border-[var(--scms-border)] bg-[var(--scms-surface-alt)] p-1"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'register'}
+          onClick={() => setActiveTab('register')}
+          className={`inline-flex items-center gap-2 rounded-[var(--scms-radius-btn)] px-4 py-2 text-xs transition-colors ${
+            activeTab === 'register'
+              ? 'bg-[var(--scms-accent)] font-bold text-[var(--scms-accent-ink)] shadow-xs'
+              : 'font-medium text-[var(--scms-text-secondary)] hover:bg-[var(--scms-surface)] hover:text-[var(--scms-text)]'
+          }`}
+        >
+          <UserPlus className="h-4 w-4" aria-hidden="true" />
+          Đăng ký hội viên mới
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'upgrade'}
+          onClick={() => setActiveTab('upgrade')}
+          className={`inline-flex items-center gap-2 rounded-[var(--scms-radius-btn)] px-4 py-2 text-xs transition-colors ${
+            activeTab === 'upgrade'
+              ? 'bg-[var(--scms-accent)] font-bold text-[var(--scms-accent-ink)] shadow-xs'
+              : 'font-medium text-[var(--scms-text-secondary)] hover:bg-[var(--scms-surface)] hover:text-[var(--scms-text)]'
+          }`}
+        >
+          <ArrowUpCircle className="h-4 w-4" aria-hidden="true" />
+          Nâng cấp gói tại quầy
+        </button>
+      </div>
+
+      {activeTab === 'upgrade' ? (
+        <FrontDeskUpgradePanel packages={packages} />
+      ) : (
+        <>
 
       {error !== null ? (
         <ApiProblemAlert error={error} fallback="Không thể hoàn tất đăng ký tại quầy." />
@@ -124,7 +171,20 @@ export function FrontDeskModulePage() {
                   <h2 className="text-lg font-extrabold text-[var(--scms-text)]">
                     Đăng ký thành công
                   </h2>
-                  <StatusBadge label={result.subscription.paymentStatus} tone="lime" />
+                  <StatusBadge
+                    label={
+                      result.subscription.paymentStatus.toLowerCase() === 'completed'
+                        ? 'Đã thanh toán'
+                        : result.subscription.paymentStatus.toLowerCase() === 'pending'
+                          ? 'Chờ thanh toán'
+                          : result.subscription.paymentStatus
+                    }
+                    tone={
+                      result.subscription.paymentStatus.toLowerCase() === 'completed'
+                        ? 'lime'
+                        : 'amber'
+                    }
+                  />
                 </div>
 
                 <div className="flex flex-wrap items-center gap-3 text-sm text-[var(--scms-text-secondary)]">
@@ -468,6 +528,8 @@ export function FrontDeskModulePage() {
           </div>
         </div>
       </div>
+        </>
+      )}
     </div>
   );
 }

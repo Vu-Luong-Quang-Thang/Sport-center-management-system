@@ -29,11 +29,9 @@ interface PackageCheckoutWizardProps {
 type WizardStep = 1 | 2 | 3;
 
 const PACKAGE_TYPE_LABELS: Record<string, string> = {
-  single_sport: '1 Bộ môn',
   sport: '1 Bộ môn',
   multi_sport: 'Đa bộ môn',
   all_access: 'Toàn hệ thống',
-  membership: 'Hội viên',
 };
 
 export function PackageCheckoutWizard({
@@ -43,6 +41,7 @@ export function PackageCheckoutWizard({
   const [expanded, setExpanded] = useState(false);
   const [step, setStep] = useState<WizardStep>(1);
   const [packages, setPackages] = useState<PackageItem[]>([]);
+  const [mySubscriptions, setMySubscriptions] = useState<SubscriptionItem[]>([]);
   const [loadingPackages, setLoadingPackages] = useState(false);
   const [selectedPackageId, setSelectedPackageId] = useState<string | null>(null);
   const [billingPeriod, setBillingPeriod] = useState<'monthly' | 'yearly'>('monthly');
@@ -52,7 +51,7 @@ export function PackageCheckoutWizard({
   const [error, setError] = useState<unknown>(null);
 
   useEffect(() => {
-    if (!expanded || packages.length > 0) {
+    if (!expanded) {
       return;
     }
 
@@ -60,12 +59,12 @@ export function PackageCheckoutWizard({
     setLoadingPackages(true);
     setError(null);
 
-    void membershipApi
-      .getPackages()
-      .then((list) => {
+    void Promise.all([membershipApi.getPackages(), membershipApi.getMySubscriptions()])
+      .then(([list, subs]) => {
         if (cancelled) return;
         const active = list.filter((p) => p.isActive);
         setPackages(active);
+        setMySubscriptions(subs);
         if (active.length > 0 && !selectedPackageId) {
           setSelectedPackageId(active[0].id);
         }
@@ -86,6 +85,16 @@ export function PackageCheckoutWizard({
     () => packages.find((p) => p.id === selectedPackageId) ?? null,
     [packages, selectedPackageId],
   );
+
+  const blockingSub = useMemo(() => {
+    const pending = mySubscriptions.find((s) => s.paymentStatus.toLowerCase() === 'pending');
+    if (pending) return { kind: 'pending' as const, sub: pending };
+    const active = mySubscriptions.find(
+      (s) => s.isActive && s.paymentStatus.toLowerCase() === 'completed',
+    );
+    if (active) return { kind: 'active' as const, sub: active };
+    return null;
+  }, [mySubscriptions]);
 
   const canChooseMonthly = (selectedPackage?.monthlyPrice ?? 0) > 0;
   const canChooseYearly = (selectedPackage?.yearlyPrice ?? 0) > 0;
@@ -196,8 +205,32 @@ export function PackageCheckoutWizard({
 
       {expanded ? (
         <div className="space-y-5 p-5 sm:p-6">
+          {blockingSub ? (
+            <div className="rounded-[var(--scms-radius-card)] border border-[var(--scms-warn-border)] bg-[var(--scms-warn-bg)] p-4 text-sm text-[var(--scms-warn-text)]">
+              {blockingSub.kind === 'pending' ? (
+                <p>
+                  Bạn đang có đơn đăng ký gói{' '}
+                  <strong>{blockingSub.sub.packageName ?? blockingSub.sub.packageId}</strong> chờ
+                  thanh toán. Vui lòng hoàn tất thanh toán hoặc hủy đơn chờ trong mục{' '}
+                  <strong>Gói tập → Gói tập của tôi</strong> trước khi đăng ký gói mới.
+                </p>
+              ) : (
+                <p>
+                  Bạn đang sử dụng gói{' '}
+                  <strong>{blockingSub.sub.packageName ?? blockingSub.sub.packageId}</strong> (hiệu
+                  lực đến <strong>{blockingSub.sub.endDate.slice(0, 10)}</strong>). Mỗi hội viên chỉ
+                  sử dụng 1 gói tại một thời điểm — vui lòng vào{' '}
+                  <strong>Gói tập → Gói tập của tôi</strong> để <strong>Gia hạn</strong> hoặc{' '}
+                  <strong>Nâng cấp gói</strong>.
+                </p>
+              )}
+            </div>
+          ) : null}
+
+          {!blockingSub ? (
+            <>
           {/* Stepper Indicator */}
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+          <div className="grid grid-cols-3 gap-2">
             {(
               [
                 [1, '1. Giới thiệu gói'],
@@ -486,29 +519,13 @@ export function PackageCheckoutWizard({
                     </div>
                   </div>
 
-                  <div className="space-y-1.5 border-t border-[var(--scms-border)] pt-3">
-                    {discountPct > 0 ? (
-                      <>
-                        <div className="flex items-baseline justify-between text-xs text-[var(--scms-text-muted)]">
-                          <span>Giá gốc ({formatVnd(unitPrice)} × {quantity})</span>
-                          <span className="line-through tabular-nums">{formatVnd(grossTotal)}</span>
-                        </div>
-                        <div className="flex items-baseline justify-between text-xs font-semibold text-[var(--scms-accent-text)]">
-                          <span>Ưu đãi mua nhiều tháng (−{discountPct}%)</span>
-                          <span className="tabular-nums">−{formatVnd(discountAmount)}</span>
-                        </div>
-                      </>
-                    ) : null}
-                    <div className="flex items-baseline justify-between">
-                      <span className="text-xs font-semibold text-[var(--scms-text-secondary)]">
-                        {discountPct > 0
-                          ? 'Tổng thanh toán sau ưu đãi'
-                          : `Tạm tính (${formatVnd(unitPrice)} × ${quantity})`}
-                      </span>
-                      <span className="font-display text-2xl font-extrabold text-[var(--scms-text)] tabular-nums">
-                        {formatVnd(estimatedTotal)}
-                      </span>
-                    </div>
+                  <div className="flex items-baseline justify-between border-t border-[var(--scms-border)] pt-3">
+                    <span className="text-xs font-semibold text-[var(--scms-text-secondary)]">
+                      Tạm tính ({formatVnd(unitPrice)} × {quantity})
+                    </span>
+                    <span className="font-display text-2xl font-extrabold text-[var(--scms-text)] tabular-nums">
+                      {formatVnd(estimatedTotal)}
+                    </span>
                   </div>
                 </div>
               </div>
@@ -565,11 +582,6 @@ export function PackageCheckoutWizard({
                     <p className="font-display mt-0.5 text-2xl font-extrabold text-[#D6FF68] tabular-nums">
                       {formatVnd(estimatedTotal)}
                     </p>
-                    {discountPct > 0 ? (
-                      <p className="mt-0.5 text-[11px] font-semibold text-[#D6FF68]/85 tabular-nums">
-                        Ưu đãi mua nhiều tháng (−{discountPct}%: −{formatVnd(discountAmount)})
-                      </p>
-                    ) : null}
                   </div>
                 </div>
               </div>
@@ -601,6 +613,8 @@ export function PackageCheckoutWizard({
                 </Button>
               </div>
             </div>
+          ) : null}
+            </>
           ) : null}
         </div>
       ) : null}

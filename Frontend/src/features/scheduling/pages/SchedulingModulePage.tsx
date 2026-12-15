@@ -96,7 +96,6 @@ export function SchedulingModulePage() {
       ? [
           { to: '/scheduling', label: 'Lớp & Đề xuất của tôi', icon: ClipboardList, end: true },
           { to: '/scheduling/propose', label: 'Đề xuất mở lớp', icon: CalendarPlus, end: false },
-          { to: '/scheduling/directory', label: 'Lịch lớp trung tâm', icon: CalendarDays, end: false },
         ]
       : [{ to: '/scheduling', label: 'Lịch lớp trung tâm', icon: CalendarDays, end: true }];
 
