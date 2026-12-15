@@ -13,6 +13,12 @@ public static class SubscriptionEndpoints
         group.MapGet("/me", async (ISubscriptionService service, CancellationToken cancellationToken) =>
             Results.Ok(await service.GetMySubscriptionsAsync(cancellationToken)));
 
+        group.MapGet("/user/{userId:guid}", async (Guid userId, ISubscriptionService service, CancellationToken cancellationToken) =>
+            Results.Ok(await service.GetByUserAsync(userId, cancellationToken)))
+            .RequireAuthorization(AuthorizationPolicies.FrontDeskOrManager)
+            .WithName("GetSubscriptionsByUser")
+            .WithSummary("Lấy danh sách gói tập của một hội viên (Lễ tân / Quản lý)");
+
         group.MapPost("", async (
             SubscriptionWriteRequest request,
             ISubscriptionService service,

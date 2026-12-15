@@ -70,6 +70,7 @@ const PACKAGE_TYPE_LABELS: Record<string, string> = {
 const SUBSCRIPTION_STATUS_META: Record<string, { label: string; tone: StatusTone }> = {
   completed: { label: 'Đã thanh toán', tone: 'lime' },
   pending: { label: 'Chờ thanh toán', tone: 'amber' },
+  upgraded: { label: 'Đã nâng cấp', tone: 'sky' },
   suspended: { label: 'Đang tạm ngưng', tone: 'sky' },
   cancelled: { label: 'Đã hủy', tone: 'rose' },
   expired: { label: 'Hết hạn', tone: 'slate' },
@@ -87,9 +88,10 @@ function getInitials(name: string): string {
 export function MembershipsModulePage() {
   const { role } = useAuth();
   const isManager = role === USER_ROLES.CENTER_MANAGER;
+  const isCoach = role === USER_ROLES.COACH;
   const isMember = role === USER_ROLES.MEMBER;
 
-  const [activeTab, setActiveTab] = useState<TabKey>('packages');
+  const [activeTab, setActiveTab] = useState<TabKey>(() => (isCoach ? 'profile' : 'packages'));
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [packages, setPackages] = useState<PackageItem[]>([]);
   const [sports, setSports] = useState<SportItem[]>([]);
@@ -456,6 +458,16 @@ export function MembershipsModulePage() {
   );
   const activeSubsCount = activeSubs.length;
   const primaryActiveSub = activeSubs[0] ?? null;
+  const pendingSub =
+    subscriptions.find((s) => s.paymentStatus.toLowerCase() === 'pending') ?? null;
+  const primaryActivePackage = primaryActiveSub
+    ? (packages.find((p) => p.id === primaryActiveSub.packageId) ?? null)
+    : null;
+  const upgradeCandidateIds = new Set(
+    primaryActivePackage
+      ? activePackages.filter((pkg) => pkg.tierRank > primaryActivePackage.tierRank).map((p) => p.id)
+      : [],
+  );
   const activeSportsCount = sports.filter((s) => s.isActive).length;
 
   return (
@@ -574,7 +586,8 @@ export function MembershipsModulePage() {
             </section>
           ) : null}
 
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          {!isCoach ? (
+          <div className={`grid gap-4 sm:grid-cols-2 ${isMember ? 'xl:grid-cols-4' : 'xl:grid-cols-3'}`}>
             <StatCard
               label={isManager ? 'Gói đang mở bán' : 'Gói khả dụng'}
               value={activePackagesCount}
@@ -582,13 +595,15 @@ export function MembershipsModulePage() {
               icon={Award}
               accent="lime"
             />
-            <StatCard
-              label="Subscription hiệu lực"
-              value={activeSubsCount}
-              hint={`Tổng ${subscriptions.length} lượt đăng ký`}
-              icon={CreditCard}
-              accent="sky"
-            />
+            {isMember ? (
+              <StatCard
+                label="Gói tập hiệu lực"
+                value={activeSubsCount}
+                hint={`Tổng ${subscriptions.length} lượt đăng ký`}
+                icon={CreditCard}
+                accent="sky"
+              />
+            ) : null}
             <StatCard
               label="Bộ môn hoạt động"
               value={activeSportsCount}
@@ -597,14 +612,16 @@ export function MembershipsModulePage() {
               accent="orange"
             />
             <StatCard
-              label="Mã hội viên"
+              label={isMember ? 'Mã hội viên' : 'Mã nhân sự'}
               value={profile?.memberCode ?? '—'}
               hint={profile ? (ROLE_LABELS[profile.role as UserRole] ?? profile.role) : 'Tài khoản'}
               icon={UserIcon}
               accent="slate"
             />
           </div>
+          ) : null}
 
+          {!isCoach ? (
           <div
             role="tablist"
             aria-label="Phân mục hội viên"
@@ -616,11 +633,15 @@ export function MembershipsModulePage() {
                 label: isManager ? 'Danh mục gói tập' : 'Gói đang mở bán',
                 count: packages.length,
               },
-              {
-                key: 'subscriptions' as const,
-                label: 'Subscription của tôi',
-                count: subscriptions.length,
-              },
+              ...(isMember
+                ? [
+                    {
+                      key: 'subscriptions' as const,
+                      label: 'Gói tập của tôi',
+                      count: subscriptions.length,
+                    },
+                  ]
+                : []),
               { key: 'profile' as const, label: 'Hồ sơ cá nhân' },
             ].map((tab) => {
               const active = activeTab === tab.key;
@@ -653,6 +674,7 @@ export function MembershipsModulePage() {
               );
             })}
           </div>
+          ) : null}
 
           {activeTab === 'packages' ? (
             <SectionCard
@@ -841,16 +863,56 @@ export function MembershipsModulePage() {
                           </div>
 
                           <div className="mt-6 space-y-2.5 border-t border-white/15 pt-5">
-                            <button
-                              type="button"
-                              disabled={
-                                saving || (pkg.monthlyPrice === null && pkg.yearlyPrice === null)
-                              }
-                              onClick={() => void handleMemberSubscribe(pkg)}
-                              className="inline-flex h-11 w-full items-center justify-center rounded-[2px] bg-[#D6FF68] px-4 text-xs font-extrabold tracking-[0.1em] text-[#0A0806] uppercase transition-colors hover:bg-[#C4F248] disabled:cursor-not-allowed disabled:opacity-55"
-                            >
-                              {saving ? 'Đang xử lý...' : 'Đăng ký ngay'}
-                            </button>
+                            {pendingSub ? (
+                              <button
+                                type="button"
+                                onClick={() => setActiveTab('subscriptions')}
+                                className="inline-flex h-11 w-full items-center justify-center rounded-[2px] border border-[#D6FF68] bg-transparent px-4 text-xs font-extrabold tracking-[0.08em] text-[#D6FF68] uppercase transition-colors hover:bg-[#D6FF68] hover:text-[#0A0806]"
+                              >
+                                Đang có đơn chờ thanh toán · Xem ngay
+                              </button>
+                            ) : primaryActiveSub ? (
+                              pkg.id === primaryActiveSub.packageId ? (
+                                <button
+                                  type="button"
+                                  onClick={() => setActiveTab('subscriptions')}
+                                  className="inline-flex h-11 w-full items-center justify-center rounded-[2px] bg-[#D6FF68] px-4 text-xs font-extrabold tracking-[0.1em] text-[#0A0806] uppercase transition-colors hover:bg-[#C4F248]"
+                                >
+                                  Đang sử dụng · Gia hạn
+                                </button>
+                              ) : upgradeCandidateIds.has(pkg.id) ? (
+                                <button
+                                  type="button"
+                                  disabled={saving}
+                                  onClick={() => {
+                                    setUpgradeTargets((cur) => ({ ...cur, [primaryActiveSub.id]: pkg.id }));
+                                    setActiveTab('subscriptions');
+                                  }}
+                                  className="inline-flex h-11 w-full items-center justify-center rounded-[2px] bg-[#D6FF68] px-4 text-xs font-extrabold tracking-[0.1em] text-[#0A0806] uppercase transition-colors hover:bg-[#C4F248] disabled:cursor-not-allowed disabled:opacity-55"
+                                >
+                                  Nâng cấp lên gói này
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  disabled
+                                  className="inline-flex h-11 w-full cursor-not-allowed items-center justify-center rounded-[2px] border border-white/20 bg-white/10 px-4 text-xs font-bold text-white/60 uppercase"
+                                >
+                                  Đang dùng gói hạng cao hơn
+                                </button>
+                              )
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={
+                                  saving || (pkg.monthlyPrice === null && pkg.yearlyPrice === null)
+                                }
+                                onClick={() => void handleMemberSubscribe(pkg)}
+                                className="inline-flex h-11 w-full items-center justify-center rounded-[2px] bg-[#D6FF68] px-4 text-xs font-extrabold tracking-[0.1em] text-[#0A0806] uppercase transition-colors hover:bg-[#C4F248] disabled:cursor-not-allowed disabled:opacity-55"
+                              >
+                                {saving ? 'Đang xử lý...' : 'Đăng ký ngay'}
+                              </button>
+                            )}
                             <button
                               type="button"
                               disabled={loadingPackageId === pkg.id}
@@ -985,16 +1047,56 @@ export function MembershipsModulePage() {
                         </div>
 
                         <div className="mt-6 space-y-2.5 border-t border-[var(--scms-border)] pt-5">
-                          <button
-                            type="button"
-                            disabled={
-                              saving || (pkg.monthlyPrice === null && pkg.yearlyPrice === null)
-                            }
-                            onClick={() => void handleMemberSubscribe(pkg)}
-                            className="inline-flex h-11 w-full items-center justify-center rounded-[2px] border border-[#0A0806] bg-[#D6FF68] px-4 text-xs font-extrabold tracking-[0.1em] text-[#0A0806] uppercase transition-colors hover:bg-[#C4F248] disabled:cursor-not-allowed disabled:opacity-55"
-                          >
-                            {saving ? 'Đang xử lý...' : 'Đăng ký ngay'}
-                          </button>
+                          {pendingSub ? (
+                            <button
+                              type="button"
+                              onClick={() => setActiveTab('subscriptions')}
+                              className="inline-flex h-11 w-full items-center justify-center rounded-[2px] border border-[#0A0806] bg-white px-4 text-xs font-extrabold tracking-[0.08em] text-[#0A0806] uppercase transition-colors hover:bg-[#0A0806] hover:text-[#D6FF68]"
+                            >
+                              Đang có đơn chờ thanh toán · Xem ngay
+                            </button>
+                          ) : primaryActiveSub ? (
+                            pkg.id === primaryActiveSub.packageId ? (
+                              <button
+                                type="button"
+                                onClick={() => setActiveTab('subscriptions')}
+                                className="inline-flex h-11 w-full items-center justify-center rounded-[2px] border border-[#0A0806] bg-[#0A0806] px-4 text-xs font-extrabold tracking-[0.1em] text-[#D6FF68] uppercase transition-colors hover:bg-[#1D1915]"
+                              >
+                                Đang sử dụng · Gia hạn
+                              </button>
+                            ) : upgradeCandidateIds.has(pkg.id) ? (
+                              <button
+                                type="button"
+                                disabled={saving}
+                                onClick={() => {
+                                  setUpgradeTargets((cur) => ({ ...cur, [primaryActiveSub.id]: pkg.id }));
+                                  setActiveTab('subscriptions');
+                                }}
+                                className="inline-flex h-11 w-full items-center justify-center rounded-[2px] border border-[#0A0806] bg-[#D6FF68] px-4 text-xs font-extrabold tracking-[0.1em] text-[#0A0806] uppercase transition-colors hover:bg-[#C4F248] disabled:cursor-not-allowed disabled:opacity-55"
+                              >
+                                Nâng cấp lên gói này
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled
+                                className="inline-flex h-11 w-full cursor-not-allowed items-center justify-center rounded-[2px] border border-[var(--scms-border)] bg-[var(--scms-surface-alt)] px-4 text-xs font-bold text-[var(--scms-text-muted)] uppercase"
+                              >
+                                Đang dùng gói hạng cao hơn
+                              </button>
+                            )
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={
+                                saving || (pkg.monthlyPrice === null && pkg.yearlyPrice === null)
+                              }
+                              onClick={() => void handleMemberSubscribe(pkg)}
+                              className="inline-flex h-11 w-full items-center justify-center rounded-[2px] border border-[#0A0806] bg-[#D6FF68] px-4 text-xs font-extrabold tracking-[0.1em] text-[#0A0806] uppercase transition-colors hover:bg-[#C4F248] disabled:cursor-not-allowed disabled:opacity-55"
+                            >
+                              {saving ? 'Đang xử lý...' : 'Đăng ký ngay'}
+                            </button>
+                          )}
                           <Button
                             variant="secondary"
                             size="sm"
@@ -1237,13 +1339,13 @@ export function MembershipsModulePage() {
 
           {activeTab === 'subscriptions' ? (
             <SectionCard
-              title="Subscription của tôi"
-              subtitle="Theo dõi thời hạn hiệu lực, trạng thái thanh toán và thao tác gia hạn hoặc hủy gói."
+              title="Gói tập của tôi"
+              subtitle="Theo dõi thời hạn hiệu lực, trạng thái thanh toán và thao tác gia hạn hoặc nâng cấp gói."
             >
               {subscriptions.length === 0 ? (
                 <EmptyState
                   icon={CreditCard}
-                  title="Chưa có subscription nào"
+                  title="Chưa có gói tập nào"
                   description="Bạn chưa đăng ký gói hội viên nào. Hãy khám phá danh mục gói đang mở bán."
                   action={
                     <Button
@@ -1264,9 +1366,10 @@ export function MembershipsModulePage() {
                       tone: 'slate' as StatusTone,
                     };
                     const canRenew = ['completed', 'expired'].includes(status);
-                    const canCancel =
-                      ['pending', 'completed', 'suspended'].includes(status) &&
-                      sub.endDate.slice(0, 10) >= today;
+                    const canCancel = isMember
+                      ? status === 'pending'
+                      : ['pending', 'completed', 'suspended'].includes(status) &&
+                        sub.endDate.slice(0, 10) >= today;
                     const isMemberActivePass = isMember && sub.isActive && status === 'completed';
                     const currentPackage = packages.find((pkg) => pkg.id === sub.packageId);
                     const upgradeCandidates = currentPackage

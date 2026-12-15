@@ -927,7 +927,7 @@ export function MemberReportSection({
             </SectionCard>
 
             <SectionCard
-              title="Thống kê Nâng cấp & Gia hạn"
+              title="Thống kê Nâng cấp (Upgrade) & Gia hạn"
               subtitle="Số lượt đăng ký mới, gia hạn và nâng cấp gói trong kỳ"
               actions={<ArrowUpRight className="h-4 w-4 text-[var(--scms-accent-text)]" />}
             >
@@ -987,8 +987,8 @@ export function MemberReportSection({
                   <strong className="text-[var(--scms-text)]">
                     Doanh thu gộp − Giảm giá = Doanh thu thuần (Dòng tiền thực thu)
                   </strong>
-                  . Chỉ tiêu <strong>Lợi nhuận ròng</strong> yêu cầu phân hệ theo dõi chi phí vận
-                  hành (giai đoạn mở rộng tiếp theo).
+                  . Chỉ tiêu <strong>Lợi nhuận ròng</strong> cần tích hợp thêm phân hệ hạch toán
+                  chi phí vận hành ở giai đoạn mở rộng tiếp theo.
                 </p>
               </div>
             </div>

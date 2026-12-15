@@ -94,7 +94,7 @@ public sealed class UserService(IUserRepository users, ICurrentUserService curre
     {
         ArgumentNullException.ThrowIfNull(request);
         var user = await GetCurrentUserAsync(cancellationToken);
-        var fullName = request.FullName.Trim();
+        var fullName = request.FullName?.Trim();
         if (string.IsNullOrWhiteSpace(fullName))
             throw new ArgumentException("Họ tên không được để trống.");
 
@@ -190,8 +190,8 @@ public sealed class UserService(IUserRepository users, ICurrentUserService curre
     {
         EnsureManagerAccess();
         ArgumentNullException.ThrowIfNull(request);
-        var normalizedRole = request.Role.Trim().ToLowerInvariant();
-        if (!RoleNames.All.Contains(normalizedRole, StringComparer.Ordinal))
+        var normalizedRole = request.Role?.Trim().ToLowerInvariant();
+        if (string.IsNullOrWhiteSpace(normalizedRole) || !RoleNames.All.Contains(normalizedRole, StringComparer.Ordinal))
             throw new ArgumentException("Role không hợp lệ.");
         if (currentUser.UserId == userId && normalizedRole != RoleNames.CenterManager)
             throw new ConflictException("Quản lý không thể tự hạ quyền của chính mình.");
@@ -206,7 +206,12 @@ public sealed class UserService(IUserRepository users, ICurrentUserService curre
         if (normalizedRole == RoleNames.Coach)
         {
             user.Coach ??= new Coach { UserId = user.Id, ExperienceYears = 0, Rating = 0m, Status = user.Status };
+            user.Coach.Status = user.Status;
             user.CoachProfile ??= new CoachProfile { UserId = user.Id, ExperienceYears = 0 };
+        }
+        else if (user.Coach is not null)
+        {
+            user.Coach.Status = false;
         }
 
         await users.SaveChangesAsync(cancellationToken);

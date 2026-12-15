@@ -109,11 +109,11 @@ const FALLBACK_PACKAGES: PublicPackageItem[] = [
     packageType: 'single_sport',
     monthlyPrice: 490000,
     yearlyPrice: 4900000,
-    description: 'Gói đơn bộ môn. Bộ môn và phạm vi áp dụng theo thông tin gói được quản lý cấu hình.',
+    description: 'Truy cập khu vực Gym cơ bản và 1 bộ môn tự chọn tại 1 cơ sở SmartGym.',
     features: [
-      { text: 'Áp dụng cho một bộ môn được cấu hình trong gói' },
-      { text: 'Thời hạn theo chu kỳ thanh toán đã chọn' },
-      { text: 'Xem giá và thông tin gói trước khi đăng ký' },
+      { text: 'Truy cập khu vực Gym & Cardio tiêu chuẩn' },
+      { text: 'Đặt lớp trực tuyến theo khung giờ mở' },
+      { text: 'Quản lý hồ sơ & lịch sử hóa đơn số' },
     ],
   },
   {
@@ -123,11 +123,11 @@ const FALLBACK_PACKAGES: PublicPackageItem[] = [
     packageType: 'multi_sport',
     monthlyPrice: 890000,
     yearlyPrice: 8900000,
-    description: 'Gói nhiều bộ môn. Danh sách bộ môn áp dụng theo thông tin gói được quản lý cấu hình.',
+    description: 'Tập luyện đa bộ môn (Gym, Yoga, Cầu lông) và đặt lịch lớp nhóm không giới hạn.',
     features: [
-      { text: 'Bao gồm các bộ môn được cấu hình trong gói' },
-      { text: 'Thời hạn theo chu kỳ thanh toán đã chọn' },
-      { text: 'Xem giá và thông tin gói trước khi đăng ký' },
+      { text: 'Tập luyện đa bộ môn: Gym, Yoga & Cầu lông' },
+      { text: 'Ưu tiên đặt lớp nhóm & danh sách chờ tự động' },
+      { text: 'Thanh toán nhanh qua VNPay & gia hạn linh hoạt' },
     ],
   },
   {
@@ -137,11 +137,11 @@ const FALLBACK_PACKAGES: PublicPackageItem[] = [
     packageType: 'all_access',
     monthlyPrice: 1490000,
     yearlyPrice: 14900000,
-    description: 'Gói toàn quyền theo phạm vi cơ sở và quyền lợi được quản lý cấu hình.',
+    description: 'Toàn quyền sử dụng tất cả bộ môn, hồ bơi 4 mùa và toàn bộ lớp nhóm tại SmartGym.',
     features: [
-      { text: 'Phạm vi áp dụng theo cấu hình của gói' },
-      { text: 'Thời hạn theo chu kỳ thanh toán đã chọn' },
-      { text: 'Xem giá và thông tin gói trước khi đăng ký' },
+      { text: 'Toàn quyền sử dụng phòng tập, Studio và hồ bơi 4 mùa' },
+      { text: 'Sử dụng không giới hạn hồ bơi 4 mùa 25m' },
+      { text: 'Đặt mọi lớp nhóm chuyên sâu & hỗ trợ ưu tiên' },
     ],
   },
 ];
@@ -209,7 +209,7 @@ const SYSTEM_HIGHLIGHTS = [
 const PACKAGE_TYPE_HIGHLIGHT: Record<string, string> = {
   single_sport: 'Tập trung chuyên sâu theo 1 bộ môn đã đăng ký',
   multi_sport: 'Linh hoạt tập luyện kết hợp nhiều bộ môn',
-  all_access: 'Toàn quyền truy cập mọi bộ môn & cơ sở SmartGym',
+  all_access: 'Toàn quyền truy cập mọi bộ môn & lớp nhóm SmartGym',
   membership: 'Đặc quyền hội viên SmartGym tiêu chuẩn',
   sport: 'Gói tập luyện chuyên biệt theo bộ môn',
 };

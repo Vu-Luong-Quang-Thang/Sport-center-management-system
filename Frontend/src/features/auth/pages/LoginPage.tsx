@@ -14,13 +14,6 @@ interface LocationState {
   notice?: string;
 }
 
-const DEMO_ACCOUNTS = [
-  { label: 'Quản lý', email: 'manager@smartgym.com' },
-  { label: 'Lễ tân', email: 'receptionist01@smartgym.com' },
-  { label: 'HLV', email: 'coach01@smartgym.com' },
-  { label: 'Hội viên', email: 'member01@smartgym.com' },
-];
-
 export function LoginPage() {
   const { login, loginWithGoogle } = useAuth();
   const navigate = useNavigate();
@@ -191,31 +184,6 @@ export function LoginPage() {
           onCredential={handleGoogleCredential}
           onError={setError}
         />
-
-        {import.meta.env.DEV ? (
-          <div className="rounded-[var(--scms-radius-card)] border border-[var(--scms-border)] bg-[var(--scms-surface-alt)] p-3.5">
-            <p className="text-[11px] font-bold tracking-wider text-[var(--scms-text-muted)] uppercase">
-              Điền nhanh email demo (Dev)
-            </p>
-            <div className="mt-2.5 grid grid-cols-2 gap-2">
-              {DEMO_ACCOUNTS.map((acc) => (
-                <button
-                  key={acc.email}
-                  type="button"
-                  onClick={() => setEmail(acc.email)}
-                  className="rounded-[var(--scms-radius-btn)] border border-[var(--scms-border)] bg-[var(--scms-surface)] px-2.5 py-2 text-left transition-colors hover:border-[var(--scms-accent-border)] hover:bg-[var(--scms-accent-bg)]"
-                >
-                  <span className="block text-xs font-bold text-[var(--scms-text)]">
-                    {acc.label}
-                  </span>
-                  <span className="mt-0.5 block truncate font-mono text-[10px] text-[var(--scms-text-muted)]">
-                    {acc.email}
-                  </span>
-                </button>
-              ))}
-            </div>
-          </div>
-        ) : null}
       </form>
     </AuthShell>
   );

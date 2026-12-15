@@ -53,6 +53,8 @@ public sealed class GlobalExceptionHandler(ILogger<GlobalExceptionHandler> logge
         {
             DomainException or ValidationException or ArgumentException =>
                 (StatusCodes.Status400BadRequest, "Invalid request", exception.Message),
+            BadHttpRequestException =>
+                (StatusCodes.Status400BadRequest, "Invalid request", "Dữ liệu yêu cầu không đúng định dạng JSON hoặc thiếu nội dung."),
             UnauthorizedAppException =>
                 (StatusCodes.Status401Unauthorized, "Unauthorized", exception.Message),
             ForbiddenException =>
@@ -93,6 +95,10 @@ public sealed class GlobalExceptionHandler(ILogger<GlobalExceptionHandler> logge
                 StatusCodes.Status400BadRequest,
                 "Invalid request",
                 "Dữ liệu gửi lên không đáp ứng ràng buộc hợp lệ của hệ thống."),
+            PostgresErrorCodes.StringDataRightTruncation => (
+                StatusCodes.Status400BadRequest,
+                "Invalid request",
+                "Một hoặc nhiều trường thông tin vượt quá độ dài tối đa cho phép."),
             _ => (StatusCodes.Status500InternalServerError,
                 "Unexpected server error",
                 "An unexpected error occurred. Please try again later.")

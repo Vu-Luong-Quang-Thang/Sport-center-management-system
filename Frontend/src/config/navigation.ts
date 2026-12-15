@@ -64,9 +64,9 @@ export function getNavigationItems(role: UserRole | null): NavigationItem[] {
     },
     {
       id: 'memberships',
-      label: 'Hồ sơ & Gói tập',
+      label: role === USER_ROLES.COACH ? 'Hồ sơ cá nhân' : 'Hồ sơ & Gói tập',
       to: '/memberships',
-      section: 'flow1',
+      section: role === USER_ROLES.COACH ? 'account' : 'flow1',
       icon: CreditCard,
       roles: ALL_ROLES,
     },

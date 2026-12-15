@@ -231,6 +231,9 @@ public sealed class RoleAuthorizationTests
         public Task<IReadOnlyList<SubscriptionResponse>> GetMySubscriptionsAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<SubscriptionResponse>>([]);
 
+        public Task<IReadOnlyList<SubscriptionResponse>> GetByUserAsync(Guid userId, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<SubscriptionResponse>>([]);
+
         public Task<SubscriptionResponse> SubscribeAsync(SubscriptionWriteRequest request, CancellationToken cancellationToken = default) =>
             Task.FromResult(CreateResponse(Guid.NewGuid()));
 

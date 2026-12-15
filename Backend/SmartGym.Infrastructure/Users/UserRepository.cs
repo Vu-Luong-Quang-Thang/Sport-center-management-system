@@ -45,6 +45,25 @@ public sealed class UserRepository(SmartGymDbContext dbContext, ICurrentUserServ
 
     public async Task SaveChangesAsync(CancellationToken cancellationToken = default)
     {
+        var originalAutoDetect = dbContext.ChangeTracker.AutoDetectChangesEnabled;
+        dbContext.ChangeTracker.AutoDetectChangesEnabled = false;
+        try
+        {
+            foreach (var userEntry in dbContext.ChangeTracker.Entries<User>()
+                .Where(e => e.State != EntityState.Added && e.State != EntityState.Deleted)
+                .ToArray())
+            {
+                if (userEntry.Entity.Coach is { } coach && dbContext.Entry(coach).State == EntityState.Detached)
+                    dbContext.Add(coach);
+                if (userEntry.Entity.CoachProfile is { } profile && dbContext.Entry(profile).State == EntityState.Detached)
+                    dbContext.Add(profile);
+            }
+        }
+        finally
+        {
+            dbContext.ChangeTracker.AutoDetectChangesEnabled = originalAutoDetect;
+        }
+
         foreach (var entry in dbContext.ChangeTracker.Entries<User>().Where(x => x.State == EntityState.Modified))
         {
             var roleId = entry.Property(x => x.RoleId);

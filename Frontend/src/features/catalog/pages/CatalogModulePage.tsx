@@ -1,17 +1,19 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Navigate, NavLink, Route, Routes } from 'react-router-dom';
-import { Award, Building2, Dumbbell, Tag } from 'lucide-react';
+import { Award, Building2, DoorOpen, Dumbbell, Tag } from 'lucide-react';
 import { PageHeader, StatCard, StatusBadge } from '@/components/ui';
 import { useAuth } from '@/features/auth';
 import { ROLE_LABELS, STAFF_ROLES, USER_ROLES } from '@/lib/roles';
 import { catalogApi } from '../api/catalogApi';
 import { CoachSpecializationsSection } from '../components/CoachSpecializationsSection';
 import { FacilitiesSection } from '../components/FacilitiesSection';
+import { RoomsSection } from '../components/RoomsSection';
 import { SportPricingSection } from '../components/SportPricingSection';
 import { SportsSection } from '../components/SportsSection';
 
 const CATALOG_TABS = [
-  { to: '/catalog', label: 'Cơ sở & Phòng tập', icon: Building2, end: true },
+  { to: '/catalog', label: 'Cơ sở', icon: Building2, end: true },
+  { to: '/catalog/rooms', label: 'Phòng tập', icon: DoorOpen, end: false },
   { to: '/catalog/sports', label: 'Bộ môn thể thao', icon: Dumbbell, end: false },
   { to: '/catalog/coaches', label: 'HLV (Cơ sở & Chuyên môn)', icon: Award, end: false },
   { to: '/catalog/pricing', label: 'Bảng giá theo bộ môn', icon: Tag, end: false },
@@ -20,8 +22,12 @@ const CATALOG_TABS = [
 export function CatalogModulePage() {
   const { role, coachId } = useAuth();
   const isManager = role === USER_ROLES.CENTER_MANAGER;
+  const isCoach = role === USER_ROLES.COACH;
   const isMember = role === USER_ROLES.MEMBER;
   const isStaff = role !== null && STAFF_ROLES.includes(role);
+  const visibleTabs = isCoach
+    ? CATALOG_TABS.filter((t) => t.to !== '/catalog/coaches' && t.to !== '/catalog/pricing')
+    : CATALOG_TABS;
 
   const [stats, setStats] = useState<{
     activeSports: number;
@@ -142,7 +148,7 @@ export function CatalogModulePage() {
         aria-label="Danh mục trung tâm"
         className="inline-flex w-full flex-wrap gap-1 rounded-[var(--scms-radius-card)] border border-[var(--scms-border)] bg-[var(--scms-surface-alt)] p-1 sm:w-auto"
       >
-        {CATALOG_TABS.map((tab) => {
+        {visibleTabs.map((tab) => {
           const Icon = tab.icon;
           return (
             <NavLink
@@ -177,6 +183,15 @@ export function CatalogModulePage() {
           }
         />
         <Route path="facilities" element={<Navigate to="/catalog" replace />} />
+        <Route
+          path="rooms"
+          element={
+            <RoomsSection
+              isManager={isManager}
+              onDataChanged={() => void refreshSummary()}
+            />
+          }
+        />
         <Route
           path="sports"
           element={

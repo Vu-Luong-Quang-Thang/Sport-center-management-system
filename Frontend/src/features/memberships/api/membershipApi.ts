@@ -185,6 +185,8 @@ export const membershipApi = {
   deletePackage: (id: string) =>
     apiClient.delete<{ id: string; softDisabled: boolean }>(`/api/packages/${encodeURIComponent(id)}`),
   getMySubscriptions: () => apiClient.get<SubscriptionItem[]>('/api/subscriptions/me'),
+  getUserSubscriptions: (userId: string) =>
+    apiClient.get<SubscriptionItem[]>(`/api/subscriptions/user/${userId}`),
   subscribe: (packageId: string, billingPeriod: string, paymentMethod: string, quantity = 1) =>
     apiClient.post<SubscriptionItem>('/api/subscriptions', { packageId, billingPeriod, paymentMethod, quantity }),
   renew: (id: string, billingPeriod: string, paymentMethod: string, quantity = 1) =>

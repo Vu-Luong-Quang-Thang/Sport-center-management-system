@@ -345,7 +345,7 @@ public sealed class SubscriptionServiceTests
         };
         var repository = new FakeSubscriptionRepository(subscription);
         var audit = new FakeAuditWriter();
-        var service = CreateService(repository, new FakePackageRepository(), audit, subscription.UserId, RoleNames.Member);
+        var service = CreateService(repository, new FakePackageRepository(), audit, Guid.NewGuid(), RoleNames.CenterManager);
 
         var result = await service.CancelAsync(subscription.Id);
 
@@ -359,6 +359,51 @@ public sealed class SubscriptionServiceTests
         Assert.Equal(CenterTime.ToLocal(DateTime.UtcNow).Date.AddDays(-1), subscription.EndDate.Date);
         Assert.Single(audit.Items);
         Assert.Equal(1, repository.SaveChangesCount);
+    }
+
+    [Fact]
+    public async Task CancelAsync_RejectsMemberCancellingCompletedSubscription()
+    {
+        var subscription = new Subscription
+        {
+            UserId = Guid.NewGuid(),
+            PackageId = "yoga",
+            StartDate = CenterTime.ToLocal(DateTime.UtcNow).Date.AddDays(-1),
+            EndDate = CenterTime.ToLocal(DateTime.UtcNow).Date.AddMonths(1),
+            AutoRenew = true,
+            PaymentStatus = SubscriptionPaymentStatuses.Completed
+        };
+        var repository = new FakeSubscriptionRepository(subscription);
+        var audit = new FakeAuditWriter();
+        var service = CreateService(repository, new FakePackageRepository(), audit, subscription.UserId, RoleNames.Member);
+
+        await Assert.ThrowsAsync<ForbiddenException>(() => service.CancelAsync(subscription.Id));
+
+        Assert.Equal(SubscriptionPaymentStatuses.Completed, subscription.PaymentStatus);
+        Assert.Empty(audit.Items);
+        Assert.Equal(0, repository.SaveChangesCount);
+    }
+
+    [Fact]
+    public async Task CancelAsync_FuturePendingSubscriptionClampsEndDateToStartDate()
+    {
+        var today = CenterTime.ToLocal(DateTime.UtcNow).Date;
+        var subscription = new Subscription
+        {
+            UserId = Guid.NewGuid(),
+            PackageId = "yoga",
+            StartDate = today.AddDays(30),
+            EndDate = today.AddDays(60),
+            PaymentStatus = SubscriptionPaymentStatuses.Pending
+        };
+        var repository = new FakeSubscriptionRepository(subscription);
+        var audit = new FakeAuditWriter();
+        var service = CreateService(repository, new FakePackageRepository(CreatePackage()), audit, subscription.UserId, RoleNames.Member);
+
+        var result = await service.CancelAsync(subscription.Id);
+
+        Assert.Equal(SubscriptionPaymentStatuses.Cancelled, result.PaymentStatus);
+        Assert.Equal(subscription.StartDate.Date, result.EndDate.Date);
     }
 
     [Theory]
@@ -550,7 +595,7 @@ public sealed class SubscriptionServiceTests
         subscription.AutoRenew = true;
         var repository = new FakeSubscriptionRepository(subscription);
         var audit = new FakeAuditWriter();
-        var service = CreateService(repository, new FakePackageRepository(CreatePackage()), audit, subscription.UserId, RoleNames.Member);
+        var service = CreateService(repository, new FakePackageRepository(CreatePackage()), audit, Guid.NewGuid(), RoleNames.CenterManager);
 
         await service.CancelAsync(subscription.Id);
         var cancelledEndDate = subscription.EndDate;

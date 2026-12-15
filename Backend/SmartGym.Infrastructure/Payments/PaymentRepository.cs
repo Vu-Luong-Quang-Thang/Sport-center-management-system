@@ -186,7 +186,7 @@ public sealed class PaymentRepository(SmartGymDbContext db) : IPaymentRepository
         try
         {
             if (isRelational)
-                transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+                transaction = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
 
             var invoice = isRelational
                 ? await db.Invoices.FromSqlInterpolated($"SELECT * FROM public.invoices WHERE id = {invoiceId} FOR UPDATE")
@@ -372,7 +372,7 @@ public sealed class PaymentRepository(SmartGymDbContext db) : IPaymentRepository
         try
         {
             if (isRelational)
-                transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+                transaction = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
 
             var invoice = isRelational
                 ? await db.Invoices.FromSqlInterpolated($"SELECT * FROM public.invoices WHERE id = {invoiceId} FOR UPDATE")
