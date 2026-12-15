@@ -154,6 +154,8 @@ public sealed class SubscriptionService(
     {
         ArgumentNullException.ThrowIfNull(request);
         var calculation = await CalculateUpgradeAsync(subscriptionId, request, cancellationToken);
+        var grossPrice = calculation.Quote.UnitAmount * calculation.Quote.Quantity;
+        var remainingDays = Math.Max(0, calculation.Proration.TotalDays - calculation.Proration.UsedDays);
         return new SubscriptionUpgradeQuoteResponse(
             calculation.Current.Id,
             calculation.Target.Id,
@@ -164,7 +166,15 @@ public sealed class SubscriptionService(
             calculation.Credit,
             calculation.Quote.Amount - calculation.Credit,
             calculation.Today,
-            calculation.Today.AddMonths(calculation.Quote.Months));
+            calculation.Today.AddMonths(calculation.Quote.Months),
+            calculation.Current.TotalAmount,
+            calculation.Proration.TotalDays,
+            calculation.Proration.UsedDays,
+            remainingDays,
+            calculation.Proration.UsedValue,
+            grossPrice,
+            calculation.Quote.DiscountPct,
+            calculation.Quote.DiscountAmount);
     }
 
     private async Task<UpgradeCalculation> CalculateUpgradeAsync(
@@ -188,21 +198,23 @@ public sealed class SubscriptionService(
             throw new ConflictException("Gói được chọn phải có cấp độ cao hơn gói hiện tại.");
 
         var quote = SubscriptionFactory.ValidateAndQuote(target, request.BillingPeriod, request.PaymentMethod, request.Quantity);
-        var credit = UpgradeProrationCalculator.Calculate(
+        var proration = UpgradeProrationCalculator.Calculate(
             current.TotalAmount,
             current.StartDate,
             current.EndDate,
-            today).Credit;
+            today);
+        var credit = proration.Credit;
         if (credit >= quote.Amount)
             throw new ConflictException("Giá trị còn lại của gói hiện tại lớn hơn hoặc bằng giá gói mới; cần chọn chu kỳ nâng cấp dài hơn.");
 
-        return new UpgradeCalculation(current, target, today, credit, quote);
+        return new UpgradeCalculation(current, target, today, proration, credit, quote);
     }
 
     private sealed record UpgradeCalculation(
         Subscription Current,
         Package Target,
         DateTime Today,
+        UpgradeProrationResult Proration,
         decimal Credit,
         (int Months, int Quantity, decimal UnitAmount, decimal Amount, decimal DiscountPct, decimal DiscountAmount, string PaymentMethod) Quote);
 
