@@ -94,8 +94,9 @@ export function EditClassModal({
       .getFacilitySports(facilityId, true)
       .then((res) => {
         if (!active) return;
+        const isSameFacility = facilityId === (item.facilityId ?? '');
         const offered = res.sports.filter(
-          (s) => (s.isOfferedAtFacility && s.sportIsActive) || s.sportId === item.sportId,
+          (s) => (s.isOfferedAtFacility && s.sportIsActive) || (isSameFacility && s.sportId === item.sportId),
         );
         setFacilitySports(offered);
         setSportId((prev) =>
@@ -125,10 +126,14 @@ export function EditClassModal({
     if (!selectedSport) return;
     if (selectedSport.requiresPrivateClass) {
       setClassType('private');
+      const minEnrolled = item?.currentEnrolled ?? 0;
+      if (minEnrolled <= 4) {
+        setCapacity((prev) => Math.min(Math.max(Math.max(1, minEnrolled), prev), 4));
+      }
     } else if (!selectedSport.supportsPrivateClass) {
       setClassType('group');
     }
-  }, [selectedSport]);
+  }, [item?.currentEnrolled, selectedSport]);
 
   // (Facility, Sport) -> Rooms & Coaches
   useEffect(() => {
@@ -139,6 +144,8 @@ export function EditClassModal({
     }
 
     let active = true;
+    const isSameFacilityAndSport =
+      facilityId === (item.facilityId ?? '') && sportId === (item.sportId ?? '');
     setLoadingRooms(true);
     setLoadingCoaches(true);
 
@@ -146,7 +153,9 @@ export function EditClassModal({
       .getFacilityRooms(facilityId, sportId, true)
       .then((roomList) => {
         if (!active) return;
-        const validRooms = roomList.filter((r) => r.isActive || r.id === item.roomId);
+        const validRooms = roomList.filter(
+          (r) => r.isActive || (isSameFacilityAndSport && r.id === item.roomId),
+        );
         setRooms(validRooms);
         setRoomId((prev) =>
           prev && validRooms.some((r) => r.id === prev) ? prev : validRooms[0]?.id ?? '',
@@ -163,7 +172,9 @@ export function EditClassModal({
       .getFacilityCoaches(facilityId, sportId, true)
       .then((coachList) => {
         if (!active) return;
-        const validCoaches = coachList.filter((c) => c.isActive || c.coachId === item.coachId);
+        const validCoaches = coachList.filter(
+          (c) => c.isActive || (isSameFacilityAndSport && c.coachId === item.coachId),
+        );
         setCoaches(validCoaches);
         setCoachId((prev) =>
           prev && validCoaches.some((c) => c.coachId === prev)
@@ -195,6 +206,7 @@ export function EditClassModal({
 
   const capacityExceedsRoom = selectedRoom !== null && capacity > selectedRoom.maxCapacity;
   const capacityExceedsPrivateLimit = classType === 'private' && capacity > 4;
+  const capacityBelowEnrolled = item !== null && capacity < item.currentEnrolled;
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -412,7 +424,14 @@ export function EditClassModal({
                 id="edit-class-type"
                 value={classType}
                 disabled={!canChooseClassType}
-                onChange={(e) => setClassType(e.target.value as ClassTypeValue)}
+                onChange={(e) => {
+                  const nextType = e.target.value as ClassTypeValue;
+                  setClassType(nextType);
+                  const minEnrolled = item?.currentEnrolled ?? 0;
+                  if (nextType === 'private' && minEnrolled <= 4) {
+                    setCapacity((prev) => Math.min(Math.max(Math.max(1, minEnrolled), prev), 4));
+                  }
+                }}
                 className="scms-select"
               >
                 {CLASS_TYPE_OPTIONS.map((opt) => (
@@ -495,7 +514,7 @@ export function EditClassModal({
                 value={capacity}
                 onChange={(e) => setCapacity(Number(e.target.value))}
                 className={`scms-input tabular-nums ${
-                  capacityExceedsRoom || capacityExceedsPrivateLimit
+                  capacityExceedsRoom || capacityExceedsPrivateLimit || capacityBelowEnrolled
                     ? 'border-[var(--scms-danger)] ring-1 ring-[var(--scms-danger)]'
                     : ''
                 }`}
@@ -503,6 +522,16 @@ export function EditClassModal({
               {capacityExceedsRoom && selectedRoom ? (
                 <p className="mt-1 text-[11px] font-semibold text-[var(--scms-danger-text)]">
                   Vượt sức chứa phòng ({selectedRoom.maxCapacity} người).
+                </p>
+              ) : null}
+              {capacityExceedsPrivateLimit ? (
+                <p className="mt-1 text-[11px] font-semibold text-[var(--scms-danger-text)]">
+                  Lớp riêng (1-1 / đặc thù) chỉ cho phép tối đa 4 học viên mỗi buổi.
+                </p>
+              ) : null}
+              {capacityBelowEnrolled && item ? (
+                <p className="mt-1 text-[11px] font-semibold text-[var(--scms-danger-text)]">
+                  Sĩ số tối đa không được nhỏ hơn số học viên đã đặt ({item.currentEnrolled}).
                 </p>
               ) : null}
             </div>
@@ -542,7 +571,15 @@ export function EditClassModal({
               size="sm"
               type="submit"
               loading={submitting}
-              disabled={!facilityId || !sportId || !roomId || !coachId || capacityExceedsRoom || capacityExceedsPrivateLimit}
+              disabled={
+                !facilityId ||
+                !sportId ||
+                !roomId ||
+                !coachId ||
+                capacityExceedsRoom ||
+                capacityExceedsPrivateLimit ||
+                capacityBelowEnrolled
+              }
               leftIcon={<Save className="h-3.5 w-3.5" />}
             >
               Lưu thay đổi

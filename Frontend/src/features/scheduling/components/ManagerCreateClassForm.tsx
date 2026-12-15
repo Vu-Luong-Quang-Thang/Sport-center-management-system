@@ -352,7 +352,7 @@ export function ManagerCreateClassForm({
         actions={
           <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--scms-accent-border)] bg-[var(--scms-accent-bg)] px-3 py-1 text-[11px] font-bold text-[var(--scms-accent-text)]">
             <ShieldCheck className="h-3.5 w-3.5" />
-            Admin · Duyệt ngay
+            Quản lý · Duyệt ngay
           </span>
         }
       >

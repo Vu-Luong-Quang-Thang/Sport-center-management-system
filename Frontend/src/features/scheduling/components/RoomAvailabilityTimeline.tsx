@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, CalendarClock, CheckCircle2, Clock, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui';
 import { ApiError } from '@/lib/apiClient';
@@ -44,34 +44,60 @@ export function RoomAvailabilityTimeline({
   const [data, setData] = useState<RoomAvailabilityResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  const loadAvailability = useCallback(async () => {
-    if (!facilityId || !roomId || !date) {
-      setData(null);
-      setError(null);
-      return;
-    }
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await schedulingApi.getRoomAvailability(
-        facilityId,
-        roomId,
-        date,
-        coachId || undefined,
-        excludeClassId || undefined,
-      );
-      setData(res);
-    } catch (err: unknown) {
-      setData(null);
-      setError(err instanceof ApiError ? err.message : 'Không thể tải lịch trống phòng.');
-    } finally {
-      setLoading(false);
-    }
-  }, [coachId, date, excludeClassId, facilityId, roomId]);
+  const requestSeqRef = useRef(0);
+  const isMountedRef = useRef(true);
 
   useEffect(() => {
-    void loadAvailability();
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
+  const loadAvailability = useCallback(
+    async (isCancelled?: () => boolean) => {
+      const requestSeq = ++requestSeqRef.current;
+      const shouldIgnore = () =>
+        !isMountedRef.current || requestSeq !== requestSeqRef.current || Boolean(isCancelled?.());
+
+      if (!facilityId || !roomId || !date) {
+        setData(null);
+        setError(null);
+        setLoading(false);
+        return;
+      }
+
+      setLoading(true);
+      setError(null);
+      try {
+        const res = await schedulingApi.getRoomAvailability(
+          facilityId,
+          roomId,
+          date,
+          coachId || undefined,
+          excludeClassId || undefined,
+        );
+        if (shouldIgnore()) return;
+        setData(res);
+      } catch (err: unknown) {
+        if (shouldIgnore()) return;
+        setData(null);
+        setError(err instanceof ApiError ? err.message : 'Không thể tải lịch trống phòng.');
+      } finally {
+        if (!shouldIgnore()) {
+          setLoading(false);
+        }
+      }
+    },
+    [coachId, date, excludeClassId, facilityId, roomId],
+  );
+
+  useEffect(() => {
+    let active = true;
+    void loadAvailability(() => !active);
+    return () => {
+      active = false;
+    };
   }, [loadAvailability]);
 
   const selectedWindowPct = useMemo(() => {
