@@ -494,34 +494,35 @@ export function CoachProposeClassForm({
               />
             </div>
 
-            {/* Class Type */}
-            <div>
-              <label htmlFor="coach-class-type" className="scms-label mb-1.5">
-                Hình thức lớp
-              </label>
-              <select
-                id="coach-class-type"
-                value={classType}
-                disabled={!canChooseClassType}
-                onChange={(e) => {
-                  const nextType = e.target.value as ClassTypeValue;
-                  setClassType(nextType);
-                  if (nextType === 'private' && capacity > 4) {
-                    setCapacity(1);
-                  }
-                }}
-                className="scms-select"
-              >
-                {CLASS_TYPE_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
-            </div>
+            {/* Class Type (only shown when sport supports multiple class types) */}
+            {canChooseClassType ? (
+              <div>
+                <label htmlFor="coach-class-type" className="scms-label mb-1.5">
+                  Hình thức lớp
+                </label>
+                <select
+                  id="coach-class-type"
+                  value={classType}
+                  onChange={(e) => {
+                    const nextType = e.target.value as ClassTypeValue;
+                    setClassType(nextType);
+                    if (nextType === 'private' && capacity > 4) {
+                      setCapacity(1);
+                    }
+                  }}
+                  className="scms-select"
+                >
+                  {CLASS_TYPE_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ) : null}
 
             {/* Standardized Level */}
-            <div>
+            <div className={canChooseClassType ? '' : 'sm:col-span-2'}>
               <label htmlFor="coach-level" className="scms-label mb-1.5">
                 Trình độ <span className="text-[var(--scms-danger)]">*</span>
               </label>
