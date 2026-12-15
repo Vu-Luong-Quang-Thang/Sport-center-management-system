@@ -521,39 +521,40 @@ export function ManagerCreateClassForm({
               />
             </div>
 
-            {/* Class Type */}
-            <div>
-              <label htmlFor="mgr-class-type" className="scms-label mb-1.5">
-                Hình thức lớp
-              </label>
-              <select
-                id="mgr-class-type"
-                value={classType}
-                disabled={!canChooseClassType}
-                onChange={(e) => {
-                  const nextType = e.target.value as ClassTypeValue;
-                  setClassType(nextType);
-                  if (nextType === 'private' && capacity > 4) {
-                    setCapacity(1);
-                  }
-                }}
-                className="scms-select"
-              >
-                {CLASS_TYPE_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
-              {selectedSport?.requiresPrivateClass ? (
-                <p className="mt-1 text-[11px] text-[var(--scms-info-text)]">
-                  Bộ môn đặc thù bắt buộc mở lớp riêng (tối đa 4 học viên).
-                </p>
-              ) : null}
-            </div>
+            {/* Class Type (only shown when sport supports multiple class types) */}
+            {canChooseClassType ? (
+              <div>
+                <label htmlFor="mgr-class-type" className="scms-label mb-1.5">
+                  Hình thức lớp
+                </label>
+                <select
+                  id="mgr-class-type"
+                  value={classType}
+                  onChange={(e) => {
+                    const nextType = e.target.value as ClassTypeValue;
+                    setClassType(nextType);
+                    if (nextType === 'private' && capacity > 4) {
+                      setCapacity(1);
+                    }
+                  }}
+                  className="scms-select"
+                >
+                  {CLASS_TYPE_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+                {selectedSport?.requiresPrivateClass ? (
+                  <p className="mt-1 text-[11px] text-[var(--scms-info-text)]">
+                    Bộ môn đặc thù bắt buộc mở lớp riêng (tối đa 4 học viên).
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
 
             {/* Standardized Level <select> */}
-            <div>
+            <div className={canChooseClassType ? '' : 'sm:col-span-2'}>
               <label htmlFor="mgr-level" className="scms-label mb-1.5">
                 Trình độ <span className="text-[var(--scms-danger)]">*</span>
               </label>

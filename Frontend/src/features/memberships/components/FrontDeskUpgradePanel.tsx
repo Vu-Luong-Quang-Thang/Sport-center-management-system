@@ -490,19 +490,48 @@ export function FrontDeskUpgradePanel({ packages }: FrontDeskUpgradePanelProps) 
 
                 <dl className="space-y-2 rounded-[var(--scms-radius-card)] border border-[var(--scms-border)] bg-[var(--scms-surface-alt)] p-4 text-xs">
                   <div className="flex justify-between gap-2">
+                    <dt className="text-[var(--scms-text-muted)]">Tiền thực trả gói cũ</dt>
+                    <dd className="font-semibold text-[var(--scms-text)] tabular-nums">
+                      {preview.originalAmount.toLocaleString('vi-VN')}₫
+                    </dd>
+                  </div>
+                  <div className="flex justify-between gap-2">
                     <dt className="text-[var(--scms-text-muted)]">
-                      Giá gói mới ({preview.quantity} {preview.billingPeriod === 'yearly' ? 'năm' : 'tháng'})
+                      Đã sử dụng ({preview.usedDays}/{preview.totalDays} ngày)
                     </dt>
                     <dd className="font-semibold text-[var(--scms-text)] tabular-nums">
-                      {preview.newPackagePrice.toLocaleString('vi-VN')}₫
+                      −{preview.usedValue.toLocaleString('vi-VN')}₫
                     </dd>
                   </div>
                   <div className="flex justify-between gap-2 border-t border-[var(--scms-border)] pt-2">
                     <dt className="font-semibold text-[var(--scms-accent-text)]">
-                      Giá trị còn lại được khấu trừ
+                      Giá trị còn lại được khấu trừ ({preview.remainingDays} ngày)
                     </dt>
                     <dd className="font-bold text-[var(--scms-accent-text)] tabular-nums">
                       −{preview.creditApplied.toLocaleString('vi-VN')}₫
+                    </dd>
+                  </div>
+                  <div className="flex justify-between gap-2 border-t border-[var(--scms-border)] pt-2">
+                    <dt className="text-[var(--scms-text-muted)]">
+                      Giá gốc gói mới ({preview.quantity}{' '}
+                      {preview.billingPeriod === 'yearly' ? 'năm' : 'tháng'})
+                    </dt>
+                    <dd className="font-semibold text-[var(--scms-text)] tabular-nums">
+                      {preview.grossPackagePrice.toLocaleString('vi-VN')}₫
+                    </dd>
+                  </div>
+                  {preview.discountAmount > 0 ? (
+                    <div className="flex justify-between gap-2 text-[11px] text-[var(--scms-accent-text)]">
+                      <dt>Ưu đãi mua nhiều tháng (−{preview.discountPct}%)</dt>
+                      <dd className="font-semibold tabular-nums">
+                        −{preview.discountAmount.toLocaleString('vi-VN')}₫
+                      </dd>
+                    </div>
+                  ) : null}
+                  <div className="flex justify-between gap-2">
+                    <dt className="text-[var(--scms-text-muted)]">Giá gói mới sau ưu đãi</dt>
+                    <dd className="font-semibold text-[var(--scms-text)] tabular-nums">
+                      {preview.newPackagePrice.toLocaleString('vi-VN')}₫
                     </dd>
                   </div>
                   <div className="flex items-baseline justify-between gap-2 border-t border-[var(--scms-border)] pt-3">

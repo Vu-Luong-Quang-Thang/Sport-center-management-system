@@ -13,7 +13,15 @@ public sealed record SubscriptionUpgradeQuoteResponse(
     decimal CreditApplied,
     decimal AmountDue,
     DateTime StartDate,
-    DateTime EndDate);
+    DateTime EndDate,
+    decimal OriginalAmount = 0m,
+    int TotalDays = 0,
+    int UsedDays = 0,
+    int RemainingDays = 0,
+    decimal UsedValue = 0m,
+    decimal GrossPackagePrice = 0m,
+    decimal DiscountPct = 0m,
+    decimal DiscountAmount = 0m);
 
 public sealed record SubscriptionResponse(
     Guid Id,
