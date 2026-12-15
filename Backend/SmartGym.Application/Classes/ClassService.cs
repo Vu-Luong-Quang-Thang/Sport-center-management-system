@@ -15,6 +15,8 @@ public sealed partial class ClassService(
     TimeProvider? timeProvider = null) : IClassService
 {
     private static readonly TimeSpan VietnamOffset = TimeSpan.FromHours(7);
+    private static readonly TimeOnly OpeningTime = new(6, 0);
+    private static readonly TimeOnly ClosingTime = new(22, 0);
     private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
 
     public SchedulePreviewResult PreviewSchedule(SchedulePreviewRequest request)
@@ -22,6 +24,221 @@ public sealed partial class ClassService(
         ArgumentNullException.ThrowIfNull(request);
         var requireLeadTime = !IsCenterManager();
         return schedulePolicy.Preview(request, _timeProvider.GetUtcNow(), requireLeadTime);
+    }
+
+    public async Task<SchedulePreviewResult> PreviewScheduleAsync(
+        SchedulePreviewRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var preview = PreviewSchedule(request);
+        if (!preview.IsValid || preview.Sessions.Count == 0)
+            return preview;
+
+        var effectiveFacilityId = request.FacilityId is { } fid && fid != Guid.Empty ? fid : (Guid?)null;
+        var effectiveCoachId = request.CoachId is { } cid && cid != Guid.Empty ? cid : (Guid?)null;
+        var effectiveRoomId = request.RoomId is { } rid && rid != Guid.Empty ? rid : (Guid?)null;
+        Guid? callerCoachFacilityId = null;
+
+        if (IsCoach())
+        {
+            var actorUserId = RequireRole(UserRole.Coach);
+            var callerCoach = await referenceReader.GetCoachByUserIdAsync(actorUserId, cancellationToken)
+                ?? throw new NotFoundException("Tài khoản Coach chưa có hồ sơ huấn luyện viên.");
+            if (!callerCoach.IsActive)
+                throw new ConflictException("Hồ sơ huấn luyện viên hiện đang bị khóa.");
+
+            if (effectiveCoachId.HasValue && effectiveCoachId.Value != callerCoach.Id)
+                throw new ForbiddenException("Huấn luyện viên chỉ được kiểm tra trùng lịch cho chính mình.");
+            if (effectiveFacilityId.HasValue
+                && (!callerCoach.FacilityId.HasValue || effectiveFacilityId.Value != callerCoach.FacilityId.Value))
+            {
+                throw new ForbiddenException("Huấn luyện viên chỉ được kiểm tra trùng lịch tại cơ sở trực thuộc.");
+            }
+
+            callerCoachFacilityId = callerCoach.FacilityId;
+            effectiveCoachId = callerCoach.Id;
+            effectiveFacilityId = callerCoach.FacilityId;
+        }
+
+        if (!effectiveFacilityId.HasValue && !effectiveCoachId.HasValue && !effectiveRoomId.HasValue)
+            return preview;
+
+        string? resolvedRoomName = request.Room;
+        if (effectiveRoomId.HasValue)
+        {
+            var roomRef = await referenceReader.GetRoomAsync(effectiveRoomId.Value, cancellationToken);
+            if (roomRef is not null)
+            {
+                if (IsCoach()
+                    && roomRef.FacilityId.HasValue
+                    && (!callerCoachFacilityId.HasValue || roomRef.FacilityId.Value != callerCoachFacilityId.Value))
+                {
+                    throw new ForbiddenException("Huấn luyện viên chỉ được kiểm tra trùng lịch phòng tại cơ sở trực thuộc.");
+                }
+
+                resolvedRoomName = roomRef.Name;
+                effectiveFacilityId ??= roomRef.FacilityId;
+            }
+        }
+
+        var windows = preview.Sessions
+            .Select(s => (s.SessionNumber, StartUtc: s.StartAt.ToUniversalTime(), EndUtc: s.EndAt.ToUniversalTime()))
+            .ToArray();
+
+        var conflicts = await EvaluateScheduleConflictsAsync(
+            effectiveCoachId,
+            effectiveFacilityId,
+            effectiveRoomId,
+            resolvedRoomName,
+            windows,
+            request.ExcludeClassId,
+            cancellationToken);
+
+        var conflictsBySession = conflicts
+            .GroupBy(c => c.SessionNumber)
+            .ToDictionary(g => g.Key, g => (IReadOnlyList<ScheduleConflictDetail>)g.ToArray());
+
+        var annotatedSessions = preview.Sessions
+            .Select(s =>
+            {
+                conflictsBySession.TryGetValue(s.SessionNumber, out var sessionConflicts);
+                return s with
+                {
+                    HasConflict = sessionConflicts is { Count: > 0 },
+                    Conflicts = sessionConflicts
+                };
+            })
+            .ToArray();
+
+        return preview with
+        {
+            Sessions = annotatedSessions,
+            HasConflicts = conflicts.Count > 0,
+            ConflictCount = conflicts.Count,
+            Conflicts = conflicts
+        };
+    }
+
+    public async Task<RoomAvailabilityResponse> GetRoomAvailabilityAsync(
+        Guid facilityId,
+        Guid roomId,
+        DateOnly date,
+        Guid? coachId = null,
+        Guid? excludeClassId = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (facilityId == Guid.Empty)
+            throw new ValidationException("FacilityId không hợp lệ.");
+        if (roomId == Guid.Empty)
+            throw new ValidationException("RoomId không hợp lệ.");
+
+        var actorUserId = RequireManagerOrCoach();
+        if (IsCoach())
+        {
+            var callerCoach = await referenceReader.GetCoachByUserIdAsync(actorUserId, cancellationToken)
+                ?? throw new NotFoundException("Tài khoản Coach chưa có hồ sơ huấn luyện viên.");
+            if (!callerCoach.IsActive)
+                throw new ConflictException("Hồ sơ huấn luyện viên hiện đang bị khóa.");
+            if (!callerCoach.FacilityId.HasValue || callerCoach.FacilityId.Value != facilityId)
+                throw new ForbiddenException("Huấn luyện viên chỉ được xem lịch trống phòng tại cơ sở trực thuộc.");
+            if (coachId.HasValue && coachId.Value != Guid.Empty && coachId.Value != callerCoach.Id)
+                throw new ForbiddenException("Huấn luyện viên chỉ được xem lịch bận của chính mình.");
+
+            coachId = callerCoach.Id;
+        }
+
+        var facility = await referenceReader.GetFacilityAsync(facilityId, cancellationToken)
+            ?? throw new NotFoundException("Không tìm thấy cơ sở tập luyện.");
+        if (!facility.IsActive)
+            throw new ConflictException($"Cơ sở '{facility.Name}' hiện đang ngừng hoạt động.");
+
+        var room = await referenceReader.GetRoomAsync(roomId, cancellationToken)
+            ?? throw new NotFoundException("Không tìm thấy phòng tập.");
+        if (!room.IsActive)
+            throw new ConflictException($"Phòng '{room.Name}' hiện đang ngừng hoạt động.");
+        if (room.FacilityId.HasValue && room.FacilityId.Value != facilityId)
+            throw new ValidationException($"Phòng '{room.Name}' không thuộc cơ sở '{facility.Name}'.");
+
+        var effectiveCoachId = coachId is { } cid && cid != Guid.Empty ? cid : (Guid?)null;
+        var effectiveExcludeId = excludeClassId is { } eid && eid != Guid.Empty ? eid : (Guid?)null;
+
+        var dayOpenLocal = new DateTimeOffset(date.ToDateTime(OpeningTime, DateTimeKind.Unspecified), VietnamOffset);
+        var dayCloseLocal = new DateTimeOffset(date.ToDateTime(ClosingTime, DateTimeKind.Unspecified), VietnamOffset);
+        var dayOpenUtc = dayOpenLocal.ToUniversalTime();
+        var dayCloseUtc = dayCloseLocal.ToUniversalTime();
+
+        var candidates = await repository.GetBlockingClassesInRangeAsync(
+            dayOpenUtc.AddHours(-4),
+            dayCloseUtc,
+            effectiveCoachId,
+            facilityId,
+            roomId,
+            effectiveExcludeId,
+            includePending: true,
+            cancellationToken);
+
+        var matching = candidates
+            .Select(c =>
+            {
+                var matchesRoom = DoesClassOccupyRoom(c, facilityId, roomId, room.Name);
+                var matchesCoach = effectiveCoachId.HasValue && c.CoachId == effectiveCoachId.Value;
+                return (Class: c, MatchesRoom: matchesRoom, MatchesCoach: matchesCoach);
+            })
+            .Where(x => (x.MatchesRoom || x.MatchesCoach) && Overlaps(dayOpenUtc, dayCloseUtc, x.Class.ScheduleTime, x.Class.EndsAt))
+            .OrderBy(x => x.Class.ScheduleTime)
+            .ToList();
+
+        var sportIds = matching.Where(x => x.Class.SportId.HasValue).Select(x => x.Class.SportId!.Value).Distinct().ToArray();
+        var coachIds = matching.Where(x => x.Class.CoachId.HasValue).Select(x => x.Class.CoachId!.Value).Distinct().ToArray();
+        var sportNames = await referenceReader.GetSportNamesAsync(sportIds, cancellationToken);
+        var coachNames = await referenceReader.GetCoachNamesAsync(coachIds, cancellationToken);
+
+        var busySlots = new List<RoomBusySlot>(matching.Count);
+        var clampedIntervals = new List<(DateTimeOffset StartLocal, DateTimeOffset EndLocal)>(matching.Count);
+
+        foreach (var item in matching)
+        {
+            var c = item.Class;
+            var startLocal = c.ScheduleTime.ToOffset(VietnamOffset);
+            var endLocal = c.EndsAt.ToOffset(VietnamOffset);
+            var conflictSource = item.MatchesRoom && item.MatchesCoach
+                ? "room_and_coach"
+                : item.MatchesRoom
+                    ? "room"
+                    : "coach";
+
+            busySlots.Add(new RoomBusySlot(
+                c.Id,
+                c.ClassName,
+                c.SportId.HasValue && sportNames.TryGetValue(c.SportId.Value, out var sName) ? sName : null,
+                c.CoachId.HasValue && coachNames.TryGetValue(c.CoachId.Value, out var cName) ? cName : null,
+                c.ApprovalStatus,
+                conflictSource,
+                startLocal,
+                endLocal,
+                startLocal.ToString("HH:mm"),
+                endLocal.ToString("HH:mm")));
+
+            var clampedStart = startLocal < dayOpenLocal ? dayOpenLocal : startLocal;
+            var clampedEnd = endLocal > dayCloseLocal ? dayCloseLocal : endLocal;
+            if (clampedEnd > clampedStart)
+                clampedIntervals.Add((clampedStart, clampedEnd));
+        }
+
+        var freeSlots = ComputeFreeSlots(dayOpenLocal, dayCloseLocal, clampedIntervals);
+
+        return new RoomAvailabilityResponse(
+            facility.Id,
+            facility.Name,
+            room.Id,
+            room.Name,
+            room.MaxCapacity,
+            date,
+            OpeningTime.ToString("HH:mm"),
+            ClosingTime.ToString("HH:mm"),
+            busySlots,
+            freeSlots);
     }
 
     public async Task<IReadOnlyList<ClassResponse>> GetClassesAsync(
@@ -129,6 +346,8 @@ public sealed partial class ClassService(
         Guid sportId,
         Guid facilityId,
         Guid coachId,
+        Guid? roomId,
+        string? classType,
         string className,
         int capacity,
         string? level,
@@ -140,7 +359,7 @@ public sealed partial class ClassService(
         CancellationToken cancellationToken)
     {
         if (capacity <= 0)
-            throw new ValidationException("Capacity phải lớn hơn 0.");
+            throw new ValidationException("Sĩ số tối đa phải lớn hơn 0.");
 
         var nowUtc = _timeProvider.GetUtcNow();
         var preview = schedulePolicy.Preview(previewRequest, nowUtc, requireLeadTime24Hours);
@@ -148,24 +367,41 @@ public sealed partial class ClassService(
             throw new ValidationException(string.Join(" ", preview.Errors));
 
         var sessionWindows = preview.Sessions
-            .Select(s => (StartUtc: s.StartAt.ToUniversalTime(), EndUtc: s.EndAt.ToUniversalTime()))
+            .Select(s => (s.SessionNumber, StartUtc: s.StartAt.ToUniversalTime(), EndUtc: s.EndAt.ToUniversalTime()))
             .ToArray();
+
+        var effectiveRoomId = roomId is { } rid && rid != Guid.Empty ? rid : (Guid?)null;
+        var lockRoomIds = effectiveRoomId.HasValue ? new[] { effectiveRoomId.Value } : [];
 
         var (createdClasses, coachUserId) = await repository.ExecuteInTransactionAsync(
             async ct =>
             {
-                await repository.AcquireSchedulingLocksAsync([coachId], [facilityId], ct);
-                var (_, _, coach) = await ValidateReferencesAsync(sportId, facilityId, coachId, ct);
+                await repository.AcquireSchedulingLocksAsync([coachId], [facilityId], lockRoomIds, ct);
+                var (sport, _, coach) = await ValidateReferencesAsync(sportId, facilityId, coachId, ct);
+                var (resolvedRoomName, normalizedClassType, normalizedLevel) = await ValidateRoomAndClassRulesAsync(
+                    sport,
+                    facilityId,
+                    effectiveRoomId,
+                    room,
+                    classType,
+                    capacity,
+                    level,
+                    ct);
 
-                await EnsureNoScheduleConflictsAsync(
+                var conflicts = await EvaluateScheduleConflictsAsync(
                     coachId,
                     facilityId,
-                    room,
+                    effectiveRoomId,
+                    resolvedRoomName,
                     sessionWindows,
                     excludeClassId: null,
                     ct);
 
+                if (conflicts.Count > 0)
+                    throw BuildScheduleConflictException(conflicts);
+
                 var createdAtUtc = _timeProvider.GetUtcNow();
+                Guid? seriesId = sessionWindows.Length > 1 ? Guid.NewGuid() : null;
                 var entities = sessionWindows
                     .Select(w => GroupClass.CreateScheduled(
                         sportId,
@@ -176,9 +412,13 @@ public sealed partial class ClassService(
                         previewRequest.DurationMinutes,
                         capacity,
                         approvalStatus,
-                        level,
-                        room,
-                        createdAtUtc))
+                        normalizedLevel,
+                        resolvedRoomName,
+                        createdAtUtc,
+                        effectiveRoomId,
+                        seriesId,
+                        w.SessionNumber,
+                        normalizedClassType))
                     .ToList();
 
                 await repository.AddRangeAsync(entities, ct);
@@ -195,9 +435,12 @@ public sealed partial class ClassService(
             {
                 count = createdClasses.Count,
                 classIds = createdClasses.Select(e => e.Id).ToArray(),
+                seriesId = createdClasses[0].SeriesId,
                 sportId,
                 facilityId,
+                roomId = createdClasses[0].RoomId,
                 coachId,
+                classType = createdClasses[0].ClassType,
                 approvalStatus,
                 room = createdClasses[0].Room,
                 level = createdClasses[0].Level
@@ -255,10 +498,17 @@ public sealed partial class ClassService(
         if (!facility.IsActive)
             throw new ConflictException($"Cơ sở '{facility.Name}' hiện đang ngừng hoạt động.");
 
+        var isSportOffered = await referenceReader.IsSportOfferedAtFacilityAsync(facilityId, sportId, cancellationToken);
+        if (!isSportOffered)
+            throw new ValidationException($"Cơ sở '{facility.Name}' chưa đăng ký tổ chức bộ môn '{sport.Name}'.");
+
         var coach = await referenceReader.GetCoachAsync(coachId, cancellationToken)
             ?? throw new NotFoundException("Không tìm thấy huấn luyện viên.");
         if (!coach.IsActive)
             throw new ConflictException($"Huấn luyện viên '{coach.FullName}' hiện đang ngừng hoạt động.");
+
+        if (coach.FacilityId.HasValue && coach.FacilityId.Value != facilityId)
+            throw new ValidationException($"Huấn luyện viên '{coach.FullName}' trực thuộc cơ sở khác, không thể phụ trách lớp tại '{facility.Name}'.");
 
         var isQualified = await referenceReader.HasCoachSportSpecializationAsync(coachId, sportId, cancellationToken);
         if (!isQualified)
@@ -267,46 +517,278 @@ public sealed partial class ClassService(
         return (sport, facility, coach);
     }
 
-    private async Task EnsureNoScheduleConflictsAsync(
-        Guid coachId,
+    private async Task<(string? RoomName, string ClassType, string? Level)> ValidateRoomAndClassRulesAsync(
+        SportReference sport,
         Guid facilityId,
-        string? room,
-        IReadOnlyList<(DateTimeOffset StartUtc, DateTimeOffset EndUtc)> targetWindows,
+        Guid? roomId,
+        string? roomNameFallback,
+        string? classType,
+        int capacity,
+        string? level,
+        CancellationToken cancellationToken)
+    {
+        string? normalizedLevel = null;
+        if (!string.IsNullOrWhiteSpace(level))
+        {
+            normalizedLevel = TrainingLevels.TryResolveCanonical(level)
+                ?? throw new ValidationException("Trình độ lớp học không hợp lệ. Chỉ chấp nhận: Cơ bản (beginner), Trung cấp (intermediate), Nâng cao (advanced), Mọi trình độ (all_levels).");
+        }
+
+        var normalizedClassType = string.IsNullOrWhiteSpace(classType)
+            ? (sport.RequiresPrivateClass ? ClassTypes.Private : ClassTypes.Group)
+            : ClassTypes.Normalize(classType)!;
+
+        if (!ClassTypes.IsSupported(normalizedClassType))
+            throw new ValidationException("Loại lớp chỉ hỗ trợ 'group' (Lớp nhóm) hoặc 'private' (Lớp riêng).");
+
+        if (sport.RequiresPrivateClass && normalizedClassType != ClassTypes.Private)
+            throw new ValidationException($"Bộ môn '{sport.Name}' là bộ môn đặc thù bắt buộc mở lớp riêng (private).");
+
+        if (normalizedClassType == ClassTypes.Private && !sport.SupportsPrivateClass && !sport.RequiresPrivateClass)
+            throw new ValidationException($"Bộ môn '{sport.Name}' hiện chưa cấu hình hỗ trợ mở lớp riêng (private).");
+
+        if (normalizedClassType == ClassTypes.Private && capacity > 4)
+            throw new ValidationException("Lớp riêng (1-1 / đặc thù) chỉ cho phép tối đa 4 học viên mỗi buổi.");
+
+        if (!roomId.HasValue || roomId.Value == Guid.Empty)
+            return (roomNameFallback, normalizedClassType, normalizedLevel);
+
+        var room = await referenceReader.GetRoomAsync(roomId.Value, cancellationToken)
+            ?? throw new NotFoundException("Không tìm thấy phòng tập được chọn.");
+
+        if (!room.IsActive)
+            throw new ConflictException($"Phòng '{room.Name}' hiện đang ngừng hoạt động.");
+
+        if (room.FacilityId.HasValue && room.FacilityId.Value != facilityId)
+            throw new ValidationException($"Phòng '{room.Name}' không thuộc cơ sở đã chọn.");
+
+        var allowedRoomSports = new HashSet<Guid>();
+        if (room.SportId.HasValue)
+            allowedRoomSports.Add(room.SportId.Value);
+        if (room.SportIds is not null)
+        {
+            foreach (var sid in room.SportIds)
+                allowedRoomSports.Add(sid);
+        }
+
+        if (allowedRoomSports.Count > 0 && !allowedRoomSports.Contains(sport.Id))
+            throw new ValidationException($"Phòng '{room.Name}' không hỗ trợ bộ môn '{sport.Name}'.");
+
+        if (capacity > room.MaxCapacity)
+            throw new ValidationException(
+                $"Sĩ số tối đa của lớp ({capacity} người) vượt quá sức chứa tối đa của phòng '{room.Name}' ({room.MaxCapacity} người).");
+
+        return (room.Name, normalizedClassType, normalizedLevel);
+    }
+
+    private async Task<IReadOnlyList<ScheduleConflictDetail>> EvaluateScheduleConflictsAsync(
+        Guid? coachId,
+        Guid? facilityId,
+        Guid? roomId,
+        string? roomName,
+        IReadOnlyList<(int SessionNumber, DateTimeOffset StartUtc, DateTimeOffset EndUtc)> targetWindows,
         Guid? excludeClassId,
         CancellationToken cancellationToken)
     {
+        if (targetWindows.Count == 0 || (!coachId.HasValue && !facilityId.HasValue && !roomId.HasValue))
+            return [];
+
         var minStart = targetWindows.Min(w => w.StartUtc).AddDays(-1);
         var maxEnd = targetWindows.Max(w => w.EndUtc);
 
-        var existingClasses = await repository.GetApprovedActiveClassesInRangeAsync(
+        var existingClasses = await repository.GetBlockingClassesInRangeAsync(
             minStart,
             maxEnd,
             coachId,
             facilityId,
+            roomId,
             excludeClassId,
+            includePending: false,
             cancellationToken);
 
-        foreach (var (startUtc, endUtc) in targetWindows)
+        if (existingClasses.Count == 0)
+            return [];
+
+        var coachIds = existingClasses.Where(c => c.CoachId.HasValue).Select(c => c.CoachId!.Value).Distinct().ToArray();
+        var roomIds = existingClasses.Where(c => c.RoomId.HasValue).Select(c => c.RoomId!.Value).Distinct().ToArray();
+        var coachNames = await referenceReader.GetCoachNamesAsync(coachIds, cancellationToken);
+        var rooms = await referenceReader.GetRoomsAsync(roomIds, cancellationToken);
+
+        var conflicts = new List<ScheduleConflictDetail>();
+
+        foreach (var (sessionNumber, startUtc, endUtc) in targetWindows)
         {
             foreach (var existing in existingClasses)
             {
                 if (!Overlaps(startUtc, endUtc, existing.ScheduleTime, existing.EndsAt))
                     continue;
 
-                if (existing.CoachId == coachId)
-                {
-                    throw new ConflictException(
-                        $"Huấn luyện viên đã có lớp '{existing.ClassName}' trùng khung giờ ({FormatCenterTime(existing.ScheduleTime)}).");
-                }
+                var isCoachConflict = coachId.HasValue && existing.CoachId == coachId.Value;
+                var isRoomConflict = DoesClassConflictWithRoom(existing, facilityId, roomId, roomName);
+                if (!isCoachConflict && !isRoomConflict)
+                    continue;
 
-                if (existing.FacilityId == facilityId && RoomsConflict(room, existing.Room))
+                var existingRoomName = existing.RoomId.HasValue && rooms.TryGetValue(existing.RoomId.Value, out var rRef)
+                    ? rRef.Name
+                    : existing.Room;
+                var existingCoachName = existing.CoachId.HasValue && coachNames.TryGetValue(existing.CoachId.Value, out var cName)
+                    ? cName
+                    : null;
+
+                var conflictType = isCoachConflict && isRoomConflict
+                    ? "room_and_coach"
+                    : isCoachConflict
+                        ? "coach"
+                        : "room";
+
+                var roomLabel = string.IsNullOrWhiteSpace(existingRoomName)
+                    ? "cơ sở này"
+                    : $"phòng '{existingRoomName}'";
+
+                var message = conflictType switch
                 {
-                    var roomLabel = string.IsNullOrWhiteSpace(room) ? "cơ sở này" : $"phòng '{room.Trim()}'";
-                    throw new ConflictException(
-                        $"Trùng lịch tại {roomLabel}: lớp '{existing.ClassName}' đang diễn ra lúc {FormatCenterTime(existing.ScheduleTime)}.");
-                }
+                    "room_and_coach" =>
+                        $"Buổi #{sessionNumber}: trùng cả HLV và {roomLabel} với lớp '{existing.ClassName}' ({FormatCenterTimeRange(existing.ScheduleTime, existing.EndsAt)}).",
+                    "coach" =>
+                        $"Buổi #{sessionNumber}: huấn luyện viên đã có lớp '{existing.ClassName}' lúc {FormatCenterTimeRange(existing.ScheduleTime, existing.EndsAt)}.",
+                    _ =>
+                        $"Buổi #{sessionNumber}: trùng lịch tại {roomLabel} với lớp '{existing.ClassName}' ({FormatCenterTimeRange(existing.ScheduleTime, existing.EndsAt)})."
+                };
+
+                conflicts.Add(new ScheduleConflictDetail(
+                    sessionNumber,
+                    conflictType,
+                    existing.Id,
+                    existing.ClassName,
+                    existingRoomName,
+                    existingCoachName,
+                    existing.ScheduleTime.ToOffset(VietnamOffset),
+                    existing.EndsAt.ToOffset(VietnamOffset),
+                    existing.ApprovalStatus,
+                    message));
             }
         }
+
+        return conflicts;
+    }
+
+    private static ConflictException BuildScheduleConflictException(IReadOnlyList<ScheduleConflictDetail> conflicts)
+    {
+        var summary = conflicts.Count == 1
+            ? conflicts[0].Message
+            : $"Phát hiện {conflicts.Count} xung đột lịch: {conflicts[0].Message}";
+
+        return new ConflictException(summary, conflicts);
+    }
+
+    private static bool DoesClassOccupyRoom(
+        GroupClass existing,
+        Guid facilityId,
+        Guid roomId,
+        string roomName)
+    {
+        if (existing.RoomId.HasValue)
+            return existing.RoomId.Value == roomId;
+
+        return existing.FacilityId == facilityId && RoomsConflict(roomName, existing.Room);
+    }
+
+    private static bool DoesClassConflictWithRoom(
+        GroupClass existing,
+        Guid? targetFacilityId,
+        Guid? targetRoomId,
+        string? targetRoomName)
+    {
+        if (targetRoomId.HasValue)
+        {
+            if (existing.RoomId.HasValue)
+                return existing.RoomId.Value == targetRoomId.Value;
+
+            return targetFacilityId.HasValue
+                && existing.FacilityId == targetFacilityId.Value
+                && RoomsConflict(targetRoomName, existing.Room);
+        }
+
+        return targetFacilityId.HasValue
+            && existing.FacilityId == targetFacilityId.Value
+            && RoomsConflict(targetRoomName, existing.Room);
+    }
+
+    private static IReadOnlyList<RoomAvailabilitySlot> ComputeFreeSlots(
+        DateTimeOffset dayOpenLocal,
+        DateTimeOffset dayCloseLocal,
+        List<(DateTimeOffset StartLocal, DateTimeOffset EndLocal)> clampedBusyIntervals)
+    {
+        if (clampedBusyIntervals.Count == 0)
+        {
+            var fullDuration = (int)(dayCloseLocal - dayOpenLocal).TotalMinutes;
+            return
+            [
+                new RoomAvailabilitySlot(
+                    dayOpenLocal,
+                    dayCloseLocal,
+                    dayOpenLocal.ToString("HH:mm"),
+                    dayCloseLocal.ToString("HH:mm"),
+                    fullDuration)
+            ];
+        }
+
+        var ordered = clampedBusyIntervals
+            .OrderBy(i => i.StartLocal)
+            .ThenBy(i => i.EndLocal)
+            .ToList();
+
+        var merged = new List<(DateTimeOffset StartLocal, DateTimeOffset EndLocal)>(ordered.Count);
+        foreach (var interval in ordered)
+        {
+            if (merged.Count == 0 || interval.StartLocal > merged[^1].EndLocal)
+            {
+                merged.Add(interval);
+            }
+            else if (interval.EndLocal > merged[^1].EndLocal)
+            {
+                merged[^1] = (merged[^1].StartLocal, interval.EndLocal);
+            }
+        }
+
+        var freeSlots = new List<RoomAvailabilitySlot>();
+        var cursor = dayOpenLocal;
+
+        foreach (var busy in merged)
+        {
+            if (busy.StartLocal > cursor)
+            {
+                var minutes = (int)(busy.StartLocal - cursor).TotalMinutes;
+                if (minutes >= ClassSchedulePolicy.MinDurationMinutes)
+                {
+                    freeSlots.Add(new RoomAvailabilitySlot(
+                        cursor,
+                        busy.StartLocal,
+                        cursor.ToString("HH:mm"),
+                        busy.StartLocal.ToString("HH:mm"),
+                        minutes));
+                }
+            }
+
+            if (busy.EndLocal > cursor)
+                cursor = busy.EndLocal;
+        }
+
+        if (dayCloseLocal > cursor)
+        {
+            var trailingMinutes = (int)(dayCloseLocal - cursor).TotalMinutes;
+            if (trailingMinutes >= ClassSchedulePolicy.MinDurationMinutes)
+            {
+                freeSlots.Add(new RoomAvailabilitySlot(
+                    cursor,
+                    dayCloseLocal,
+                    cursor.ToString("HH:mm"),
+                    dayCloseLocal.ToString("HH:mm"),
+                    trailingMinutes));
+            }
+        }
+
+        return freeSlots;
     }
 
     private async Task<IReadOnlyList<ClassResponse>> MapClassesAsync(
@@ -375,7 +857,9 @@ public sealed partial class ClassService(
         int durationMinutes,
         IReadOnlyCollection<DayOfWeek>? daysOfWeek,
         string? endMode,
-        int? weeks)
+        int? weeks,
+        DateOnly? endDate,
+        int? totalSessions)
     {
         DateOnly resolvedDate;
         TimeOnly resolvedTime;
@@ -399,6 +883,16 @@ public sealed partial class ClassService(
             ? (daysOfWeek is { Count: > 0 } ? "RECURRING" : "ONE_TIME")
             : scheduleType;
 
+        var resolvedEndMode = !string.IsNullOrWhiteSpace(endMode)
+            ? endMode
+            : string.Equals(resolvedType, "RECURRING", StringComparison.OrdinalIgnoreCase)
+                ? (endDate.HasValue
+                    ? ScheduleEndModes.ByEndDate
+                    : totalSessions.HasValue
+                        ? ScheduleEndModes.BySessions
+                        : ScheduleEndModes.ByWeeks)
+                : null;
+
         return new SchedulePreviewRequest
         {
             ScheduleType = resolvedType,
@@ -406,8 +900,10 @@ public sealed partial class ClassService(
             StartTime = resolvedTime,
             DurationMinutes = durationMinutes,
             DaysOfWeek = daysOfWeek,
-            EndMode = endMode ?? (string.Equals(resolvedType, "RECURRING", StringComparison.OrdinalIgnoreCase) ? "BY_WEEKS" : null),
-            Weeks = weeks
+            EndMode = resolvedEndMode,
+            Weeks = weeks,
+            EndDate = endDate,
+            TotalSessions = totalSessions
         };
     }
 
@@ -415,6 +911,13 @@ public sealed partial class ClassService(
     {
         var local = utcOrOffset.ToOffset(VietnamOffset);
         return $"{local:HH:mm} ngày {local:dd/MM/yyyy}";
+    }
+
+    private static string FormatCenterTimeRange(DateTimeOffset startUtcOrOffset, DateTimeOffset endUtcOrOffset)
+    {
+        var startLocal = startUtcOrOffset.ToOffset(VietnamOffset);
+        var endLocal = endUtcOrOffset.ToOffset(VietnamOffset);
+        return $"{startLocal:HH:mm}–{endLocal:HH:mm} ngày {startLocal:dd/MM/yyyy}";
     }
 
     private static bool Overlaps(
@@ -442,6 +945,20 @@ public sealed partial class ClassService(
         return currentUser.UserId.Value;
     }
 
+    private Guid RequireManagerOrCoach()
+    {
+        if (!currentUser.IsAuthenticated || !currentUser.UserId.HasValue)
+            throw new UnauthorizedAppException("Vui lòng đăng nhập để thực hiện thao tác này.");
+
+        if (!RoleNames.TryParseUserRole(currentUser.Role, out var callerRole)
+            || callerRole is not (UserRole.CenterManager or UserRole.Coach))
+        {
+            throw new ForbiddenException("Bạn không có quyền thực hiện chức năng này.");
+        }
+
+        return currentUser.UserId.Value;
+    }
+
     private bool IsCenterManager() => HasRole(UserRole.CenterManager);
 
     private bool IsReceptionist() => HasRole(UserRole.Receptionist);
@@ -458,6 +975,10 @@ public sealed partial class ClassService(
         c.SportId,
         c.FacilityId,
         c.CoachId,
+        c.RoomId,
+        c.SeriesId,
+        c.SessionNumber,
+        c.ClassType,
         c.ClassName,
         c.ScheduleTime,
         c.DurationMinutes,

@@ -10,6 +10,7 @@ import {
 import { ApiError } from '@/lib/apiClient';
 import { schedulingApi } from '../api/schedulingApi';
 import type { ClassItem } from '../types/scheduling';
+import { getClassLevelLabel, getClassTypeLabel } from '../utils/levels';
 import { formatCenterDate, formatCenterTime } from '../utils/time';
 import { ReasonOrConfirmModal } from './ReasonOrConfirmModal';
 import { ApprovalStatusBadge, ClassLifecycleBadge } from './StatusBadges';
@@ -144,7 +145,7 @@ export function MyProposalsPanel({
                       <td className="scms-td">
                         <p className="font-bold text-[var(--scms-text)]">{item.className}</p>
                         <p className="mt-0.5 text-[11px] text-[var(--scms-text-muted)]">
-                          {item.room ?? 'Chưa gán phòng'} · {item.level ?? 'Tất cả trình độ'}
+                          {item.room ?? 'Chưa gán phòng'} · {getClassLevelLabel(item.level)} · {getClassTypeLabel(item.classType)}
                         </p>
                       </td>
                       <td className="scms-td">

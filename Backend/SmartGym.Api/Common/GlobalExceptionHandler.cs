@@ -38,6 +38,10 @@ public sealed class GlobalExceptionHandler(ILogger<GlobalExceptionHandler> logge
             Instance = httpContext.Request.Path
         };
         problemDetails.Extensions["message"] = detail;
+        if (exception is ConflictException { Conflicts: { Count: > 0 } conflicts })
+        {
+            problemDetails.Extensions["conflicts"] = conflicts;
+        }
 
         httpContext.Response.StatusCode = statusCode;
         await httpContext.Response.WriteAsJsonAsync(problemDetails, cancellationToken);

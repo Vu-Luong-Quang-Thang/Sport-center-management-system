@@ -10,6 +10,7 @@ export interface ProblemDetails {
   message?: string;
   instance?: string;
   errors?: Record<string, string[]>;
+  conflicts?: unknown[];
 }
 
 export class ApiError extends Error {

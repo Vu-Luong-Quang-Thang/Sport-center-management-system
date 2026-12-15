@@ -9,12 +9,12 @@ import {
 } from '@/components/ui';
 import { ApiError } from '@/lib/apiClient';
 import { schedulingApi } from '../api/schedulingApi';
-import {
-  CLASS_LEVEL_SUGGESTIONS,
-  type ClassItem,
-  type FacilityOption,
-  type SportOption,
+import type {
+  ClassItem,
+  FacilityOption,
+  SportOption,
 } from '../types/scheduling';
+import { CLASS_LEVEL_OPTIONS, getClassLevelLabel, getClassTypeLabel } from '../utils/levels';
 import { formatCenterDate, formatCenterTime, isFutureIso } from '../utils/time';
 import { EditClassModal } from './EditClassModal';
 import { ReasonOrConfirmModal } from './ReasonOrConfirmModal';
@@ -263,9 +263,9 @@ export function ClassesDirectoryPanel({
               className="scms-select"
             >
               <option value="">Tất cả trình độ</option>
-              {CLASS_LEVEL_SUGGESTIONS.map((lvl) => (
-                <option key={lvl} value={lvl}>
-                  {lvl}
+              {CLASS_LEVEL_OPTIONS.map((lvl) => (
+                <option key={lvl.value} value={lvl.value}>
+                  {lvl.label}
                 </option>
               ))}
             </select>
@@ -355,7 +355,7 @@ export function ClassesDirectoryPanel({
                     <td className="scms-td">
                       <p className="font-bold text-[var(--scms-text)]">{item.className}</p>
                       <p className="mt-0.5 text-[11px] text-[var(--scms-text-muted)]">
-                        {item.level ?? 'Tất cả trình độ'} · {item.durationMinutes} phút
+                        {getClassLevelLabel(item.level)} · {getClassTypeLabel(item.classType)} · {item.durationMinutes} phút
                       </p>
                     </td>
                     <td className="scms-td">
@@ -367,7 +367,8 @@ export function ClassesDirectoryPanel({
                     <td className="scms-td">
                       <p className="font-semibold text-[var(--scms-text)]">{item.facilityName ?? '—'}</p>
                       <p className="mt-0.5 text-[11px] text-[var(--scms-text-muted)]">
-                        {item.room ?? 'Toàn cơ sở'}
+                        {item.room ?? 'Chưa gán phòng'}
+                        {item.roomMaxCapacity ? ` (Tối đa ${item.roomMaxCapacity})` : ''}
                       </p>
                     </td>
                     <td className="scms-td whitespace-nowrap">

@@ -4,6 +4,7 @@ import { AlertBanner, Button, ModalDialog, SkeletonBlock, StatusBadge } from '@/
 import { ApiError } from '@/lib/apiClient';
 import { schedulingApi } from '../api/schedulingApi';
 import type { ClassDetail } from '../types/scheduling';
+import { getClassLevelLabel, getClassTypeLabel } from '../utils/levels';
 import { formatCenterDate, formatCenterTime } from '../utils/time';
 import { ApprovalStatusBadge, BookingStatusBadge, ClassLifecycleBadge } from './StatusBadges';
 
@@ -94,9 +95,12 @@ export function ClassDetailModal({ classId, onClose }: ClassDetailModalProps) {
                 approvalStatus={detail.approvalStatus}
                 scheduleTime={detail.scheduleTime}
               />
-              {detail.level ? (
-                <StatusBadge label={`Trình độ: ${detail.level}`} tone="violet" dot={false} />
-              ) : null}
+              <StatusBadge label={`Trình độ: ${getClassLevelLabel(detail.level)}`} tone="violet" dot={false} />
+              <StatusBadge
+                label={getClassTypeLabel(detail.classType)}
+                tone={detail.classType?.toLowerCase() === 'private' ? 'sky' : 'slate'}
+                dot={false}
+              />
             </div>
 
             <div className="grid gap-3 rounded-[var(--scms-radius-card)] border border-[var(--scms-border)] bg-[var(--scms-surface-alt)] p-4 sm:grid-cols-2">
@@ -124,6 +128,7 @@ export function ClassDetailModal({ classId, onClose }: ClassDetailModalProps) {
                   <p className="font-medium text-[var(--scms-text-muted)]">Cơ sở & Phòng tập</p>
                   <p className="mt-0.5 font-semibold text-[var(--scms-text)]">
                     {detail.facilityName ?? 'Chưa rõ cơ sở'} · {detail.room ?? 'Chưa phân phòng'}
+                    {detail.roomMaxCapacity ? ` (Sức chứa ${detail.roomMaxCapacity})` : ''}
                   </p>
                 </div>
               </div>

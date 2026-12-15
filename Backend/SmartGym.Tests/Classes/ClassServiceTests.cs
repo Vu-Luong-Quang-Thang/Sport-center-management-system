@@ -82,7 +82,7 @@ public sealed class ClassServiceTests
             Assert.Equal(preview.Sessions[i].StartAt.ToUniversalTime(), created[i].ScheduleTime);
             Assert.Equal("approved", created[i].ApprovalStatus);
             Assert.Equal("Studio A", created[i].Room);
-            Assert.Equal("Beginner", created[i].Level);
+            Assert.Equal("beginner", created[i].Level);
         }
 
         Assert.Contains(fixture.SideEffects.Audits, a => a.Action == "class.created");
@@ -108,7 +108,7 @@ public sealed class ClassServiceTests
         for (var i = 0; i < 10; i++)
             groupClass.ReserveSeat();
 
-        fixture.ReferenceReader.Rooms[roomId] = new RoomReference(roomId, "Studio nhỏ", 10);
+        fixture.ReferenceReader.Rooms[roomId] = new RoomReference(roomId, "Studio nhỏ", 10, fixture.FacilityId, true);
         fixture.Db.Classes.Add(groupClass);
         await fixture.Db.SaveChangesAsync();
 
@@ -388,7 +388,7 @@ public sealed class ClassServiceTests
         Assert.Equal("Evening Yoga Plus", updated.ClassName);
         Assert.Equal(newStartUtc, updated.ScheduleTime);
         Assert.Equal("Studio B", updated.Room);
-        Assert.Equal("Intermediate", updated.Level);
+        Assert.Equal("intermediate", updated.Level);
         Assert.Contains(fixture.SideEffects.Notifications, n => n.UserId == member1 && n.Message.Contains("Đổi phòng rộng hơn") && n.Message.Contains("19:00 ngày 08/01/2027"));
         Assert.Contains(fixture.SideEffects.Notifications, n => n.UserId == member2);
         Assert.Contains(fixture.SideEffects.Notifications, n => n.UserId == member3);
@@ -604,6 +604,590 @@ public sealed class ClassServiceTests
         Assert.Equal(proposal1.Id, approved[0].Id);
     }
 
+    [Fact]
+    public async Task CreateClassesAsync_RejectsCapacityExceedingRoomMaxCapacity()
+    {
+        var fixture = CreateFixture(RoleNames.CenterManager);
+        var roomId = Guid.NewGuid();
+        fixture.ReferenceReader.Rooms[roomId] = new RoomReference(roomId, "Phòng nhỏ 10", 10, fixture.FacilityId, true);
+
+        var ex = await Assert.ThrowsAsync<ValidationException>(() => fixture.Service.CreateClassesAsync(new CreateClassRequest
+        {
+            SportId = fixture.YogaSportId,
+            FacilityId = fixture.FacilityId,
+            CoachId = fixture.Coach1Id,
+            RoomId = roomId,
+            ClassName = "Yoga Quá Sức Chứa",
+            StartDate = new DateOnly(2027, 1, 20),
+            StartTime = new TimeOnly(8, 0),
+            DurationMinutes = 60,
+            Capacity = 15,
+            Level = "beginner"
+        }));
+
+        Assert.Contains("vượt quá sức chứa tối đa", ex.Message);
+
+        var created = await fixture.Service.CreateClassesAsync(new CreateClassRequest
+        {
+            SportId = fixture.YogaSportId,
+            FacilityId = fixture.FacilityId,
+            CoachId = fixture.Coach1Id,
+            RoomId = roomId,
+            ClassName = "Yoga Vừa Phòng",
+            StartDate = new DateOnly(2027, 1, 20),
+            StartTime = new TimeOnly(8, 0),
+            DurationMinutes = 60,
+            Capacity = 10,
+            Level = "beginner"
+        });
+
+        var row = Assert.Single(created);
+        Assert.Equal(roomId, row.RoomId);
+        Assert.Equal(10, row.Capacity);
+        Assert.Equal(10, row.RoomMaxCapacity);
+    }
+
+    [Fact]
+    public async Task CreateClassesAsync_ValidatesRoomFacilityActiveAndSportCompatibility()
+    {
+        var fixture = CreateFixture(RoleNames.CenterManager);
+        var otherFacilityRoomId = Guid.NewGuid();
+        var inactiveRoomId = Guid.NewGuid();
+        var boxingRoomId = Guid.NewGuid();
+        var multiPurposeRoomId = Guid.NewGuid();
+
+        fixture.ReferenceReader.Rooms[otherFacilityRoomId] = new RoomReference(
+            otherFacilityRoomId, "Phòng cơ sở khác", 20, Guid.NewGuid(), true);
+        fixture.ReferenceReader.Rooms[inactiveRoomId] = new RoomReference(
+            inactiveRoomId, "Phòng bảo trì", 20, fixture.FacilityId, false);
+        fixture.ReferenceReader.Rooms[boxingRoomId] = new RoomReference(
+            boxingRoomId, "Sàn Boxing", 20, fixture.FacilityId, true, fixture.BoxingSportId, [fixture.BoxingSportId]);
+        fixture.ReferenceReader.Rooms[multiPurposeRoomId] = new RoomReference(
+            multiPurposeRoomId, "Studio Đa Năng", 20, fixture.FacilityId, true, null, null);
+
+        var baseRequest = new CreateClassRequest
+        {
+            SportId = fixture.YogaSportId,
+            FacilityId = fixture.FacilityId,
+            CoachId = fixture.Coach1Id,
+            ClassName = "Kiểm tra phòng",
+            StartDate = new DateOnly(2027, 1, 21),
+            StartTime = new TimeOnly(9, 0),
+            DurationMinutes = 60,
+            Capacity = 12
+        };
+
+        await Assert.ThrowsAsync<ValidationException>(() =>
+            fixture.Service.CreateClassesAsync(baseRequest with { RoomId = otherFacilityRoomId }));
+
+        await Assert.ThrowsAsync<ConflictException>(() =>
+            fixture.Service.CreateClassesAsync(baseRequest with { RoomId = inactiveRoomId }));
+
+        await Assert.ThrowsAsync<ValidationException>(() =>
+            fixture.Service.CreateClassesAsync(baseRequest with { RoomId = boxingRoomId }));
+
+        var created = await fixture.Service.CreateClassesAsync(baseRequest with { RoomId = multiPurposeRoomId });
+        Assert.Equal("Studio Đa Năng", Assert.Single(created).Room);
+    }
+
+    [Fact]
+    public async Task CreateClassesAsync_ValidatesFacilitySportAndCoachFacility()
+    {
+        var fixture = CreateFixture(RoleNames.CenterManager);
+        var unofferedSportId = Guid.NewGuid();
+        fixture.ReferenceReader.Sports[unofferedSportId] = new SportReference(unofferedSportId, "Pilates", true);
+        fixture.ReferenceReader.Specializations.Add((fixture.Coach1Id, unofferedSportId));
+
+        await Assert.ThrowsAsync<ValidationException>(() => fixture.Service.CreateClassesAsync(new CreateClassRequest
+        {
+            SportId = unofferedSportId,
+            FacilityId = fixture.FacilityId,
+            CoachId = fixture.Coach1Id,
+            ClassName = "Pilates Not At Facility",
+            StartDate = new DateOnly(2027, 1, 22),
+            StartTime = new TimeOnly(9, 0),
+            DurationMinutes = 60,
+            Capacity = 10
+        }));
+
+        var otherFacilityCoachId = Guid.NewGuid();
+        fixture.ReferenceReader.Coaches[otherFacilityCoachId] = new CoachReference(
+            otherFacilityCoachId, Guid.NewGuid(), "Coach Cơ Sở B", true, Guid.NewGuid());
+        fixture.ReferenceReader.Specializations.Add((otherFacilityCoachId, fixture.YogaSportId));
+
+        await Assert.ThrowsAsync<ValidationException>(() => fixture.Service.CreateClassesAsync(new CreateClassRequest
+        {
+            SportId = fixture.YogaSportId,
+            FacilityId = fixture.FacilityId,
+            CoachId = otherFacilityCoachId,
+            ClassName = "Wrong Facility Coach",
+            StartDate = new DateOnly(2027, 1, 22),
+            StartTime = new TimeOnly(10, 0),
+            DurationMinutes = 60,
+            Capacity = 10
+        }));
+    }
+
+    [Fact]
+    public async Task ProposeClassesAsync_LocksCoachToAssignedFacility()
+    {
+        var fixture = CreateFixture(RoleNames.Coach, Guid.NewGuid());
+        var unassignedCoachId = Guid.NewGuid();
+        var unassignedUserId = fixture.CurrentUser.UserId!.Value;
+        fixture.ReferenceReader.Coaches[unassignedCoachId] = new CoachReference(
+            unassignedCoachId, unassignedUserId, "Coach Chưa Gán", true, null);
+        fixture.ReferenceReader.Specializations.Add((unassignedCoachId, fixture.YogaSportId));
+
+        await Assert.ThrowsAsync<ConflictException>(() => fixture.Service.ProposeClassesAsync(new CreateClassProposalRequest
+        {
+            SportId = fixture.YogaSportId,
+            FacilityId = fixture.FacilityId,
+            ClassName = "Unassigned Coach Proposal",
+            StartDate = new DateOnly(2027, 1, 23),
+            StartTime = new TimeOnly(9, 0),
+            DurationMinutes = 60,
+            Capacity = 10
+        }));
+
+        fixture.RegisterCoachUser(fixture.Coach1UserId, fixture.Coach1Id);
+        fixture.CurrentUser.Set(fixture.Coach1UserId, RoleNames.Coach);
+
+        await Assert.ThrowsAsync<ForbiddenException>(() => fixture.Service.ProposeClassesAsync(new CreateClassProposalRequest
+        {
+            SportId = fixture.YogaSportId,
+            FacilityId = Guid.NewGuid(),
+            ClassName = "Wrong Facility Proposal",
+            StartDate = new DateOnly(2027, 1, 23),
+            StartTime = new TimeOnly(9, 0),
+            DurationMinutes = 60,
+            Capacity = 10
+        }));
+
+        var created = await fixture.Service.ProposeClassesAsync(new CreateClassProposalRequest
+        {
+            SportId = fixture.YogaSportId,
+            FacilityId = Guid.Empty,
+            ClassName = "Default Assigned Facility Proposal",
+            StartDate = new DateOnly(2027, 1, 23),
+            StartTime = new TimeOnly(9, 0),
+            DurationMinutes = 60,
+            Capacity = 10
+        });
+
+        Assert.Equal(fixture.FacilityId, Assert.Single(created).FacilityId);
+    }
+
+    [Fact]
+    public async Task CreateClassesAsync_EnforcesCanonicalLevelAndPrivateClassRules()
+    {
+        var fixture = CreateFixture(RoleNames.CenterManager);
+        var boxingPrivateSportId = Guid.NewGuid();
+        fixture.ReferenceReader.Sports[boxingPrivateSportId] = new SportReference(
+            boxingPrivateSportId, "Boxing 1-1", true, SupportsPrivateClass: true, RequiresPrivateClass: true);
+        fixture.ReferenceReader.FacilitySports.Add((fixture.FacilityId, boxingPrivateSportId));
+        fixture.ReferenceReader.Specializations.Add((fixture.Coach1Id, boxingPrivateSportId));
+
+        await Assert.ThrowsAsync<ValidationException>(() => fixture.Service.CreateClassesAsync(new CreateClassRequest
+        {
+            SportId = fixture.YogaSportId,
+            FacilityId = fixture.FacilityId,
+            CoachId = fixture.Coach1Id,
+            ClassName = "Bad Level",
+            StartDate = new DateOnly(2027, 1, 24),
+            StartTime = new TimeOnly(8, 0),
+            DurationMinutes = 60,
+            Capacity = 10,
+            Level = "Siêu nhân"
+        }));
+
+        var legacyCreated = await fixture.Service.CreateClassesAsync(new CreateClassRequest
+        {
+            SportId = fixture.YogaSportId,
+            FacilityId = fixture.FacilityId,
+            CoachId = fixture.Coach1Id,
+            ClassName = "Legacy Vietnamese Level",
+            StartDate = new DateOnly(2027, 1, 24),
+            StartTime = new TimeOnly(10, 0),
+            DurationMinutes = 60,
+            Capacity = 10,
+            Level = "Cơ bản"
+        });
+        Assert.Equal("beginner", Assert.Single(legacyCreated).Level);
+
+        await Assert.ThrowsAsync<ValidationException>(() => fixture.Service.CreateClassesAsync(new CreateClassRequest
+        {
+            SportId = boxingPrivateSportId,
+            FacilityId = fixture.FacilityId,
+            CoachId = fixture.Coach1Id,
+            ClassName = "Requires Private Not Group",
+            ClassType = ClassTypes.Group,
+            StartDate = new DateOnly(2027, 1, 25),
+            StartTime = new TimeOnly(8, 0),
+            DurationMinutes = 60,
+            Capacity = 3
+        }));
+
+        await Assert.ThrowsAsync<ValidationException>(() => fixture.Service.CreateClassesAsync(new CreateClassRequest
+        {
+            SportId = boxingPrivateSportId,
+            FacilityId = fixture.FacilityId,
+            CoachId = fixture.Coach1Id,
+            ClassName = "Private Over 4",
+            ClassType = ClassTypes.Private,
+            StartDate = new DateOnly(2027, 1, 25),
+            StartTime = new TimeOnly(9, 0),
+            DurationMinutes = 60,
+            Capacity = 5
+        }));
+
+        await Assert.ThrowsAsync<ValidationException>(() => fixture.Service.CreateClassesAsync(new CreateClassRequest
+        {
+            SportId = fixture.YogaSportId,
+            FacilityId = fixture.FacilityId,
+            CoachId = fixture.Coach1Id,
+            ClassName = "Yoga Does Not Support Private",
+            ClassType = ClassTypes.Private,
+            StartDate = new DateOnly(2027, 1, 25),
+            StartTime = new TimeOnly(10, 0),
+            DurationMinutes = 60,
+            Capacity = 2
+        }));
+
+        var privateCreated = await fixture.Service.CreateClassesAsync(new CreateClassRequest
+        {
+            SportId = boxingPrivateSportId,
+            FacilityId = fixture.FacilityId,
+            CoachId = fixture.Coach1Id,
+            ClassName = "Boxing Private 1-1",
+            ClassType = ClassTypes.Private,
+            StartDate = new DateOnly(2027, 1, 25),
+            StartTime = new TimeOnly(11, 0),
+            DurationMinutes = 60,
+            Capacity = 4,
+            Level = "All Levels"
+        });
+        var item = Assert.Single(privateCreated);
+        Assert.Equal(ClassTypes.Private, item.ClassType);
+        Assert.Equal("all_levels", item.Level);
+    }
+
+    [Fact]
+    public async Task PreviewScheduleAsync_ReturnsAllConflictingSessions_AndCreateThrowsConflictWithDetails()
+    {
+        var fixture = CreateFixture(RoleNames.CenterManager);
+        var room1Id = Guid.NewGuid();
+        var room2Id = Guid.NewGuid();
+        fixture.ReferenceReader.Rooms[room1Id] = new RoomReference(room1Id, "Studio 1", 20, fixture.FacilityId, true);
+        fixture.ReferenceReader.Rooms[room2Id] = new RoomReference(room2Id, "Studio 2", 20, fixture.FacilityId, true);
+
+        // Existing room overlap on Session #1: Mon 2027-02-01 08:00-09:00 VN
+        fixture.Db.Classes.Add(GroupClass.CreateScheduled(
+            fixture.YogaSportId,
+            fixture.Coach2Id,
+            fixture.FacilityId,
+            "Lớp Phòng Đã Đặt",
+            new DateTimeOffset(2027, 2, 1, 8, 0, 0, TimeSpan.FromHours(7)).ToUniversalTime(),
+            60,
+            15,
+            "approved",
+            room: "Studio 1",
+            roomId: room1Id));
+
+        // Existing coach overlap on Session #3: Mon 2027-02-08 08:30-09:30 VN
+        fixture.Db.Classes.Add(GroupClass.CreateScheduled(
+            fixture.YogaSportId,
+            fixture.Coach1Id,
+            fixture.FacilityId,
+            "Lớp HLV Trùng Lịch",
+            new DateTimeOffset(2027, 2, 8, 8, 30, 0, TimeSpan.FromHours(7)).ToUniversalTime(),
+            60,
+            15,
+            "approved",
+            room: "Studio 2",
+            roomId: room2Id));
+        await fixture.Db.SaveChangesAsync();
+
+        var preview = await fixture.Service.PreviewScheduleAsync(new SchedulePreviewRequest
+        {
+            FacilityId = fixture.FacilityId,
+            RoomId = room1Id,
+            CoachId = fixture.Coach1Id,
+            ScheduleType = "RECURRING",
+            StartDate = new DateOnly(2027, 2, 1),
+            StartTime = new TimeOnly(8, 0),
+            DurationMinutes = 60,
+            DaysOfWeek = [DayOfWeek.Monday, DayOfWeek.Thursday],
+            EndMode = ScheduleEndModes.ByWeeks,
+            Weeks = 2
+        });
+
+        Assert.True(preview.IsValid);
+        Assert.True(preview.HasConflicts);
+        Assert.Equal(2, preview.ConflictCount);
+        Assert.NotNull(preview.Conflicts);
+        Assert.Contains(preview.Conflicts, c => c.SessionNumber == 1 && c.ConflictType == "room");
+        Assert.Contains(preview.Conflicts, c => c.SessionNumber == 3 && c.ConflictType == "coach");
+        Assert.True(preview.Sessions[0].HasConflict);
+        Assert.False(preview.Sessions[1].HasConflict);
+        Assert.True(preview.Sessions[2].HasConflict);
+        Assert.False(preview.Sessions[3].HasConflict);
+
+        var conflictEx = await Assert.ThrowsAsync<ConflictException>(() => fixture.Service.CreateClassesAsync(new CreateClassRequest
+        {
+            SportId = fixture.YogaSportId,
+            FacilityId = fixture.FacilityId,
+            CoachId = fixture.Coach1Id,
+            RoomId = room1Id,
+            ClassName = "Yoga Lặp Bị Trùng",
+            ScheduleType = "RECURRING",
+            StartDate = new DateOnly(2027, 2, 1),
+            StartTime = new TimeOnly(8, 0),
+            DurationMinutes = 60,
+            Capacity = 15,
+            DaysOfWeek = [DayOfWeek.Monday, DayOfWeek.Thursday],
+            EndMode = ScheduleEndModes.ByWeeks,
+            Weeks = 2
+        }));
+
+        Assert.NotNull(conflictEx.Conflicts);
+        Assert.Equal(2, conflictEx.Conflicts.Count);
+    }
+
+    [Fact]
+    public async Task GetRoomAvailabilityAsync_ComputesBusyAndFreeSlots_AndBlocksOtherFacilityCoach()
+    {
+        var fixture = CreateFixture(RoleNames.CenterManager);
+        var room1Id = Guid.NewGuid();
+        var room2Id = Guid.NewGuid();
+        fixture.ReferenceReader.Rooms[room1Id] = new RoomReference(room1Id, "Studio Timeline", 12, fixture.FacilityId, true);
+        fixture.ReferenceReader.Rooms[room2Id] = new RoomReference(room2Id, "Studio Phụ", 12, fixture.FacilityId, true);
+
+        var vnOffset = TimeSpan.FromHours(7);
+        var targetDate = new DateOnly(2027, 2, 15);
+        fixture.Db.Classes.AddRange(
+            GroupClass.CreateScheduled(
+                fixture.YogaSportId,
+                fixture.Coach2Id,
+                fixture.FacilityId,
+                "Sáng 08h",
+                new DateTimeOffset(targetDate.ToDateTime(new TimeOnly(8, 0)), vnOffset).ToUniversalTime(),
+                60,
+                10,
+                "approved",
+                room: "Studio Timeline",
+                roomId: room1Id),
+            GroupClass.CreateScheduled(
+                fixture.YogaSportId,
+                fixture.Coach1Id,
+                fixture.FacilityId,
+                "HLV bận phòng khác",
+                new DateTimeOffset(targetDate.ToDateTime(new TimeOnly(10, 0)), vnOffset).ToUniversalTime(),
+                60,
+                10,
+                "approved",
+                room: "Studio Phụ",
+                roomId: room2Id),
+            GroupClass.CreateScheduled(
+                fixture.YogaSportId,
+                fixture.Coach2Id,
+                fixture.FacilityId,
+                "Đề xuất chiều",
+                new DateTimeOffset(targetDate.ToDateTime(new TimeOnly(14, 0)), vnOffset).ToUniversalTime(),
+                90,
+                10,
+                "pending",
+                room: "Studio Timeline",
+                roomId: room1Id));
+        await fixture.Db.SaveChangesAsync();
+
+        var availability = await fixture.Service.GetRoomAvailabilityAsync(
+            fixture.FacilityId,
+            room1Id,
+            targetDate,
+            fixture.Coach1Id);
+
+        Assert.Equal(3, availability.BusySlots.Count);
+        Assert.Equal("room", availability.BusySlots[0].ConflictSource);
+        Assert.Equal("coach", availability.BusySlots[1].ConflictSource);
+        Assert.Equal("pending", availability.BusySlots[2].ApprovalStatus);
+
+        Assert.Equal(4, availability.FreeSlots.Count);
+        Assert.Equal(("06:00", "08:00", 120), (availability.FreeSlots[0].StartTime, availability.FreeSlots[0].EndTime, availability.FreeSlots[0].DurationMinutes));
+        Assert.Equal(("09:00", "10:00", 60), (availability.FreeSlots[1].StartTime, availability.FreeSlots[1].EndTime, availability.FreeSlots[1].DurationMinutes));
+        Assert.Equal(("11:00", "14:00", 180), (availability.FreeSlots[2].StartTime, availability.FreeSlots[2].EndTime, availability.FreeSlots[2].DurationMinutes));
+        Assert.Equal(("15:30", "22:00", 390), (availability.FreeSlots[3].StartTime, availability.FreeSlots[3].EndTime, availability.FreeSlots[3].DurationMinutes));
+
+        var otherCoachId = Guid.NewGuid();
+        var otherCoachUserId = Guid.NewGuid();
+        fixture.ReferenceReader.Coaches[otherCoachId] = new CoachReference(
+            otherCoachId, otherCoachUserId, "Coach Khác Cơ Sở", true, Guid.NewGuid());
+        fixture.CurrentUser.Set(otherCoachUserId, RoleNames.Coach);
+
+        await Assert.ThrowsAsync<ForbiddenException>(() =>
+            fixture.Service.GetRoomAvailabilityAsync(fixture.FacilityId, room1Id, targetDate));
+    }
+
+    [Fact]
+    public async Task CreateClassesAsync_ByEndDateAndBySessions_PersistsSeriesIdAndSessionNumbers()
+    {
+        var fixture = CreateFixture(RoleNames.CenterManager);
+        var roomId = Guid.NewGuid();
+        fixture.ReferenceReader.Rooms[roomId] = new RoomReference(roomId, "Studio Series", 20, fixture.FacilityId, true);
+
+        var bySessions = await fixture.Service.CreateClassesAsync(new CreateClassRequest
+        {
+            SportId = fixture.YogaSportId,
+            FacilityId = fixture.FacilityId,
+            CoachId = fixture.Coach1Id,
+            RoomId = roomId,
+            ClassType = ClassTypes.Group,
+            ClassName = "Yoga 3 Buổi",
+            ScheduleType = "RECURRING",
+            StartDate = new DateOnly(2027, 3, 1),
+            StartTime = new TimeOnly(8, 0),
+            DurationMinutes = 60,
+            Capacity = 15,
+            DaysOfWeek = [DayOfWeek.Monday, DayOfWeek.Thursday],
+            EndMode = ScheduleEndModes.BySessions,
+            TotalSessions = 3
+        });
+
+        Assert.Equal(3, bySessions.Count);
+        Assert.NotNull(bySessions[0].SeriesId);
+        Assert.All(bySessions, c =>
+        {
+            Assert.Equal(bySessions[0].SeriesId, c.SeriesId);
+            Assert.Equal(roomId, c.RoomId);
+            Assert.Equal(ClassTypes.Group, c.ClassType);
+        });
+        Assert.Equal([1, 2, 3], bySessions.Select(c => c.SessionNumber).ToArray());
+
+        var byEndDate = await fixture.Service.CreateClassesAsync(new CreateClassRequest
+        {
+            SportId = fixture.YogaSportId,
+            FacilityId = fixture.FacilityId,
+            CoachId = fixture.Coach2Id,
+            RoomId = roomId,
+            ClassType = ClassTypes.Group,
+            ClassName = "Yoga Đến Ngày",
+            ScheduleType = "RECURRING",
+            StartDate = new DateOnly(2027, 4, 5),
+            StartTime = new TimeOnly(10, 0),
+            DurationMinutes = 60,
+            Capacity = 15,
+            DaysOfWeek = [DayOfWeek.Monday],
+            EndMode = ScheduleEndModes.ByEndDate,
+            EndDate = new DateOnly(2027, 4, 12)
+        });
+
+        Assert.Equal(2, byEndDate.Count);
+        Assert.NotNull(byEndDate[0].SeriesId);
+        Assert.Equal([1, 2], byEndDate.Select(c => c.SessionNumber).ToArray());
+    }
+
+    [Fact]
+    public async Task UpdateClassAsync_ClearsRoomIdWhenRemoved()
+    {
+        var fixture = CreateFixture(RoleNames.CenterManager);
+        var roomId = Guid.NewGuid();
+        fixture.ReferenceReader.Rooms[roomId] = new RoomReference(roomId, "Studio Cũ", 15, fixture.FacilityId, true);
+
+        var created = (await fixture.Service.CreateClassesAsync(new CreateClassRequest
+        {
+            SportId = fixture.YogaSportId,
+            FacilityId = fixture.FacilityId,
+            CoachId = fixture.Coach1Id,
+            RoomId = roomId,
+            ClassName = "Yoga Có Phòng",
+            StartDate = new DateOnly(2027, 4, 15),
+            StartTime = new TimeOnly(9, 0),
+            DurationMinutes = 60,
+            Capacity = 12
+        })).Single();
+        Assert.Equal(roomId, created.RoomId);
+
+        var updated = await fixture.Service.UpdateClassAsync(created.Id, new UpdateClassRequest
+        {
+            SportId = fixture.YogaSportId,
+            FacilityId = fixture.FacilityId,
+            CoachId = fixture.Coach1Id,
+            RoomId = null,
+            ClassName = "Yoga Đổi Phòng Tự Do",
+            ScheduleTime = created.ScheduleTime,
+            DurationMinutes = 60,
+            Capacity = 12,
+            Room = "Sân Ngoài Trời"
+        });
+
+        Assert.Null(updated.RoomId);
+        Assert.Equal("Sân Ngoài Trời", updated.Room);
+        var entity = await fixture.Db.Classes.AsNoTracking().SingleAsync(c => c.Id == created.Id);
+        Assert.Null(entity.RoomId);
+        Assert.Equal("Sân Ngoài Trời", entity.Room);
+    }
+
+    [Fact]
+    public async Task CoachRbac_BlocksPreviewAndAvailabilityForOtherCoachOrFacility()
+    {
+        var fixture = CreateFixture(RoleNames.Coach, Guid.NewGuid());
+        fixture.RegisterCoachUser(fixture.CurrentUser.UserId!.Value, fixture.Coach1Id);
+
+        var roomId = Guid.NewGuid();
+        var otherFacilityId = Guid.NewGuid();
+        var otherFacilityRoomId = Guid.NewGuid();
+        fixture.ReferenceReader.Facilities[otherFacilityId] = new FacilityReference(otherFacilityId, "Center B", true);
+        fixture.ReferenceReader.Rooms[roomId] = new RoomReference(roomId, "Studio A", 15, fixture.FacilityId, true);
+        fixture.ReferenceReader.Rooms[otherFacilityRoomId] = new RoomReference(otherFacilityRoomId, "Studio B", 15, otherFacilityId, true);
+
+        await Assert.ThrowsAsync<ForbiddenException>(() =>
+            fixture.Service.GetRoomAvailabilityAsync(fixture.FacilityId, roomId, new DateOnly(2027, 4, 20), fixture.Coach2Id));
+
+        await Assert.ThrowsAsync<ForbiddenException>(() =>
+            fixture.Service.PreviewScheduleAsync(new SchedulePreviewRequest
+            {
+                FacilityId = fixture.FacilityId,
+                RoomId = roomId,
+                CoachId = fixture.Coach2Id,
+                ScheduleType = "ONE_TIME",
+                StartDate = new DateOnly(2027, 4, 20),
+                StartTime = new TimeOnly(9, 0),
+                DurationMinutes = 60
+            }));
+
+        await Assert.ThrowsAsync<ForbiddenException>(() =>
+            fixture.Service.PreviewScheduleAsync(new SchedulePreviewRequest
+            {
+                FacilityId = otherFacilityId,
+                ScheduleType = "ONE_TIME",
+                StartDate = new DateOnly(2027, 4, 20),
+                StartTime = new TimeOnly(9, 0),
+                DurationMinutes = 60
+            }));
+
+        await Assert.ThrowsAsync<ForbiddenException>(() =>
+            fixture.Service.PreviewScheduleAsync(new SchedulePreviewRequest
+            {
+                RoomId = otherFacilityRoomId,
+                ScheduleType = "ONE_TIME",
+                StartDate = new DateOnly(2027, 4, 20),
+                StartTime = new TimeOnly(9, 0),
+                DurationMinutes = 60
+            }));
+    }
+
+    [Fact]
+    public void TrainingLevels_Normalize_ReturnsCanonicalKeyForVietnameseAndLegacyLabels()
+    {
+        Assert.Equal(TrainingLevels.Beginner, TrainingLevels.Normalize("Cơ bản"));
+        Assert.Equal(TrainingLevels.Intermediate, TrainingLevels.Normalize("Trung cấp"));
+        Assert.Equal(TrainingLevels.Advanced, TrainingLevels.Normalize("Nâng cao"));
+        Assert.Equal(TrainingLevels.AllLevels, TrainingLevels.Normalize("All Levels"));
+        Assert.Equal(TrainingLevels.AllLevels, TrainingLevels.Normalize("Mọi trình độ"));
+        Assert.Equal("pro_max", TrainingLevels.Normalize(" pro_max "));
+        Assert.False(TrainingLevels.IsSupported("pro_max"));
+        Assert.Null(TrainingLevels.Normalize("   "));
+    }
+
     private static TestFixture CreateFixture(string role, Guid? userId = null) => new(role, userId ?? Guid.NewGuid());
 
     private sealed class TestFixture
@@ -642,9 +1226,14 @@ public sealed class ClassServiceTests
             ReferenceReader.Facilities[FacilityId] = new FacilityReference(FacilityId, "Center A", true);
             ReferenceReader.Facilities[InactiveFacilityId] = new FacilityReference(InactiveFacilityId, "Closed Center", false);
 
-            ReferenceReader.Coaches[Coach1Id] = new CoachReference(Coach1Id, Coach1UserId, "Coach An", true);
-            ReferenceReader.Coaches[Coach2Id] = new CoachReference(Coach2Id, Coach2UserId, "Coach Binh", true);
-            ReferenceReader.Coaches[InactiveCoachId] = new CoachReference(InactiveCoachId, Guid.NewGuid(), "Coach Inactive", false);
+            ReferenceReader.Coaches[Coach1Id] = new CoachReference(Coach1Id, Coach1UserId, "Coach An", true, FacilityId);
+            ReferenceReader.Coaches[Coach2Id] = new CoachReference(Coach2Id, Coach2UserId, "Coach Binh", true, FacilityId);
+            ReferenceReader.Coaches[InactiveCoachId] = new CoachReference(InactiveCoachId, Guid.NewGuid(), "Coach Inactive", false, FacilityId);
+
+            ReferenceReader.FacilitySports.Add((FacilityId, YogaSportId));
+            ReferenceReader.FacilitySports.Add((FacilityId, BoxingSportId));
+            ReferenceReader.FacilitySports.Add((FacilityId, InactiveSportId));
+            ReferenceReader.FacilitySports.Add((InactiveFacilityId, YogaSportId));
 
             ReferenceReader.Specializations.Add((Coach1Id, YogaSportId));
             ReferenceReader.Specializations.Add((Coach2Id, YogaSportId));
@@ -693,6 +1282,7 @@ public sealed class ClassServiceTests
         public Dictionary<Guid, FacilityReference> Facilities { get; } = [];
         public Dictionary<Guid, CoachReference> Coaches { get; } = [];
         public Dictionary<Guid, RoomReference> Rooms { get; } = [];
+        public HashSet<(Guid FacilityId, Guid SportId)> FacilitySports { get; } = [];
         public HashSet<(Guid CoachId, Guid SportId)> Specializations { get; } = [];
         public Dictionary<Guid, IReadOnlyList<EnrolledMemberSummary>> EnrolledMembersByClass { get; } = [];
 
@@ -707,6 +1297,12 @@ public sealed class ClassServiceTests
 
         public Task<CoachReference?> GetCoachByUserIdAsync(Guid userId, CancellationToken cancellationToken = default) =>
             Task.FromResult(Coaches.Values.FirstOrDefault(c => c.UserId == userId));
+
+        public Task<RoomReference?> GetRoomAsync(Guid roomId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(Rooms.GetValueOrDefault(roomId));
+
+        public Task<bool> IsSportOfferedAtFacilityAsync(Guid facilityId, Guid sportId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(FacilitySports.Contains((facilityId, sportId)));
 
         public Task<bool> HasCoachSportSpecializationAsync(Guid coachId, Guid sportId, CancellationToken cancellationToken = default) =>
             Task.FromResult(Specializations.Contains((coachId, sportId)));

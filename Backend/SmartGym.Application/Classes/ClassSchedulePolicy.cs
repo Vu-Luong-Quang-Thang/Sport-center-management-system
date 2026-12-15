@@ -6,6 +6,9 @@ public sealed class ClassSchedulePolicy
     public const int MaxDurationMinutes = 180;
     public const int MinWeeks = 1;
     public const int MaxWeeks = 24;
+    public const int MaxSpanDays = 180;
+    public const int MinSessions = 1;
+    public const int MaxSessions = 72;
 
     private static readonly TimeSpan VietnamOffset = TimeSpan.FromHours(7);
     private static readonly TimeOnly OpeningTime = new(6, 0);
@@ -130,15 +133,35 @@ public sealed class ClassSchedulePolicy
         if (request.DaysOfWeek == null || request.DaysOfWeek.Count == 0)
             errors.Add("days_of_week là bắt buộc cho lịch RECURRING.");
 
-        if (!request.Weeks.HasValue)
-            errors.Add("weeks là bắt buộc cho lịch RECURRING.");
-        else if (request.Weeks is < MinWeeks or > MaxWeeks)
-            errors.Add("weeks phải trong khoảng 1 đến 24.");
-
-        if (!string.IsNullOrWhiteSpace(request.EndMode) &&
-            !string.Equals(request.EndMode, "BY_WEEKS", StringComparison.OrdinalIgnoreCase))
+        var endMode = ResolveEndMode(request);
+        switch (endMode)
         {
-            errors.Add("Hệ thống chỉ hỗ trợ sinh lịch theo tuần (BY_WEEKS).");
+            case ScheduleEndModes.ByWeeks:
+                if (!request.Weeks.HasValue)
+                    errors.Add("weeks là bắt buộc cho lịch RECURRING theo tuần.");
+                else if (request.Weeks is < MinWeeks or > MaxWeeks)
+                    errors.Add("weeks phải trong khoảng 1 đến 24.");
+                break;
+
+            case ScheduleEndModes.ByEndDate:
+                if (!request.EndDate.HasValue)
+                    errors.Add("end_date là bắt buộc khi chọn kết thúc theo ngày.");
+                else if (request.EndDate.Value < request.StartDate)
+                    errors.Add("end_date không được nhỏ hơn start_date.");
+                else if (request.EndDate.Value.DayNumber - request.StartDate.DayNumber > MaxSpanDays)
+                    errors.Add($"Khoảng ngày lặp không được vượt quá {MaxSpanDays} ngày.");
+                break;
+
+            case ScheduleEndModes.BySessions:
+                if (!request.TotalSessions.HasValue)
+                    errors.Add("total_sessions là bắt buộc khi chọn kết thúc theo tổng số buổi.");
+                else if (request.TotalSessions is < MinSessions or > MaxSessions)
+                    errors.Add($"total_sessions phải trong khoảng {MinSessions} đến {MaxSessions}.");
+                break;
+
+            default:
+                errors.Add("end_mode chỉ hỗ trợ BY_WEEKS, BY_END_DATE hoặc BY_SESSIONS.");
+                break;
         }
 
         return errors;
@@ -149,15 +172,57 @@ public sealed class ClassSchedulePolicy
         HashSet<DayOfWeek> selectedDays)
     {
         var result = new List<ScheduledSessionPreview>();
-        var finalDate = request.StartDate.AddDays(request.Weeks!.Value * 7 - 1);
+        var endMode = ResolveEndMode(request);
 
-        for (var date = request.StartDate; date <= finalDate; date = date.AddDays(1))
+        switch (endMode)
         {
-            if (selectedDays.Contains(date.DayOfWeek))
-                result.Add(CreateSession(result.Count + 1, date, request.StartTime, request.DurationMinutes));
+            case ScheduleEndModes.ByWeeks:
+            {
+                var finalDate = request.StartDate.AddDays(request.Weeks!.Value * 7 - 1);
+                for (var date = request.StartDate; date <= finalDate; date = date.AddDays(1))
+                {
+                    if (selectedDays.Contains(date.DayOfWeek))
+                        result.Add(CreateSession(result.Count + 1, date, request.StartTime, request.DurationMinutes));
+                }
+                break;
+            }
+
+            case ScheduleEndModes.ByEndDate:
+            {
+                var finalDate = request.EndDate!.Value;
+                for (var date = request.StartDate; date <= finalDate; date = date.AddDays(1))
+                {
+                    if (selectedDays.Contains(date.DayOfWeek))
+                        result.Add(CreateSession(result.Count + 1, date, request.StartTime, request.DurationMinutes));
+                }
+                break;
+            }
+
+            case ScheduleEndModes.BySessions:
+            {
+                var targetSessions = request.TotalSessions!.Value;
+                var maxSearchDate = request.StartDate.AddDays(MaxSessions * 7);
+                for (var date = request.StartDate; date <= maxSearchDate && result.Count < targetSessions; date = date.AddDays(1))
+                {
+                    if (selectedDays.Contains(date.DayOfWeek))
+                        result.Add(CreateSession(result.Count + 1, date, request.StartTime, request.DurationMinutes));
+                }
+                break;
+            }
         }
 
         return result;
+    }
+
+    public static string ResolveEndMode(SchedulePreviewRequest request)
+    {
+        if (!string.IsNullOrWhiteSpace(request.EndMode))
+            return request.EndMode.Trim().ToUpperInvariant();
+        if (request.EndDate.HasValue)
+            return ScheduleEndModes.ByEndDate;
+        if (request.TotalSessions.HasValue)
+            return ScheduleEndModes.BySessions;
+        return ScheduleEndModes.ByWeeks;
     }
 
     private static ScheduledSessionPreview CreateSession(

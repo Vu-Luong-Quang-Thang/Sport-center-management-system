@@ -37,7 +37,7 @@ public sealed partial class GroupClass
 
         var normalizedName = NormalizeRequiredText(className, "Class name", 200);
         var normalizedApproval = NormalizeApprovalStatus(approvalStatus);
-        var normalizedLevel = NormalizeOptionalText(level, "Level", 50);
+        var normalizedLevel = NormalizeClassLevel(level);
         var normalizedRoom = NormalizeOptionalText(room, "Room", 100);
         var normalizedClassType = NormalizeClassType(classType);
 
@@ -127,10 +127,9 @@ public sealed partial class GroupClass
         ScheduleTime = scheduleTimeUtc.ToUniversalTime();
         DurationMinutes = durationMinutes;
         Capacity = capacity;
-        Level = NormalizeOptionalText(level, "Level", 50);
+        Level = NormalizeClassLevel(level);
         Room = NormalizeOptionalText(room, "Room", 100);
-        if (roomId.HasValue)
-            RoomId = roomId;
+        RoomId = roomId;
         if (!string.IsNullOrWhiteSpace(classType))
             ClassType = NormalizeClassType(classType);
     }
@@ -167,6 +166,17 @@ public sealed partial class GroupClass
         if (!ClassTypes.IsSupported(normalized))
             throw new DomainException("ClassType must be 'group' or 'private'.");
         return normalized!;
+    }
+
+    private static string? NormalizeClassLevel(string? level)
+    {
+        if (string.IsNullOrWhiteSpace(level))
+            return null;
+
+        var canonical = TrainingLevels.TryResolveCanonical(level);
+        if (canonical is null)
+            throw new DomainException("Trình độ lớp học không hợp lệ. Chỉ chấp nhận: beginner, intermediate, advanced, all_levels.");
+        return canonical;
     }
 
     private static string NormalizeRequiredText(string value, string fieldName, int maxLength)

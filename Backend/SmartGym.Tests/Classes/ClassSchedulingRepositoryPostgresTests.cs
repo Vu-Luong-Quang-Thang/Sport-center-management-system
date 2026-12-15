@@ -91,6 +91,33 @@ public sealed class ClassSchedulingRepositoryPostgresTests : IAsyncLifetime
                 CONSTRAINT uq_coach_sports_coach_sport UNIQUE (coach_id, sport_id)
             );
 
+            CREATE TABLE facility_sports (
+                id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+                facility_id uuid NOT NULL REFERENCES facilities(id) ON DELETE CASCADE,
+                sport_id uuid NOT NULL REFERENCES sports(id) ON DELETE CASCADE,
+                status boolean NOT NULL DEFAULT TRUE,
+                created_at timestamptz NOT NULL DEFAULT now(),
+                CONSTRAINT uq_facility_sports_facility_sport UNIQUE (facility_id, sport_id)
+            );
+
+            CREATE TABLE rooms (
+                id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+                facility_id uuid NOT NULL REFERENCES facilities(id) ON DELETE CASCADE,
+                sport_id uuid NULL REFERENCES sports(id) ON DELETE SET NULL,
+                name varchar(120) NOT NULL,
+                max_capacity integer NOT NULL,
+                room_type varchar(30) NOT NULL DEFAULT 'general',
+                status boolean NOT NULL DEFAULT TRUE,
+                created_at timestamptz NOT NULL DEFAULT now()
+            );
+
+            CREATE TABLE room_sports (
+                id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+                room_id uuid NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
+                sport_id uuid NOT NULL REFERENCES sports(id) ON DELETE CASCADE,
+                CONSTRAINT uq_room_sports_room_sport UNIQUE (room_id, sport_id)
+            );
+
             CREATE TABLE classes (
                 id uuid PRIMARY KEY,
                 sport_id uuid NULL,
@@ -373,15 +400,18 @@ public sealed class ClassSchedulingRepositoryPostgresTests : IAsyncLifetime
                 (@member1UserId, @memberRoleId, 'Hoc Vien 1', 'm1.pg@smartgym.com', TRUE, 'MB-PG-01'),
                 (@member2UserId, @memberRoleId, 'Hoc Vien 2', 'm2.pg@smartgym.com', TRUE, 'MB-PG-02');
 
-            INSERT INTO coaches (id, user_id, specialty, status) VALUES
-                (@coachId, @coachUserId, 'Yoga', TRUE);
+            INSERT INTO facilities (id, name, address, status) VALUES
+                (@facilityId, 'Center A', '123 Nguyen Hue, Q1', TRUE);
+
+            INSERT INTO coaches (id, user_id, facility_id, specialty, status) VALUES
+                (@coachId, @coachUserId, @facilityId, 'Yoga', TRUE);
 
             INSERT INTO sports (id, name, status) VALUES
                 (@yogaSportId, 'Yoga', TRUE),
                 (@boxingSportId, 'Boxing', TRUE);
 
-            INSERT INTO facilities (id, name, address, status) VALUES
-                (@facilityId, 'Center A', '123 Nguyen Hue, Q1', TRUE);
+            INSERT INTO facility_sports (facility_id, sport_id, status) VALUES
+                (@facilityId, @yogaSportId, TRUE);
 
             INSERT INTO coach_sports (coach_id, sport_id) VALUES
                 (@coachId, @yogaSportId);
