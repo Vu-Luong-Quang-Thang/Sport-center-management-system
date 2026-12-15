@@ -123,6 +123,14 @@ export interface SubscriptionUpgradeQuote {
   amountDue: number;
   startDate: string;
   endDate: string;
+  originalAmount: number;
+  totalDays: number;
+  usedDays: number;
+  remainingDays: number;
+  usedValue: number;
+  grossPackagePrice: number;
+  discountPct: number;
+  discountAmount: number;
 }
 
 export interface FrontDeskRegistration {

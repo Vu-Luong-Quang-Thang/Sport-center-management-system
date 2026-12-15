@@ -802,12 +802,16 @@ export function MembershipsModulePage() {
                                     </button>
                                     <button
                                       type="button"
-                                      onClick={() =>
+                                      onClick={() => {
                                         setPackageBillingPeriods((cur) => ({
                                           ...cur,
                                           [pkg.id]: 'yearly',
-                                        }))
-                                      }
+                                        }));
+                                        setPackageQuantities((cur) => ({
+                                          ...cur,
+                                          [pkg.id]: Math.min(cur[pkg.id] ?? 1, 3),
+                                        }));
+                                      }}
                                       className={`rounded-[2px] px-2 py-1 transition-colors ${
                                         billing === 'yearly'
                                           ? 'bg-[#D6FF68] text-[#0A0806]'
@@ -821,22 +825,72 @@ export function MembershipsModulePage() {
                               </div>
                             </div>
 
-                            <div className="mt-3 grid grid-cols-[1fr_auto] items-center gap-3 rounded-[2px] border border-white/15 bg-black/20 p-3">
-                              <label htmlFor={`quantity-${pkg.id}`} className="text-xs font-semibold text-white/80">Số kỳ mua trước</label>
-                              <input
-                                id={`quantity-${pkg.id}`}
-                                type="number"
-                                min={1}
-                                max={billing === 'yearly' ? 3 : 12}
-                                value={getPackageQuantity(pkg)}
-                                onChange={(event) => setPackageQuantities((values) => ({ ...values, [pkg.id]: Math.max(1, Math.min(Number(event.target.value) || 1, billing === 'yearly' ? 3 : 12)) }))}
-                                className="h-9 w-20 rounded border border-white/25 bg-[#171411] px-2 text-sm text-white"
-                              />
-                              <span className="text-xs text-white/60">Ưu đãi mua nhiều tháng</span>
-                              <span className="text-right text-xs font-bold text-[#D6FF68]">
-                                {(() => { const quote = quotePackage(pkg, billing, getPackageQuantity(pkg)); return `${quote.discountPct ? `Giảm ${quote.discountPct}% · ` : ''}${quote.total.toLocaleString('vi-VN')}₫`; })()}
-                              </span>
-                            </div>
+                            {(() => {
+                              const qty = getPackageQuantity(pkg);
+                              const quote = quotePackage(pkg, billing, qty);
+                              const discountAmount = quote.gross - quote.total;
+                              const maxQty = billing === 'yearly' ? 3 : 12;
+                              return (
+                                <div className="mt-3 space-y-2 rounded-[2px] border border-white/15 bg-black/20 p-3">
+                                  <div className="flex items-center justify-between gap-2">
+                                    <label
+                                      htmlFor={`quantity-${pkg.id}`}
+                                      className="text-xs font-semibold text-white/80"
+                                    >
+                                      Số lượng chu kỳ
+                                    </label>
+                                    <select
+                                      id={`quantity-${pkg.id}`}
+                                      value={qty}
+                                      onChange={(event) =>
+                                        setPackageQuantities((values) => ({
+                                          ...values,
+                                          [pkg.id]: Number(event.target.value) || 1,
+                                        }))
+                                      }
+                                      className="h-8 rounded-[2px] border border-white/25 bg-[#171411] px-2 text-xs font-semibold text-white focus:border-[#D6FF68] focus:outline-none"
+                                    >
+                                      {Array.from({ length: maxQty }, (_, idx) => {
+                                        const n = idx + 1;
+                                        const pct =
+                                          billing === 'monthly'
+                                            ? n >= 6
+                                              ? 10
+                                              : n >= 3
+                                                ? 5
+                                                : 0
+                                            : 0;
+                                        return (
+                                          <option key={n} value={n} className="bg-[#0A0806] text-white">
+                                            {n} {billing === 'yearly' ? 'năm' : 'tháng'}
+                                            {pct > 0 ? ` (−${pct}%)` : ''}
+                                          </option>
+                                        );
+                                      })}
+                                    </select>
+                                  </div>
+                                  {qty > 1 ? (
+                                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-2 text-xs">
+                                      <span className="text-white/70">
+                                        {quote.discountPct > 0
+                                          ? `Ưu đãi −${quote.discountPct}% (−${discountAmount.toLocaleString('vi-VN')}₫)`
+                                          : `Tổng ${qty} ${billing === 'yearly' ? 'năm' : 'tháng'}`}
+                                      </span>
+                                      <span className="flex items-baseline gap-1.5 tabular-nums">
+                                        {quote.discountPct > 0 ? (
+                                          <span className="text-[11px] text-white/45 line-through">
+                                            {quote.gross.toLocaleString('vi-VN')}₫
+                                          </span>
+                                        ) : null}
+                                        <span className="font-extrabold text-[#D6FF68]">
+                                          {quote.total.toLocaleString('vi-VN')}₫
+                                        </span>
+                                      </span>
+                                    </div>
+                                  ) : null}
+                                </div>
+                              );
+                            })()}
 
                             {pkg.features.length > 0 ? (
                               <ul className="mt-5 space-y-2.5 text-xs text-white/85">
@@ -991,12 +1045,16 @@ export function MembershipsModulePage() {
                                   </button>
                                   <button
                                     type="button"
-                                    onClick={() =>
+                                    onClick={() => {
                                       setPackageBillingPeriods((cur) => ({
                                         ...cur,
                                         [pkg.id]: 'yearly',
-                                      }))
-                                    }
+                                      }));
+                                      setPackageQuantities((cur) => ({
+                                        ...cur,
+                                        [pkg.id]: Math.min(cur[pkg.id] ?? 1, 3),
+                                      }));
+                                    }}
                                     className={`rounded-[2px] px-2 py-1 transition-colors ${
                                       billing === 'yearly'
                                         ? 'bg-[#0A0806] text-[#D6FF68]'
@@ -1010,22 +1068,72 @@ export function MembershipsModulePage() {
                             </div>
                           </div>
 
-                          <div className="mt-3 grid grid-cols-[1fr_auto] items-center gap-3 rounded-[var(--scms-radius-card)] border border-[var(--scms-border)] bg-[var(--scms-surface)] p-3">
-                            <label htmlFor={`quantity-${pkg.id}`} className="text-xs font-semibold text-[var(--scms-text-secondary)]">Số kỳ mua trước</label>
-                            <input
-                              id={`quantity-${pkg.id}`}
-                              type="number"
-                              min={1}
-                              max={billing === 'yearly' ? 3 : 12}
-                              value={getPackageQuantity(pkg)}
-                              onChange={(event) => setPackageQuantities((values) => ({ ...values, [pkg.id]: Math.max(1, Math.min(Number(event.target.value) || 1, billing === 'yearly' ? 3 : 12)) }))}
-                              className="scms-input w-20 py-1.5 text-sm"
-                            />
-                            <span className="text-xs text-[var(--scms-text-muted)]">Ưu đãi mua nhiều tháng</span>
-                            <span className="text-right text-xs font-bold text-[var(--scms-accent-text)]">
-                              {(() => { const quote = quotePackage(pkg, billing, getPackageQuantity(pkg)); return `${quote.discountPct ? `Giảm ${quote.discountPct}% · ` : ''}${quote.total.toLocaleString('vi-VN')}₫`; })()}
-                            </span>
-                          </div>
+                          {(() => {
+                            const qty = getPackageQuantity(pkg);
+                            const quote = quotePackage(pkg, billing, qty);
+                            const discountAmount = quote.gross - quote.total;
+                            const maxQty = billing === 'yearly' ? 3 : 12;
+                            return (
+                              <div className="mt-3 space-y-2 rounded-[var(--scms-radius-card)] border border-[var(--scms-border)] bg-[var(--scms-surface)] p-3">
+                                <div className="flex items-center justify-between gap-2">
+                                  <label
+                                    htmlFor={`quantity-${pkg.id}`}
+                                    className="text-xs font-semibold text-[var(--scms-text-secondary)]"
+                                  >
+                                    Số lượng chu kỳ
+                                  </label>
+                                  <select
+                                    id={`quantity-${pkg.id}`}
+                                    value={qty}
+                                    onChange={(event) =>
+                                      setPackageQuantities((values) => ({
+                                        ...values,
+                                        [pkg.id]: Number(event.target.value) || 1,
+                                      }))
+                                    }
+                                    className="scms-select h-8 w-auto py-1 text-xs font-semibold"
+                                  >
+                                    {Array.from({ length: maxQty }, (_, idx) => {
+                                      const n = idx + 1;
+                                      const pct =
+                                        billing === 'monthly'
+                                          ? n >= 6
+                                            ? 10
+                                            : n >= 3
+                                              ? 5
+                                              : 0
+                                          : 0;
+                                      return (
+                                        <option key={n} value={n}>
+                                          {n} {billing === 'yearly' ? 'năm' : 'tháng'}
+                                          {pct > 0 ? ` (−${pct}%)` : ''}
+                                        </option>
+                                      );
+                                    })}
+                                  </select>
+                                </div>
+                                {qty > 1 ? (
+                                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--scms-border)] pt-2 text-xs">
+                                    <span className="text-[var(--scms-text-muted)]">
+                                      {quote.discountPct > 0
+                                        ? `Ưu đãi −${quote.discountPct}% (−${discountAmount.toLocaleString('vi-VN')}₫)`
+                                        : `Tổng ${qty} ${billing === 'yearly' ? 'năm' : 'tháng'}`}
+                                    </span>
+                                    <span className="flex items-baseline gap-1.5 tabular-nums">
+                                      {quote.discountPct > 0 ? (
+                                        <span className="text-[11px] text-[var(--scms-text-muted)] line-through">
+                                          {quote.gross.toLocaleString('vi-VN')}₫
+                                        </span>
+                                      ) : null}
+                                      <span className="font-extrabold text-[#0A0806]">
+                                        {quote.total.toLocaleString('vi-VN')}₫
+                                      </span>
+                                    </span>
+                                  </div>
+                                ) : null}
+                              </div>
+                            );
+                          })()}
 
                           {pkg.features.length > 0 ? (
                             <ul className="mt-5 space-y-2.5 text-xs text-[var(--scms-text-secondary)]">
@@ -1462,19 +1570,34 @@ export function MembershipsModulePage() {
                                       {selectedUpgradePackage.monthlyPrice !== null ? <option value="monthly" className="bg-[#0A0806] text-white">Theo tháng</option> : null}
                                       {selectedUpgradePackage.yearlyPrice !== null ? <option value="yearly" className="bg-[#0A0806] text-white">Theo năm</option> : null}
                                     </select>
-                                    <input
+                                    <select
                                       aria-label="Số chu kỳ gói nâng cấp"
-                                      type="number"
-                                      min={1}
-                                      max={selectedUpgradeMaximum}
                                       value={selectedUpgradeQuantity}
                                       onChange={(event) => {
                                         const quantity = Math.min(Math.max(Number(event.target.value) || 1, 1), selectedUpgradeMaximum);
                                         setUpgradeQuantities((values) => ({ ...values, [sub.id]: quantity }));
                                         setUpgradeQuotes((quotes) => { const next = { ...quotes }; delete next[sub.id]; return next; });
                                       }}
-                                      className="h-8 w-16 rounded border border-white/25 bg-white/10 px-2 text-xs text-white"
-                                    />
+                                      className="h-8 rounded-[2px] border border-white/25 bg-white/10 px-2 text-xs text-white"
+                                    >
+                                      {Array.from({ length: selectedUpgradeMaximum }, (_, idx) => {
+                                        const n = idx + 1;
+                                        const pct =
+                                          selectedUpgradePeriod === 'monthly'
+                                            ? n >= 6
+                                              ? 10
+                                              : n >= 3
+                                                ? 5
+                                                : 0
+                                            : 0;
+                                        return (
+                                          <option key={n} value={n} className="bg-[#0A0806] text-white">
+                                            {n} {selectedUpgradePeriod === 'yearly' ? 'năm' : 'tháng'}
+                                            {pct > 0 ? ` (−${pct}%)` : ''}
+                                          </option>
+                                        );
+                                      })}
+                                    </select>
                                   </>
                                 ) : null}
                                 <button type="button" disabled={saving || !upgradeTargets[sub.id]} onClick={() => void previewMemberUpgrade(sub)}
@@ -1482,11 +1605,77 @@ export function MembershipsModulePage() {
                                   Xem khấu trừ
                                 </button>
                                 {activeQuote && upgradeTargets[sub.id] && activeQuote.packageId === upgradeTargets[sub.id] ? (
-                                  <div className="w-full rounded border border-white/15 bg-black/20 p-3 text-xs text-white/85">
-                                    <p>Giá gói mới: {activeQuote.newPackagePrice.toLocaleString('vi-VN')}₫</p>
-                                    <p>Khấu trừ giá trị còn lại: −{activeQuote.creditApplied.toLocaleString('vi-VN')}₫</p>
-                                    <p className="mt-1 font-bold text-[#D6FF68]">Cần thanh toán: {activeQuote.amountDue.toLocaleString('vi-VN')}₫</p>
-                                    <button type="button" disabled={saving} onClick={() => void handleMemberUpgrade(sub)} className="mt-2 rounded bg-[#D6FF68] px-3 py-1.5 font-bold text-[#0A0806] disabled:opacity-50">Xác nhận nâng cấp</button>
+                                  <div className="w-full space-y-1.5 rounded-[2px] border border-white/20 bg-black/35 p-3.5 text-xs text-white/85">
+                                    <p className="text-[11px] font-bold tracking-wider text-[#D6FF68] uppercase">
+                                      Chi tiết khấu trừ nâng cấp · {activeQuote.packageName}
+                                    </p>
+                                    {activeQuote.totalDays > 0 ? (
+                                      <>
+                                        <div className="flex items-center justify-between gap-2 tabular-nums">
+                                          <span className="text-white/70">Tiền thực trả gói cũ</span>
+                                          <span>{activeQuote.originalAmount.toLocaleString('vi-VN')}₫</span>
+                                        </div>
+                                        <div className="flex items-center justify-between gap-2 tabular-nums">
+                                          <span className="text-white/70">
+                                            Đã sử dụng ({activeQuote.usedDays}/{activeQuote.totalDays} ngày)
+                                          </span>
+                                          <span className="text-white/70">
+                                            −{activeQuote.usedValue.toLocaleString('vi-VN')}₫
+                                          </span>
+                                        </div>
+                                      </>
+                                    ) : null}
+                                    <div className="flex items-center justify-between gap-2 tabular-nums">
+                                      <span className="text-white/70">
+                                        Giá trị còn lại được khấu trừ
+                                        {activeQuote.totalDays > 0 ? ` (${activeQuote.remainingDays} ngày)` : ''}
+                                      </span>
+                                      <span className="font-semibold text-[#D6FF68]">
+                                        −{activeQuote.creditApplied.toLocaleString('vi-VN')}₫
+                                      </span>
+                                    </div>
+                                    <div className="my-1 border-t border-white/15" />
+                                    {activeQuote.grossPackagePrice > 0 ? (
+                                      <div className="flex items-center justify-between gap-2 tabular-nums">
+                                        <span className="text-white/70">
+                                          Giá gốc gói mới ({activeQuote.quantity}{' '}
+                                          {activeQuote.billingPeriod === 'yearly' ? 'năm' : 'tháng'})
+                                        </span>
+                                        <span>{activeQuote.grossPackagePrice.toLocaleString('vi-VN')}₫</span>
+                                      </div>
+                                    ) : null}
+                                    {activeQuote.discountAmount > 0 ? (
+                                      <div className="flex items-center justify-between gap-2 tabular-nums">
+                                        <span className="text-white/70">
+                                          Ưu đãi mua nhiều tháng (−{activeQuote.discountPct}%)
+                                        </span>
+                                        <span className="font-semibold text-[#D6FF68]">
+                                          −{activeQuote.discountAmount.toLocaleString('vi-VN')}₫
+                                        </span>
+                                      </div>
+                                    ) : null}
+                                    <div className="flex items-center justify-between gap-2 tabular-nums">
+                                      <span className="text-white/80">Giá gói mới sau ưu đãi</span>
+                                      <span className="font-semibold text-white">
+                                        {activeQuote.newPackagePrice.toLocaleString('vi-VN')}₫
+                                      </span>
+                                    </div>
+                                    <div className="mt-1.5 flex items-center justify-between gap-2 border-t border-white/20 pt-2 text-sm font-extrabold text-[#D6FF68] tabular-nums">
+                                      <span>Số tiền cần thanh toán thêm</span>
+                                      <span>{activeQuote.amountDue.toLocaleString('vi-VN')}₫</span>
+                                    </div>
+                                    <p className="text-[11px] text-white/60 tabular-nums">
+                                      Hiệu lực gói mới dự kiến: {activeQuote.startDate.slice(0, 10)} →{' '}
+                                      {activeQuote.endDate.slice(0, 10)}
+                                    </p>
+                                    <button
+                                      type="button"
+                                      disabled={saving}
+                                      onClick={() => void handleMemberUpgrade(sub)}
+                                      className="mt-2 inline-flex h-9 items-center justify-center rounded-[2px] bg-[#D6FF68] px-4 text-xs font-extrabold tracking-wider text-[#0A0806] uppercase transition-colors hover:bg-[#C4F248] disabled:opacity-50"
+                                    >
+                                      Xác nhận nâng cấp
+                                    </button>
                                   </div>
                                 ) : null}
                               </>
@@ -1496,7 +1685,13 @@ export function MembershipsModulePage() {
                                 <select
                                   aria-label="Chu kỳ gia hạn"
                                   value={renewalBillingPeriod}
-                                  onChange={(e) => setRenewalBillingPeriod(e.target.value)}
+                                  onChange={(e) => {
+                                    const nextPeriod = e.target.value;
+                                    setRenewalBillingPeriod(nextPeriod);
+                                    if (nextPeriod === 'yearly') {
+                                      setRenewalQuantity((cur) => Math.min(cur, 3));
+                                    }
+                                  }}
                                   className="h-8 rounded-[2px] border border-white/25 bg-white/10 px-2.5 text-xs font-semibold text-white focus:border-[#D6FF68] focus:outline-none"
                                 >
                                   <option value="monthly" className="bg-[#0A0806] text-white">
@@ -1506,15 +1701,33 @@ export function MembershipsModulePage() {
                                     Theo năm
                                   </option>
                                 </select>
-                                <input
+                                <select
                                   aria-label="Số chu kỳ gia hạn"
-                                  type="number"
-                                  min={1}
-                                  max={renewalBillingPeriod === 'yearly' ? 3 : 12}
-                                  value={renewalQuantity}
-                                  onChange={(event) => setRenewalQuantity(Math.max(1, Math.min(Number(event.target.value) || 1, renewalBillingPeriod === 'yearly' ? 3 : 12)))}
-                                  className="h-8 w-16 rounded-[2px] border border-white/25 bg-white/10 px-2 text-xs text-white"
-                                />
+                                  value={Math.min(renewalQuantity, renewalBillingPeriod === 'yearly' ? 3 : 12)}
+                                  onChange={(event) => setRenewalQuantity(Number(event.target.value) || 1)}
+                                  className="h-8 rounded-[2px] border border-white/25 bg-white/10 px-2 text-xs text-white"
+                                >
+                                  {Array.from(
+                                    { length: renewalBillingPeriod === 'yearly' ? 3 : 12 },
+                                    (_, idx) => {
+                                      const n = idx + 1;
+                                      const pct =
+                                        renewalBillingPeriod === 'monthly'
+                                          ? n >= 6
+                                            ? 10
+                                            : n >= 3
+                                              ? 5
+                                              : 0
+                                          : 0;
+                                      return (
+                                        <option key={n} value={n} className="bg-[#0A0806] text-white">
+                                          {n} {renewalBillingPeriod === 'yearly' ? 'năm' : 'tháng'}
+                                          {pct > 0 ? ` (−${pct}%)` : ''}
+                                        </option>
+                                      );
+                                    },
+                                  )}
+                                </select>
                                 <button
                                   type="button"
                                   disabled={saving}
@@ -1527,7 +1740,7 @@ export function MembershipsModulePage() {
                                           paymentMethod,
                                           renewalQuantity,
                                         ),
-                                      'Đã gửi yêu cầu gia hạn subscription.',
+                                      'Đã gửi yêu cầu gia hạn gói tập.',
                                     )
                                   }
                                   className="inline-flex h-8 items-center justify-center rounded-[2px] bg-[#D6FF68] px-3.5 text-xs font-extrabold tracking-wider text-[#0A0806] uppercase transition-colors hover:bg-[#C4F248] disabled:opacity-55"
@@ -1542,10 +1755,10 @@ export function MembershipsModulePage() {
                                 type="button"
                                 disabled={saving}
                                 onClick={() => {
-                                  if (window.confirm('Bạn muốn hủy subscription này?')) {
+                                  if (window.confirm('Bạn muốn hủy gói tập này?')) {
                                     void runAction(
                                       () => membershipApi.cancel(sub.id),
-                                      'Đã hủy subscription.',
+                                      'Đã hủy gói tập.',
                                     );
                                   }
                                 }}
@@ -1614,21 +1827,45 @@ export function MembershipsModulePage() {
                               <select
                                 aria-label="Chu kỳ gia hạn"
                                 value={renewalBillingPeriod}
-                                onChange={(e) => setRenewalBillingPeriod(e.target.value)}
+                                onChange={(e) => {
+                                  const nextPeriod = e.target.value;
+                                  setRenewalBillingPeriod(nextPeriod);
+                                  if (nextPeriod === 'yearly') {
+                                    setRenewalQuantity((cur) => Math.min(cur, 3));
+                                  }
+                                }}
                                 className="scms-select w-auto py-1.5 text-xs"
                               >
                                 <option value="monthly">Theo tháng</option>
                                 <option value="yearly">Theo năm</option>
                               </select>
-                              <input
+                              <select
                                 aria-label="Số chu kỳ gia hạn"
-                                type="number"
-                                min={1}
-                                max={renewalBillingPeriod === 'yearly' ? 3 : 12}
-                                value={renewalQuantity}
-                                onChange={(event) => setRenewalQuantity(Math.max(1, Math.min(Number(event.target.value) || 1, renewalBillingPeriod === 'yearly' ? 3 : 12)))}
-                                className="scms-input w-16 py-1.5 text-xs"
-                              />
+                                value={Math.min(renewalQuantity, renewalBillingPeriod === 'yearly' ? 3 : 12)}
+                                onChange={(event) => setRenewalQuantity(Number(event.target.value) || 1)}
+                                className="scms-select w-auto py-1.5 text-xs"
+                              >
+                                {Array.from(
+                                  { length: renewalBillingPeriod === 'yearly' ? 3 : 12 },
+                                  (_, idx) => {
+                                    const n = idx + 1;
+                                    const pct =
+                                      renewalBillingPeriod === 'monthly'
+                                        ? n >= 6
+                                          ? 10
+                                          : n >= 3
+                                            ? 5
+                                            : 0
+                                        : 0;
+                                    return (
+                                      <option key={n} value={n}>
+                                        {n} {renewalBillingPeriod === 'yearly' ? 'năm' : 'tháng'}
+                                        {pct > 0 ? ` (−${pct}%)` : ''}
+                                      </option>
+                                    );
+                                  },
+                                )}
+                              </select>
                               <Button
                                 variant="primary"
                                 size="sm"
@@ -1642,7 +1879,7 @@ export function MembershipsModulePage() {
                                         paymentMethod,
                                         renewalQuantity,
                                       ),
-                                    'Đã gửi yêu cầu gia hạn subscription.',
+                                    'Đã gửi yêu cầu gia hạn gói tập.',
                                   )
                                 }
                               >
@@ -1660,7 +1897,7 @@ export function MembershipsModulePage() {
                               onClick={() =>
                                 void runAction(
                                   () => membershipApi.suspendSubscription(sub.id),
-                                  'Đã tạm ngưng subscription.',
+                                  'Đã tạm ngưng gói tập.',
                                 )
                               }
                             >
