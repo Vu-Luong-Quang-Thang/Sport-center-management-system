@@ -72,7 +72,7 @@ export function getNavigationItems(role: UserRole | null): NavigationItem[] {
     },
     {
       id: 'front-desk',
-      label: 'Quầy lễ tân',
+      label: 'Đăng ký tại quầy',
       to: '/front-desk',
       section: 'flow1',
       icon: UserCheck,
@@ -96,7 +96,7 @@ export function getNavigationItems(role: UserRole | null): NavigationItem[] {
     },
     {
       id: 'scheduling',
-      label: 'Lịch lớp & Đề xuất',
+      label: role === USER_ROLES.RECEPTIONIST ? 'Lịch lớp trung tâm' : 'Lịch lớp & Đề xuất',
       to: '/scheduling',
       section: 'flow2',
       icon: CalendarDays,
@@ -104,7 +104,12 @@ export function getNavigationItems(role: UserRole | null): NavigationItem[] {
     },
     {
       id: 'enrollment',
-      label: 'Đặt lớp & Lịch học',
+      label:
+        role === USER_ROLES.COACH
+          ? 'Lịch giảng dạy'
+          : role === USER_ROLES.RECEPTIONIST
+            ? 'Đặt lớp hộ'
+            : 'Đặt lớp & Lịch học',
       to: '/bookings',
       section: 'flow2',
       icon: ShieldCheck,

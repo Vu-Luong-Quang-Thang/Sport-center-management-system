@@ -410,7 +410,7 @@ export function FacilitiesSection({
 
                   <div className="mt-4 flex items-center justify-between gap-2 border-t border-[var(--scms-border)] pt-3">
                     <span className="text-[11px] font-medium text-[var(--scms-text-muted)]">
-                      {isSelected ? 'Đang xem phòng & bộ môn của cơ sở này' : 'Chọn để xem phòng tập & bộ môn'}
+                      {isSelected ? 'Đang xem bộ môn tại cơ sở này' : 'Chọn để xem bộ môn tại cơ sở'}
                     </span>
                     <Button
                       variant={isSelected ? 'primary' : 'secondary'}

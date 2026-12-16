@@ -16,6 +16,7 @@ import {
   SkeletonCard,
 } from '@/components/ui';
 import { memberRevenueReportApi } from '../api/memberRevenueReportApi';
+import { resolveBillingCycleDisplayName } from '../utils/billingCycleLabel';
 import type {
   ReportExportFormat,
   ReportGroupBy,
@@ -847,7 +848,7 @@ export function RevenueReportSection({
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-xs font-bold text-[var(--scms-text)]">
-                          {cycle.displayName}
+                          {resolveBillingCycleDisplayName(cycle)}
                         </span>
                         <span className="text-xs font-extrabold text-[var(--scms-accent-text)] tabular-nums">
                           {formatPercent(cycle.sharePercent)}
@@ -876,7 +877,7 @@ export function RevenueReportSection({
             </SectionCard>
 
             <SectionCard
-              title="Thống kê Nâng cấp (Upgrade) & Gia hạn"
+              title="Thống kê Nâng cấp & Gia hạn"
               subtitle="Phân loại giao dịch hoàn tất theo loại chuyển đổi gói"
               actions={<ArrowUpRight className="h-4 w-4 text-[var(--scms-accent-text)]" />}
             >

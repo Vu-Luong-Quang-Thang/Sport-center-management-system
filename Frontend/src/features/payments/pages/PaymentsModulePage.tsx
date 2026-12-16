@@ -32,7 +32,7 @@ import {
 } from '@/components/ui';
 import { useAuth } from '@/features/auth';
 import { membershipApi, type SubscriptionItem } from '@/features/memberships/api/membershipApi';
-import { FRONT_DESK_ROLES, ROLE_LABELS, USER_ROLES } from '@/lib/roles';
+import { FRONT_DESK_ROLES, ROLE_LABELS } from '@/lib/roles';
 import { paymentApi } from '../api/paymentApi';
 import {
   createVnPayQrSessionForInvoice,
@@ -40,7 +40,6 @@ import {
   VnPayQrModal,
   type VnPayQrSession,
 } from '../components/VnPayQrModal';
-import { PackageCheckoutWizard } from '../components/PackageCheckoutWizard';
 import {
   formatVnd,
   getInvoiceStatusMeta,
@@ -494,17 +493,6 @@ function PaymentsHubOverview() {
           }
         />
       )}
-
-      {/* 3-Step Package-First Checkout Wizard for Members */}
-      {role === USER_ROLES.MEMBER ? (
-        <PackageCheckoutWizard
-          onOpenVnPayModal={(session) => setVnpayModal(session)}
-          onCompleted={async (message) => {
-            setFeedback({ variant: 'success', message });
-            await loadInvoices();
-          }}
-        />
-      ) : null}
 
       {/* KPI Strip */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Building2, Eye, Lock, Send } from 'lucide-react';
+import { Building2, Eye, Send } from 'lucide-react';
 import { AlertBanner, Button, SectionCard } from '@/components/ui';
 import { ApiError } from '@/lib/apiClient';
 import { schedulingApi } from '../api/schedulingApi';
@@ -397,17 +397,13 @@ export function CoachProposeClassForm({
             <div className="sm:col-span-2">
               <span className="scms-label mb-1.5 flex items-center gap-1.5">
                 <Building2 className="h-3.5 w-3.5 text-[var(--scms-accent-text)]" />
-                1. Cơ sở trực thuộc (Khóa theo phân công)
+                1. Cơ sở trực thuộc
               </span>
               <div className="flex items-center justify-between gap-3 rounded-[var(--scms-radius-btn)] border border-[var(--scms-border)] bg-[var(--scms-surface-alt)] px-3.5 py-2.5 text-sm">
                 <span className="font-bold text-[var(--scms-text)]">
                   {loadingProfile
                     ? 'Đang tải cơ sở trực thuộc...'
                     : assignment?.facilityName ?? 'Chưa gán cơ sở'}
-                </span>
-                <span className="inline-flex items-center gap-1 rounded-full border border-[var(--scms-border)] bg-[var(--scms-surface)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--scms-text-muted)]">
-                  <Lock className="h-3 w-3" />
-                  1 HLV · 1 Cơ sở
                 </span>
               </div>
             </div>

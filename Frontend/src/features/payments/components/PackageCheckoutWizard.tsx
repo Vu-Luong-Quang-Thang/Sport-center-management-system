@@ -128,7 +128,7 @@ export function PackageCheckoutWizard({
       : 0;
   const discountAmount = Math.round((grossTotal * discountPct) / 100);
   const estimatedTotal = grossTotal - discountAmount;
-  const maxQty = billingPeriod === 'yearly' ? 3 : 12;
+  const maxQty = billingPeriod === 'yearly' ? 3 : 6;
 
   const handleSelectPackage = (pkg: PackageItem) => {
     setSelectedPackageId(pkg.id);
@@ -453,7 +453,7 @@ export function PackageCheckoutWizard({
                       </span>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
-                      {(billingPeriod === 'yearly' ? [1, 2, 3] : [1, 3, 6, 12]).map((presetQty) => (
+                      {(billingPeriod === 'yearly' ? [1, 2, 3] : [1, 3, 6]).map((presetQty) => (
                         <button
                           key={presetQty}
                           type="button"

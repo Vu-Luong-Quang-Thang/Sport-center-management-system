@@ -45,7 +45,7 @@ export function ClassesDirectoryPanel({
   const [room, setRoom] = useState('');
   const [approvalStatus, setApprovalStatus] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'cancelled'>('all');
-  const [onlyAvailableFuture, setOnlyAvailableFuture] = useState(false);
+  const [onlyAvailableFuture, setOnlyAvailableFuture] = useState(!isManager);
 
   const [classes, setClasses] = useState<ClassItem[]>([]);
   const [loading, setLoading] = useState(true);

@@ -152,16 +152,27 @@ export function ReportsModulePage() {
   }, [refreshTick]);
 
   const handleRevenueLoaded = useCallback(
-    (report: RevenueReportResponse, _query: RevenueReportQuery) => {
+    (report: RevenueReportResponse, query: RevenueReportQuery) => {
       setRevenueSummary(report.summary);
+      void memberRevenueReportApi
+        .getMemberReport({ from: query.from, to: query.to })
+        .then((mem) => {
+          setMemberSummary(mem.summary);
+          setExpiringWindowDays(mem.expiringWithinDays);
+        })
+        .catch(() => {});
     },
     [],
   );
 
   const handleMemberLoaded = useCallback(
-    (report: MemberReportResponse, _query: MemberReportQuery) => {
+    (report: MemberReportResponse, query: MemberReportQuery) => {
       setMemberSummary(report.summary);
       setExpiringWindowDays(report.expiringWithinDays);
+      void memberRevenueReportApi
+        .getRevenueReport({ from: query.from, to: query.to })
+        .then((rev) => setRevenueSummary(rev.summary))
+        .catch(() => {});
     },
     [],
   );

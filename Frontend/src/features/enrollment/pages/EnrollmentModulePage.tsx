@@ -9,6 +9,7 @@ import {
   RefreshCw,
   Search,
   Sparkles,
+  UserRound,
   UserRoundCog,
   Users,
 } from 'lucide-react';
@@ -16,6 +17,7 @@ import {
   AlertBanner,
   Button,
   EmptyState,
+  ModalDialog,
   PageHeader,
   SectionCard,
   SkeletonCard,
@@ -28,7 +30,13 @@ import { FRONT_DESK_ROLES, ROLE_LABELS, USER_ROLES, normalizeRole } from '@/lib/
 import { bookingApi } from '../api/bookingApi';
 import { BookingStatusBadge } from '../components/BookingStatusBadge';
 import { ClassCard } from '../components/ClassCard';
-import { BookingOutcome, type AvailableClass, type ScheduleEntry, type UserDirectoryEntry } from '../types/booking';
+import {
+  BookingOutcome,
+  BookingStatus,
+  type AvailableClass,
+  type ScheduleEntry,
+  type UserDirectoryEntry,
+} from '../types/booking';
 
 type Tab = 'classes' | 'schedule' | 'assisted';
 type Notice = { kind: 'success' | 'error'; message: string; scrollIntoView?: boolean } | null;
@@ -66,9 +74,12 @@ const formatDateTime = (value: string) =>
 export function EnrollmentModulePage() {
   const { role } = useAuth();
   const isMember = role === USER_ROLES.MEMBER;
+  const isCoach = role === USER_ROLES.COACH;
+  const isReceptionist = role === USER_ROLES.RECEPTIONIST;
   const [tab, setTab] = useState<Tab>(
     role === USER_ROLES.MEMBER || role === USER_ROLES.RECEPTIONIST ? 'classes' : 'schedule',
   );
+  const [scheduleScope, setScheduleScope] = useState<'upcoming' | 'all'>('upcoming');
   const [classes, setClasses] = useState<AvailableClass[]>([]);
   const [members, setMembers] = useState<UserDirectoryEntry[]>([]);
   const [schedule, setSchedule] = useState<ScheduleEntry[]>([]);
@@ -83,6 +94,8 @@ export function EnrollmentModulePage() {
   const [memberId, setMemberId] = useState('');
   const [classId, setClassId] = useState('');
   const [subscriptionId, setSubscriptionId] = useState('');
+  const [selectedSpotlightId, setSelectedSpotlightId] = useState<string | null>(null);
+  const [pendingCancelEntry, setPendingCancelEntry] = useState<ScheduleEntry | null>(null);
   const noticeRef = useRef<HTMLDivElement | null>(null);
   const hasLoadedClassesRef = useRef(false);
 
@@ -213,10 +226,28 @@ export function EnrollmentModulePage() {
     () => classes.reduce((sum, item) => sum + Math.max(0, item.availableSpots), 0),
     [classes],
   );
+  const fullClassesCount = useMemo(
+    () => classes.filter((item) => item.availableSpots <= 0).length,
+    [classes],
+  );
+
+  const classesById = useMemo(() => {
+    const map = new Map<string, AvailableClass>();
+    for (const item of classes) {
+      map.set(item.id, item);
+    }
+    return map;
+  }, [classes]);
 
   const spotlightClass = useMemo(
-    () => filteredClasses.find((item) => item.availableSpots > 0) ?? filteredClasses[0] ?? null,
-    [filteredClasses],
+    () =>
+      (selectedSpotlightId
+        ? filteredClasses.find((item) => item.id === selectedSpotlightId)
+        : null) ??
+      filteredClasses.find((item) => item.availableSpots > 0) ??
+      filteredClasses[0] ??
+      null,
+    [filteredClasses, selectedSpotlightId],
   );
 
   const selectedAssistMember = useMemo(
@@ -297,8 +328,14 @@ export function EnrollmentModulePage() {
         ? 'Lịch toàn trung tâm'
         : 'Lịch của tôi';
 
+  const visibleSchedule = useMemo(() => {
+    if (scheduleScope === 'all') return schedule;
+    const now = Date.now();
+    return schedule.filter((entry) => new Date(entry.endsAt).getTime() >= now);
+  }, [schedule, scheduleScope]);
+
   const tabs = [
-    { id: 'classes' as const, label: 'Lớp đang mở', icon: CalendarCheck2, show: true },
+    { id: 'classes' as const, label: 'Lớp đang mở', icon: CalendarCheck2, show: !isCoach },
     { id: 'schedule' as const, label: scheduleTabLabel, icon: CalendarRange, show: hasSchedule },
     { id: 'assisted' as const, label: 'Đặt lớp hộ', icon: UserRoundCog, show: canAssist },
   ].filter((item) => item.show);
@@ -345,9 +382,27 @@ export function EnrollmentModulePage() {
       ) : (
         <>
           <PageHeader
-            eyebrow="Đặt lớp & Lịch tập"
-            title="Đặt lớp, Danh sách chờ & Lịch tập"
-            description="Khám phá các lớp nhóm đang mở, hỗ trợ đặt chỗ hộ hội viên và theo dõi lịch tập theo vai trò."
+            eyebrow={
+              isCoach
+                ? 'Lịch giảng dạy'
+                : isReceptionist
+                  ? 'Quầy lễ tân · Đặt lớp hộ'
+                  : 'Đặt lớp & Lịch tập'
+            }
+            title={
+              isCoach
+                ? 'Lịch giảng dạy của tôi'
+                : isReceptionist
+                  ? 'Hỗ trợ đặt lớp cho hội viên'
+                  : 'Đặt lớp, Danh sách chờ & Lịch tập'
+            }
+            description={
+              isCoach
+                ? 'Theo dõi các buổi lớp được phân công giảng dạy theo lịch sắp tới hoặc toàn bộ lịch sử.'
+                : isReceptionist
+                  ? 'Tra cứu các lớp nhóm đang mở, kiểm tra số chỗ trống và hỗ trợ đặt hoặc hủy lớp tại quầy cho hội viên.'
+                  : 'Khám phá các lớp nhóm đang mở, hỗ trợ đặt chỗ hộ hội viên và theo dõi lịch tập theo vai trò.'
+            }
             badge={
               <StatusBadge
                 label={role ? ROLE_LABELS[role] : 'Thành viên'}
@@ -357,56 +412,64 @@ export function EnrollmentModulePage() {
           />
 
           {/* KPI Summary Row */}
-          <div className="grid gap-4 sm:grid-cols-3">
-            <StatCard
-              label="Lớp đang mở đăng ký"
-              value={classes.length}
-              hint="Đã phê duyệt và sắp diễn ra"
-              icon={CalendarCheck2}
-              accent="lime"
-            />
-            <StatCard
-              label="Tổng chỗ còn trống"
-              value={totalOpenSpots}
-              hint="Sẵn sàng xác nhận ngay lập tức"
-              icon={Users}
-              accent="sky"
-            />
-            <StatCard
-              label={scheduleTabLabel}
-              value={hasSchedule ? schedule.length : '—'}
-              hint={hasSchedule ? 'Buổi tập trong lịch hiện tại' : 'Quầy lễ tân hỗ trợ đặt lớp hộ'}
-              icon={CalendarClock}
-              accent="orange"
-            />
-          </div>
+          {!isCoach ? (
+            <div className="grid gap-4 sm:grid-cols-3">
+              <StatCard
+                label="Lớp đang mở đăng ký"
+                value={classes.length}
+                hint="Đã phê duyệt và sắp diễn ra"
+                icon={CalendarCheck2}
+                accent="lime"
+              />
+              <StatCard
+                label="Tổng chỗ còn trống"
+                value={totalOpenSpots}
+                hint="Sẵn sàng xác nhận ngay lập tức"
+                icon={Users}
+                accent="sky"
+              />
+              <StatCard
+                label={hasSchedule ? scheduleTabLabel : 'Lớp đã đầy chỗ (Chờ)'}
+                value={hasSchedule ? schedule.length : fullClassesCount}
+                hint={
+                  hasSchedule
+                    ? 'Buổi tập trong lịch hiện tại'
+                    : 'Hội viên đăng ký sẽ vào danh sách chờ'
+                }
+                icon={CalendarClock}
+                accent="orange"
+              />
+            </div>
+          ) : null}
         </>
       )}
 
       {/* Segmented Tab Bar */}
-      <nav
-        aria-label="Phân hệ đặt lớp"
-        className="inline-flex w-full flex-wrap gap-1 rounded-[var(--scms-radius-card)] border border-[var(--scms-border)] bg-[var(--scms-surface-alt)] p-1 sm:w-auto"
-      >
-        {tabs.map(({ id, label, icon: Icon }) => (
-          <button
-            key={id}
-            type="button"
-            onClick={() => {
-              setTab(id);
-              setNotice(null);
-            }}
-            className={`inline-flex items-center gap-2 rounded-[var(--scms-radius-btn)] px-3.5 py-2 text-xs transition-all ${
-              tab === id
-                ? 'bg-[var(--scms-accent)] font-bold text-[var(--scms-accent-ink)] shadow-xs'
-                : 'font-medium text-[var(--scms-text-secondary)] hover:bg-[var(--scms-surface)] hover:text-[var(--scms-text)]'
-            }`}
-          >
-            <Icon className="h-4 w-4 shrink-0" />
-            <span>{label}</span>
-          </button>
-        ))}
-      </nav>
+      {tabs.length > 1 ? (
+        <nav
+          aria-label="Phân hệ đặt lớp"
+          className="inline-flex w-full flex-wrap gap-1 rounded-[var(--scms-radius-card)] border border-[var(--scms-border)] bg-[var(--scms-surface-alt)] p-1 sm:w-auto"
+        >
+          {tabs.map(({ id, label, icon: Icon }) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => {
+                setTab(id);
+                setNotice(null);
+              }}
+              className={`inline-flex items-center gap-2 rounded-[var(--scms-radius-btn)] px-3.5 py-2 text-xs transition-all ${
+                tab === id
+                  ? 'bg-[var(--scms-accent)] font-bold text-[var(--scms-accent-ink)] shadow-xs'
+                  : 'font-medium text-[var(--scms-text-secondary)] hover:bg-[var(--scms-surface)] hover:text-[var(--scms-text)]'
+              }`}
+            >
+              <Icon className="h-4 w-4 shrink-0" />
+              <span>{label}</span>
+            </button>
+          ))}
+        </nav>
+      ) : null}
 
       {notice ? (
         <div ref={noticeRef} className="scroll-mt-24">
@@ -526,6 +589,8 @@ export function EnrollmentModulePage() {
                       canBook={canBookSelf}
                       canAssist={false}
                       memberEditorial
+                      selected={spotlightClass?.id === item.id}
+                      onSelect={(value) => setSelectedSpotlightId(value.id)}
                       onBook={(value) => void runClassAction(value, 'book')}
                       onCancel={(value) => void runClassAction(value, 'cancel')}
                       onAssist={() => {}}
@@ -571,6 +636,12 @@ export function EnrollmentModulePage() {
                         {spotlightClass.facilityName ?? 'Chưa xác định cơ sở'}
                         {spotlightClass.room ? ` · ${spotlightClass.room}` : ''}
                       </p>
+                      {spotlightClass.coachName ? (
+                        <p className="flex items-center gap-2">
+                          <UserRound className="h-3.5 w-3.5 shrink-0 text-neutral-400" />
+                          HLV: {spotlightClass.coachName}
+                        </p>
+                      ) : null}
                       <p className="flex items-center justify-between pt-1 text-neutral-400">
                         <span>Sĩ số hiện tại</span>
                         <strong className="font-mono text-white tabular-nums">
@@ -579,6 +650,9 @@ export function EnrollmentModulePage() {
                         </strong>
                       </p>
                     </div>
+                    <p className="text-[11px] text-neutral-400">
+                      Bấm vào bất kỳ thẻ lớp nào bên trái để xem tóm tắt và đặt nhanh tại đây.
+                    </p>
 
                     <button
                       type="button"
@@ -756,17 +830,47 @@ export function EnrollmentModulePage() {
       {tab === 'schedule' ? (
         <SectionCard
           title={scheduleTabLabel}
-          subtitle="Các buổi lớp đã xác nhận hoặc nằm trong lịch phụ trách của bạn."
+          subtitle={
+            isCoach
+              ? 'Danh sách các buổi lớp bạn được phân công đứng lớp.'
+              : 'Các buổi lớp đã xác nhận hoặc nằm trong lịch phụ trách của bạn.'
+          }
           actions={
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => void loadSchedule()}
-              disabled={loading}
-              leftIcon={<RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />}
-            >
-              Làm mới
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="inline-flex rounded-[var(--scms-radius-btn)] border border-[var(--scms-border)] bg-[var(--scms-surface-alt)] p-0.5 text-xs">
+                <button
+                  type="button"
+                  onClick={() => setScheduleScope('upcoming')}
+                  className={`rounded-[var(--scms-radius-btn)] px-2.5 py-1 transition-colors ${
+                    scheduleScope === 'upcoming'
+                      ? 'bg-[var(--scms-accent)] font-bold text-[var(--scms-accent-ink)]'
+                      : 'font-medium text-[var(--scms-text-secondary)] hover:text-[var(--scms-text)]'
+                  }`}
+                >
+                  Sắp diễn ra
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setScheduleScope('all')}
+                  className={`rounded-[var(--scms-radius-btn)] px-2.5 py-1 transition-colors ${
+                    scheduleScope === 'all'
+                      ? 'bg-[var(--scms-accent)] font-bold text-[var(--scms-accent-ink)]'
+                      : 'font-medium text-[var(--scms-text-secondary)] hover:text-[var(--scms-text)]'
+                  }`}
+                >
+                  Tất cả ({schedule.length})
+                </button>
+              </div>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => void loadSchedule()}
+                disabled={loading}
+                leftIcon={<RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />}
+              >
+                Làm mới
+              </Button>
+            </div>
           }
         >
           {loading ? (
@@ -774,41 +878,96 @@ export function EnrollmentModulePage() {
               <SkeletonCard lines={2} />
               <SkeletonCard lines={2} />
             </div>
-          ) : schedule.length === 0 ? (
+          ) : visibleSchedule.length === 0 ? (
             <EmptyState
               icon={CalendarRange}
-              title="Chưa có lịch phù hợp với vai trò hiện tại"
-              description="Hãy chuyển sang mục Lớp đang mở để đăng ký buổi tập mới."
+              title={
+                scheduleScope === 'upcoming' && schedule.length > 0
+                  ? 'Không có buổi lớp nào sắp diễn ra'
+                  : 'Chưa có lịch phù hợp với vai trò hiện tại'
+              }
+              description={
+                scheduleScope === 'upcoming' && schedule.length > 0
+                  ? 'Bạn có thể chuyển sang mục "Tất cả" để xem lại lịch sử các buổi đã qua.'
+                  : isCoach
+                    ? 'Khi quản lý duyệt đề xuất hoặc phân công lớp mới, lịch dạy sẽ hiển thị tại đây.'
+                    : 'Hãy chuyển sang mục Lớp đang mở để đăng ký buổi tập mới.'
+              }
             />
           ) : (
             <div className="space-y-3">
-              {schedule.map((entry) => (
-                <article
-                  key={`${entry.classId}-${entry.startsAt}`}
-                  className="flex flex-col gap-3 rounded-[var(--scms-radius-card)] border border-[var(--scms-border)] bg-[var(--scms-surface-alt)] p-4 transition-colors hover:border-[var(--scms-accent-border)] hover:bg-[var(--scms-surface-hover)] sm:flex-row sm:items-center sm:justify-between"
-                >
-                  <div className="space-y-1.5">
-                    <h3
-                      className={
-                        isMember
-                          ? 'font-display text-xl font-extrabold tracking-tight text-[var(--scms-text)] uppercase'
-                          : 'text-sm font-bold text-[var(--scms-text)]'
-                      }
-                    >
-                      {entry.className}
-                    </h3>
-                    <span className="inline-flex items-center gap-2 rounded-[var(--scms-radius-btn)] border border-[var(--scms-accent-border)] bg-[var(--scms-accent-bg)] px-2.5 py-1 font-mono text-xs font-semibold text-[var(--scms-accent-text)]">
-                      <Clock3 className="h-3.5 w-3.5" />
-                      {formatDateTime(entry.startsAt)} –{' '}
-                      {new Date(entry.endsAt).toLocaleTimeString('vi-VN', {
-                        hour: '2-digit',
-                        minute: '2-digit',
-                      })}
-                    </span>
-                  </div>
-                  <BookingStatusBadge status={entry.bookingStatus} />
-                </article>
-              ))}
+              {visibleSchedule.map((entry) => {
+                const matchedClass = classesById.get(entry.classId);
+                const roomLabel = entry.roomName ?? matchedClass?.room ?? null;
+                const facilityLabel = matchedClass?.facilityName ?? null;
+                const coachLabel = matchedClass?.coachName ?? null;
+                const sportLabel = matchedClass?.sportName ?? null;
+                const isUpcoming = new Date(entry.startsAt).getTime() > Date.now();
+                const canCancelEntry =
+                  isMember &&
+                  isUpcoming &&
+                  (entry.bookingStatus === BookingStatus.Confirmed ||
+                    entry.bookingStatus === BookingStatus.Waiting);
+
+                return (
+                  <article
+                    key={`${entry.classId}-${entry.startsAt}`}
+                    className="flex flex-col gap-3 rounded-[var(--scms-radius-card)] border border-[var(--scms-border)] bg-[var(--scms-surface-alt)] p-4 transition-colors hover:border-[var(--scms-accent-border)] hover:bg-[var(--scms-surface-hover)] sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <div className="space-y-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        {sportLabel ? (
+                          <StatusBadge label={sportLabel} tone="lime" dot={false} />
+                        ) : null}
+                        <h3
+                          className={
+                            isMember
+                              ? 'font-display text-xl font-extrabold tracking-tight text-[var(--scms-text)] uppercase'
+                              : 'text-sm font-bold text-[var(--scms-text)]'
+                          }
+                        >
+                          {entry.className}
+                        </h3>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2.5 text-xs text-[var(--scms-text-secondary)]">
+                        <span className="inline-flex items-center gap-1.5 rounded-[var(--scms-radius-btn)] border border-[var(--scms-accent-border)] bg-[var(--scms-accent-bg)] px-2.5 py-1 font-mono font-semibold text-[var(--scms-accent-text)]">
+                          <Clock3 className="h-3.5 w-3.5" />
+                          {formatDateTime(entry.startsAt)} –{' '}
+                          {new Date(entry.endsAt).toLocaleTimeString('vi-VN', {
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}
+                        </span>
+                        {roomLabel || facilityLabel ? (
+                          <span className="inline-flex items-center gap-1.5 font-medium">
+                            <MapPin className="h-3.5 w-3.5 text-[var(--scms-text-muted)]" />
+                            {[facilityLabel, roomLabel].filter(Boolean).join(' · ')}
+                          </span>
+                        ) : null}
+                        {coachLabel ? (
+                          <span className="inline-flex items-center gap-1.5 font-medium">
+                            <UserRound className="h-3.5 w-3.5 text-[var(--scms-text-muted)]" />
+                            HLV: {coachLabel}
+                          </span>
+                        ) : null}
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <BookingStatusBadge status={entry.bookingStatus} />
+                      {canCancelEntry ? (
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          loading={busyClassId === entry.classId}
+                          onClick={() => setPendingCancelEntry(entry)}
+                        >
+                          Hủy đặt chỗ
+                        </Button>
+                      ) : null}
+                    </div>
+                  </article>
+                );
+              })}
             </div>
           )}
         </SectionCard>
@@ -922,6 +1081,81 @@ export function EnrollmentModulePage() {
           </SectionCard>
         </div>
       ) : null}
+      <ModalDialog
+        open={pendingCancelEntry !== null}
+        onClose={() => {
+          if (!busyClassId) setPendingCancelEntry(null);
+        }}
+        title="Xác nhận hủy đặt chỗ"
+        subtitle="Chỗ trống sau khi hủy sẽ được mở lại hoặc tự động nhường cho hội viên trong danh sách chờ."
+        maxWidth="md"
+        footer={
+          <>
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={busyClassId !== null}
+              onClick={() => setPendingCancelEntry(null)}
+            >
+              Giữ chỗ
+            </Button>
+            <Button
+              variant="danger"
+              size="sm"
+              loading={busyClassId !== null && busyClassId === pendingCancelEntry?.classId}
+              onClick={() => {
+                if (!pendingCancelEntry) return;
+                const target = pendingCancelEntry;
+                void (async () => {
+                  setBusyClassId(target.classId);
+                  setNotice(null);
+                  try {
+                    const result = await bookingApi.cancelBooking(target.classId);
+                    setPendingCancelEntry(null);
+                    await Promise.all([loadSchedule(), loadClassesSilent()]);
+                    setNotice({
+                      kind: 'success',
+                      message: outcomeMessages[result.outcome],
+                      scrollIntoView: true,
+                    });
+                  } catch (error) {
+                    setPendingCancelEntry(null);
+                    setNotice({
+                      kind: 'error',
+                      message: errorMessage(error),
+                      scrollIntoView: true,
+                    });
+                  } finally {
+                    setBusyClassId(null);
+                  }
+                })();
+              }}
+            >
+              Xác nhận hủy đặt chỗ
+            </Button>
+          </>
+        }
+      >
+        {pendingCancelEntry ? (
+          <div className="space-y-2 rounded-[var(--scms-radius-card)] border border-[var(--scms-border)] bg-[var(--scms-surface-alt)] p-4 text-sm text-[var(--scms-text-secondary)]">
+            <p className="font-bold text-[var(--scms-text)]">{pendingCancelEntry.className}</p>
+            <p className="flex items-center gap-2 text-xs">
+              <Clock3 className="h-3.5 w-3.5 text-[var(--scms-accent-text)]" />
+              {formatDateTime(pendingCancelEntry.startsAt)} –{' '}
+              {new Date(pendingCancelEntry.endsAt).toLocaleTimeString('vi-VN', {
+                hour: '2-digit',
+                minute: '2-digit',
+              })}
+            </p>
+            {pendingCancelEntry.roomName ? (
+              <p className="flex items-center gap-2 text-xs">
+                <MapPin className="h-3.5 w-3.5 text-[var(--scms-text-muted)]" />
+                {pendingCancelEntry.roomName}
+              </p>
+            ) : null}
+          </div>
+        ) : null}
+      </ModalDialog>
     </div>
   );
 }

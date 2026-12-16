@@ -15,7 +15,7 @@ const CATALOG_TABS = [
   { to: '/catalog', label: 'Cơ sở', icon: Building2, end: true },
   { to: '/catalog/rooms', label: 'Phòng tập', icon: DoorOpen, end: false },
   { to: '/catalog/sports', label: 'Bộ môn thể thao', icon: Dumbbell, end: false },
-  { to: '/catalog/coaches', label: 'HLV (Cơ sở & Chuyên môn)', icon: Award, end: false },
+  { to: '/catalog/coaches', label: 'Huấn luyện viên', icon: Award, end: false },
   { to: '/catalog/pricing', label: 'Bảng giá theo bộ môn', icon: Tag, end: false },
 ] as const;
 

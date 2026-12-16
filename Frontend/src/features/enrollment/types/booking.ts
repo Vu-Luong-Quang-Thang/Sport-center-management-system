@@ -53,9 +53,13 @@ export interface ScheduleEntry {
   sportId: string | null;
   coachId: string | null;
   facilityId: string | null;
+  roomId?: string | null;
   className: string;
+  roomName?: string | null;
+  roomMaxCapacity?: number | null;
   startsAt: string;
   endsAt: string;
+  isCancelled?: boolean;
   bookingStatus: BookingStatus | null;
 }
 
