@@ -366,19 +366,21 @@ export function CoachSpecializationsSection({
             />
           </div>
 
-          <select
-            value={facilityFilterId}
-            onChange={(e) => setFacilityFilterId(e.target.value)}
-            aria-label="Lọc huấn luyện viên theo cơ sở"
-            className="scms-select min-w-[200px]"
-          >
-            <option value="">Tất cả cơ sở</option>
-            {facilities.map((f) => (
-              <option key={f.id} value={f.id}>
-                {f.name}
-              </option>
-            ))}
-          </select>
+          {isManager && facilities.length > 1 ? (
+            <select
+              value={facilityFilterId}
+              onChange={(e) => setFacilityFilterId(e.target.value)}
+              aria-label="Lọc huấn luyện viên theo cơ sở"
+              className="scms-select min-w-[200px]"
+            >
+              <option value="">Tất cả cơ sở</option>
+              {facilities.map((f) => (
+                <option key={f.id} value={f.id}>
+                  {f.name}
+                </option>
+              ))}
+            </select>
+          ) : null}
 
           {isManager ? (
             <label className="inline-flex cursor-pointer items-center gap-2 rounded-[var(--scms-radius-btn)] border border-[var(--scms-border)] bg-[var(--scms-surface-alt)] px-3.5 py-2.5 text-xs font-medium text-[var(--scms-text-secondary)] transition-colors hover:border-[var(--scms-border-strong)] hover:text-[var(--scms-text)]">
@@ -560,17 +562,19 @@ export function CoachSpecializationsSection({
                     />
                   </div>
 
-                  {/* Coach Facility Assignment (1 Coach = 1 Facility) */}
+                  {/* Coach Facility Assignment */}
                   <div className="rounded-[var(--scms-radius-card)] border border-[var(--scms-border)] bg-[var(--scms-surface-alt)] p-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
                         <p className="flex items-center gap-1.5 text-xs font-bold tracking-wider text-[var(--scms-text-secondary)] uppercase">
                           <Building2 className="h-4 w-4 text-[var(--scms-accent-text)]" />
-                          Cơ sở trực thuộc (1 HLV = 1 cơ sở)
+                          Cơ sở trực thuộc
                         </p>
-                        <p className="mt-0.5 text-[11px] text-[var(--scms-text-muted)]">
-                          Mỗi HLV trực thuộc cố định 1 cơ sở và chỉ dạy các bộ môn được tổ chức tại cơ sở đó.
-                        </p>
+                        {isManager ? (
+                          <p className="mt-0.5 text-[11px] text-[var(--scms-text-muted)]">
+                            Chọn cơ sở công tác để phân công các bộ môn phù hợp cho huấn luyện viên.
+                          </p>
+                        ) : null}
                       </div>
                       <StatusBadge
                         label={assignment?.facilityName ?? 'Chưa gán cơ sở'}

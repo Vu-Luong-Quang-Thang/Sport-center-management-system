@@ -20,6 +20,8 @@ interface Props {
   canBook: boolean;
   canAssist: boolean;
   memberEditorial?: boolean;
+  selected?: boolean;
+  onSelect?: (item: AvailableClass) => void;
   onBook: (item: AvailableClass) => void;
   onCancel: (item: AvailableClass) => void;
   onAssist: (item: AvailableClass) => void;
@@ -45,6 +47,8 @@ export function ClassCard({
   canBook,
   canAssist,
   memberEditorial = false,
+  selected = false,
+  onSelect,
   onBook,
   onCancel,
   onAssist,
@@ -62,7 +66,12 @@ export function ClassCard({
 
   if (memberEditorial) {
     return (
-      <article className="scms-card-interactive group flex h-full flex-col overflow-hidden">
+      <article
+        onClick={() => onSelect?.(item)}
+        className={`scms-card-interactive group flex h-full flex-col overflow-hidden ${
+          onSelect ? 'cursor-pointer' : ''
+        } ${selected ? 'ring-2 ring-[#0A0806] border-[#0A0806]' : ''}`}
+      >
         {/* Sharp #0A0806 Schedule Badge Strip */}
         <div className="flex flex-wrap items-center justify-between gap-2 bg-[#0A0806] px-4 py-2.5 text-white">
           <div className="flex items-center gap-1.5 text-xs font-bold tracking-wide uppercase">
@@ -148,7 +157,10 @@ export function ClassCard({
                 variant="primary"
                 size="sm"
                 loading={busy}
-                onClick={() => onBook(item)}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onBook(item);
+                }}
                 fullWidth
                 className="tracking-wide uppercase"
               >
@@ -158,7 +170,10 @@ export function ClassCard({
                 variant="secondary"
                 size="sm"
                 disabled={busy}
-                onClick={() => onCancel(item)}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onCancel(item);
+                }}
                 fullWidth
               >
                 Hủy đặt chỗ

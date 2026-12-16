@@ -9,6 +9,7 @@ import {
   RefreshCw,
   Search,
   Sparkles,
+  UserRound,
   UserRoundCog,
   Users,
 } from 'lucide-react';
@@ -28,7 +29,13 @@ import { FRONT_DESK_ROLES, ROLE_LABELS, USER_ROLES, normalizeRole } from '@/lib/
 import { bookingApi } from '../api/bookingApi';
 import { BookingStatusBadge } from '../components/BookingStatusBadge';
 import { ClassCard } from '../components/ClassCard';
-import { BookingOutcome, type AvailableClass, type ScheduleEntry, type UserDirectoryEntry } from '../types/booking';
+import {
+  BookingOutcome,
+  BookingStatus,
+  type AvailableClass,
+  type ScheduleEntry,
+  type UserDirectoryEntry,
+} from '../types/booking';
 
 type Tab = 'classes' | 'schedule' | 'assisted';
 type Notice = { kind: 'success' | 'error'; message: string; scrollIntoView?: boolean } | null;
@@ -83,6 +90,7 @@ export function EnrollmentModulePage() {
   const [memberId, setMemberId] = useState('');
   const [classId, setClassId] = useState('');
   const [subscriptionId, setSubscriptionId] = useState('');
+  const [selectedSpotlightId, setSelectedSpotlightId] = useState<string | null>(null);
   const noticeRef = useRef<HTMLDivElement | null>(null);
   const hasLoadedClassesRef = useRef(false);
 
@@ -214,9 +222,23 @@ export function EnrollmentModulePage() {
     [classes],
   );
 
+  const classesById = useMemo(() => {
+    const map = new Map<string, AvailableClass>();
+    for (const item of classes) {
+      map.set(item.id, item);
+    }
+    return map;
+  }, [classes]);
+
   const spotlightClass = useMemo(
-    () => filteredClasses.find((item) => item.availableSpots > 0) ?? filteredClasses[0] ?? null,
-    [filteredClasses],
+    () =>
+      (selectedSpotlightId
+        ? filteredClasses.find((item) => item.id === selectedSpotlightId)
+        : null) ??
+      filteredClasses.find((item) => item.availableSpots > 0) ??
+      filteredClasses[0] ??
+      null,
+    [filteredClasses, selectedSpotlightId],
   );
 
   const selectedAssistMember = useMemo(
@@ -526,6 +548,8 @@ export function EnrollmentModulePage() {
                       canBook={canBookSelf}
                       canAssist={false}
                       memberEditorial
+                      selected={spotlightClass?.id === item.id}
+                      onSelect={(value) => setSelectedSpotlightId(value.id)}
                       onBook={(value) => void runClassAction(value, 'book')}
                       onCancel={(value) => void runClassAction(value, 'cancel')}
                       onAssist={() => {}}
@@ -571,6 +595,12 @@ export function EnrollmentModulePage() {
                         {spotlightClass.facilityName ?? 'Chưa xác định cơ sở'}
                         {spotlightClass.room ? ` · ${spotlightClass.room}` : ''}
                       </p>
+                      {spotlightClass.coachName ? (
+                        <p className="flex items-center gap-2">
+                          <UserRound className="h-3.5 w-3.5 shrink-0 text-neutral-400" />
+                          HLV: {spotlightClass.coachName}
+                        </p>
+                      ) : null}
                       <p className="flex items-center justify-between pt-1 text-neutral-400">
                         <span>Sĩ số hiện tại</span>
                         <strong className="font-mono text-white tabular-nums">
@@ -579,6 +609,9 @@ export function EnrollmentModulePage() {
                         </strong>
                       </p>
                     </div>
+                    <p className="text-[11px] text-neutral-400">
+                      Bấm vào bất kỳ thẻ lớp nào bên trái để xem tóm tắt và đặt nhanh tại đây.
+                    </p>
 
                     <button
                       type="button"
@@ -782,33 +815,102 @@ export function EnrollmentModulePage() {
             />
           ) : (
             <div className="space-y-3">
-              {schedule.map((entry) => (
-                <article
-                  key={`${entry.classId}-${entry.startsAt}`}
-                  className="flex flex-col gap-3 rounded-[var(--scms-radius-card)] border border-[var(--scms-border)] bg-[var(--scms-surface-alt)] p-4 transition-colors hover:border-[var(--scms-accent-border)] hover:bg-[var(--scms-surface-hover)] sm:flex-row sm:items-center sm:justify-between"
-                >
-                  <div className="space-y-1.5">
-                    <h3
-                      className={
-                        isMember
-                          ? 'font-display text-xl font-extrabold tracking-tight text-[var(--scms-text)] uppercase'
-                          : 'text-sm font-bold text-[var(--scms-text)]'
-                      }
-                    >
-                      {entry.className}
-                    </h3>
-                    <span className="inline-flex items-center gap-2 rounded-[var(--scms-radius-btn)] border border-[var(--scms-accent-border)] bg-[var(--scms-accent-bg)] px-2.5 py-1 font-mono text-xs font-semibold text-[var(--scms-accent-text)]">
-                      <Clock3 className="h-3.5 w-3.5" />
-                      {formatDateTime(entry.startsAt)} –{' '}
-                      {new Date(entry.endsAt).toLocaleTimeString('vi-VN', {
-                        hour: '2-digit',
-                        minute: '2-digit',
-                      })}
-                    </span>
-                  </div>
-                  <BookingStatusBadge status={entry.bookingStatus} />
-                </article>
-              ))}
+              {schedule.map((entry) => {
+                const matchedClass = classesById.get(entry.classId);
+                const roomLabel = entry.roomName ?? matchedClass?.room ?? null;
+                const facilityLabel = matchedClass?.facilityName ?? null;
+                const coachLabel = matchedClass?.coachName ?? null;
+                const sportLabel = matchedClass?.sportName ?? null;
+                const isUpcoming = new Date(entry.startsAt).getTime() > Date.now();
+                const canCancelEntry =
+                  isMember &&
+                  isUpcoming &&
+                  (entry.bookingStatus === BookingStatus.Confirmed ||
+                    entry.bookingStatus === BookingStatus.Waiting);
+
+                return (
+                  <article
+                    key={`${entry.classId}-${entry.startsAt}`}
+                    className="flex flex-col gap-3 rounded-[var(--scms-radius-card)] border border-[var(--scms-border)] bg-[var(--scms-surface-alt)] p-4 transition-colors hover:border-[var(--scms-accent-border)] hover:bg-[var(--scms-surface-hover)] sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <div className="space-y-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        {sportLabel ? (
+                          <StatusBadge label={sportLabel} tone="lime" dot={false} />
+                        ) : null}
+                        <h3
+                          className={
+                            isMember
+                              ? 'font-display text-xl font-extrabold tracking-tight text-[var(--scms-text)] uppercase'
+                              : 'text-sm font-bold text-[var(--scms-text)]'
+                          }
+                        >
+                          {entry.className}
+                        </h3>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2.5 text-xs text-[var(--scms-text-secondary)]">
+                        <span className="inline-flex items-center gap-1.5 rounded-[var(--scms-radius-btn)] border border-[var(--scms-accent-border)] bg-[var(--scms-accent-bg)] px-2.5 py-1 font-mono font-semibold text-[var(--scms-accent-text)]">
+                          <Clock3 className="h-3.5 w-3.5" />
+                          {formatDateTime(entry.startsAt)} –{' '}
+                          {new Date(entry.endsAt).toLocaleTimeString('vi-VN', {
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}
+                        </span>
+                        {roomLabel || facilityLabel ? (
+                          <span className="inline-flex items-center gap-1.5 font-medium">
+                            <MapPin className="h-3.5 w-3.5 text-[var(--scms-text-muted)]" />
+                            {[facilityLabel, roomLabel].filter(Boolean).join(' · ')}
+                          </span>
+                        ) : null}
+                        {coachLabel ? (
+                          <span className="inline-flex items-center gap-1.5 font-medium">
+                            <UserRound className="h-3.5 w-3.5 text-[var(--scms-text-muted)]" />
+                            HLV: {coachLabel}
+                          </span>
+                        ) : null}
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <BookingStatusBadge status={entry.bookingStatus} />
+                      {canCancelEntry ? (
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          loading={busyClassId === entry.classId}
+                          onClick={() => {
+                            if (window.confirm(`Bạn muốn hủy đặt chỗ lớp "${entry.className}"?`)) {
+                              void (async () => {
+                                setBusyClassId(entry.classId);
+                                setNotice(null);
+                                try {
+                                  const result = await bookingApi.cancelBooking(entry.classId);
+                                  await Promise.all([loadSchedule(), loadClassesSilent()]);
+                                  setNotice({
+                                    kind: 'success',
+                                    message: outcomeMessages[result.outcome],
+                                    scrollIntoView: true,
+                                  });
+                                } catch (error) {
+                                  setNotice({
+                                    kind: 'error',
+                                    message: errorMessage(error),
+                                    scrollIntoView: true,
+                                  });
+                                } finally {
+                                  setBusyClassId(null);
+                                }
+                              })();
+                            }
+                          }}
+                        >
+                          Hủy đặt chỗ
+                        </Button>
+                      ) : null}
+                    </div>
+                  </article>
+                );
+              })}
             </div>
           )}
         </SectionCard>
