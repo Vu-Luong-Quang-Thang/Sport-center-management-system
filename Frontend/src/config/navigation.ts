@@ -72,7 +72,7 @@ export function getNavigationItems(role: UserRole | null): NavigationItem[] {
     },
     {
       id: 'front-desk',
-      label: 'Quầy lễ tân',
+      label: 'Đăng ký tại quầy',
       to: '/front-desk',
       section: 'flow1',
       icon: UserCheck,
