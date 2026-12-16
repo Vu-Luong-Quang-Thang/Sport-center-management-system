@@ -17,6 +17,7 @@ import {
   AlertBanner,
   Button,
   EmptyState,
+  ModalDialog,
   PageHeader,
   SectionCard,
   SkeletonCard,
@@ -91,6 +92,7 @@ export function EnrollmentModulePage() {
   const [classId, setClassId] = useState('');
   const [subscriptionId, setSubscriptionId] = useState('');
   const [selectedSpotlightId, setSelectedSpotlightId] = useState<string | null>(null);
+  const [pendingCancelEntry, setPendingCancelEntry] = useState<ScheduleEntry | null>(null);
   const noticeRef = useRef<HTMLDivElement | null>(null);
   const hasLoadedClassesRef = useRef(false);
 
@@ -878,31 +880,7 @@ export function EnrollmentModulePage() {
                           variant="secondary"
                           size="sm"
                           loading={busyClassId === entry.classId}
-                          onClick={() => {
-                            if (window.confirm(`Bạn muốn hủy đặt chỗ lớp "${entry.className}"?`)) {
-                              void (async () => {
-                                setBusyClassId(entry.classId);
-                                setNotice(null);
-                                try {
-                                  const result = await bookingApi.cancelBooking(entry.classId);
-                                  await Promise.all([loadSchedule(), loadClassesSilent()]);
-                                  setNotice({
-                                    kind: 'success',
-                                    message: outcomeMessages[result.outcome],
-                                    scrollIntoView: true,
-                                  });
-                                } catch (error) {
-                                  setNotice({
-                                    kind: 'error',
-                                    message: errorMessage(error),
-                                    scrollIntoView: true,
-                                  });
-                                } finally {
-                                  setBusyClassId(null);
-                                }
-                              })();
-                            }
-                          }}
+                          onClick={() => setPendingCancelEntry(entry)}
                         >
                           Hủy đặt chỗ
                         </Button>
@@ -1024,6 +1002,81 @@ export function EnrollmentModulePage() {
           </SectionCard>
         </div>
       ) : null}
+      <ModalDialog
+        open={pendingCancelEntry !== null}
+        onClose={() => {
+          if (!busyClassId) setPendingCancelEntry(null);
+        }}
+        title="Xác nhận hủy đặt chỗ"
+        subtitle="Chỗ trống sau khi hủy sẽ được mở lại hoặc tự động nhường cho hội viên trong danh sách chờ."
+        maxWidth="md"
+        footer={
+          <>
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={busyClassId !== null}
+              onClick={() => setPendingCancelEntry(null)}
+            >
+              Giữ chỗ
+            </Button>
+            <Button
+              variant="danger"
+              size="sm"
+              loading={busyClassId !== null && busyClassId === pendingCancelEntry?.classId}
+              onClick={() => {
+                if (!pendingCancelEntry) return;
+                const target = pendingCancelEntry;
+                void (async () => {
+                  setBusyClassId(target.classId);
+                  setNotice(null);
+                  try {
+                    const result = await bookingApi.cancelBooking(target.classId);
+                    setPendingCancelEntry(null);
+                    await Promise.all([loadSchedule(), loadClassesSilent()]);
+                    setNotice({
+                      kind: 'success',
+                      message: outcomeMessages[result.outcome],
+                      scrollIntoView: true,
+                    });
+                  } catch (error) {
+                    setPendingCancelEntry(null);
+                    setNotice({
+                      kind: 'error',
+                      message: errorMessage(error),
+                      scrollIntoView: true,
+                    });
+                  } finally {
+                    setBusyClassId(null);
+                  }
+                })();
+              }}
+            >
+              Xác nhận hủy đặt chỗ
+            </Button>
+          </>
+        }
+      >
+        {pendingCancelEntry ? (
+          <div className="space-y-2 rounded-[var(--scms-radius-card)] border border-[var(--scms-border)] bg-[var(--scms-surface-alt)] p-4 text-sm text-[var(--scms-text-secondary)]">
+            <p className="font-bold text-[var(--scms-text)]">{pendingCancelEntry.className}</p>
+            <p className="flex items-center gap-2 text-xs">
+              <Clock3 className="h-3.5 w-3.5 text-[var(--scms-accent-text)]" />
+              {formatDateTime(pendingCancelEntry.startsAt)} –{' '}
+              {new Date(pendingCancelEntry.endsAt).toLocaleTimeString('vi-VN', {
+                hour: '2-digit',
+                minute: '2-digit',
+              })}
+            </p>
+            {pendingCancelEntry.roomName ? (
+              <p className="flex items-center gap-2 text-xs">
+                <MapPin className="h-3.5 w-3.5 text-[var(--scms-text-muted)]" />
+                {pendingCancelEntry.roomName}
+              </p>
+            ) : null}
+          </div>
+        ) : null}
+      </ModalDialog>
     </div>
   );
 }
