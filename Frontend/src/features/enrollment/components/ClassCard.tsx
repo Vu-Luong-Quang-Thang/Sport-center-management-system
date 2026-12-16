@@ -1,6 +1,10 @@
 import { CalendarDays, Clock3, Dumbbell, MapPin, UserCheck, UserRound } from 'lucide-react';
 import { Button, StatusBadge } from '@/components/ui';
 import type { AvailableClass } from '../types/booking';
+import {
+  handleClassCardActionClick,
+  handleClassCardKeyDown,
+} from '../utils/classCardInteraction';
 
 const LEVEL_LABELS: Record<string, string> = {
   beginner: 'Cơ bản',
@@ -68,8 +72,12 @@ export function ClassCard({
     return (
       <article
         onClick={() => onSelect?.(item)}
+        onKeyDown={(event) => handleClassCardKeyDown(event, item, onSelect)}
+        tabIndex={onSelect ? 0 : undefined}
+        role={onSelect ? 'button' : undefined}
+        aria-pressed={onSelect ? selected : undefined}
         className={`scms-card-interactive group flex h-full flex-col overflow-hidden ${
-          onSelect ? 'cursor-pointer' : ''
+          onSelect ? 'cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0A0806]' : ''
         } ${selected ? 'ring-2 ring-[#0A0806] border-[#0A0806]' : ''}`}
       >
         {/* Sharp #0A0806 Schedule Badge Strip */}
@@ -157,10 +165,8 @@ export function ClassCard({
                 variant="primary"
                 size="sm"
                 loading={busy}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onBook(item);
-                }}
+                onClick={(e) => handleClassCardActionClick(e, () => onBook(item))}
+                onKeyDown={(e) => e.stopPropagation()}
                 fullWidth
                 className="tracking-wide uppercase"
               >
@@ -170,10 +176,8 @@ export function ClassCard({
                 variant="secondary"
                 size="sm"
                 disabled={busy}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onCancel(item);
-                }}
+                onClick={(e) => handleClassCardActionClick(e, () => onCancel(item))}
+                onKeyDown={(e) => e.stopPropagation()}
                 fullWidth
               >
                 Hủy đặt chỗ

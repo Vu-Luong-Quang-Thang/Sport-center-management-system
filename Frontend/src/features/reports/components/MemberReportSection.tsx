@@ -19,6 +19,7 @@ import {
   StatusBadge,
 } from '@/components/ui';
 import { memberRevenueReportApi } from '../api/memberRevenueReportApi';
+import { resolveBillingCycleDisplayName } from '../utils/billingCycleLabel';
 import type {
   MemberReportQuery,
   MemberReportResponse,
@@ -899,9 +900,7 @@ export function MemberReportSection({
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-xs font-bold text-[var(--scms-text)]">
-                          {cycle.cycleKey === 'monthly_multi'
-                            ? 'Gói nhiều tháng (2–6 tháng)'
-                            : cycle.displayName}
+                          {resolveBillingCycleDisplayName(cycle)}
                         </span>
                         <span className="text-xs font-extrabold text-[var(--scms-accent-text)] tabular-nums">
                           {formatPercent(cycle.sharePercent)}
