@@ -102,8 +102,14 @@ export function SchedulingModulePage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Lịch lớp & Điều phối"
-        title="Quản lý Lịch lớp, Xem trước & Đề xuất mở lớp"
+        eyebrow={isManager ? 'Lịch lớp & Điều phối' : isCoach ? 'Lớp học & Đề xuất' : 'Tra cứu lịch lớp'}
+        title={
+          isManager
+            ? 'Quản lý Lịch lớp, Xem trước & Duyệt đề xuất'
+            : isCoach
+              ? 'Lớp phụ trách & Đề xuất mở lớp'
+              : 'Tra cứu lịch lớp trung tâm'
+        }
         description={
           isManager
             ? 'Tạo lớp đơn hoặc định kỳ theo tuần, xem trước lịch dự kiến, dời lịch hoặc hủy lớp và duyệt đề xuất từ huấn luyện viên.'

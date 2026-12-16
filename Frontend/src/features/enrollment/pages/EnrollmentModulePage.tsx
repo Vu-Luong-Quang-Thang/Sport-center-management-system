@@ -75,6 +75,7 @@ export function EnrollmentModulePage() {
   const { role } = useAuth();
   const isMember = role === USER_ROLES.MEMBER;
   const isCoach = role === USER_ROLES.COACH;
+  const isReceptionist = role === USER_ROLES.RECEPTIONIST;
   const [tab, setTab] = useState<Tab>(
     role === USER_ROLES.MEMBER || role === USER_ROLES.RECEPTIONIST ? 'classes' : 'schedule',
   );
@@ -223,6 +224,10 @@ export function EnrollmentModulePage() {
 
   const totalOpenSpots = useMemo(
     () => classes.reduce((sum, item) => sum + Math.max(0, item.availableSpots), 0),
+    [classes],
+  );
+  const fullClassesCount = useMemo(
+    () => classes.filter((item) => item.availableSpots <= 0).length,
     [classes],
   );
 
@@ -377,12 +382,26 @@ export function EnrollmentModulePage() {
       ) : (
         <>
           <PageHeader
-            eyebrow={isCoach ? 'Lịch giảng dạy' : 'Đặt lớp & Lịch tập'}
-            title={isCoach ? 'Lịch giảng dạy của tôi' : 'Đặt lớp, Danh sách chờ & Lịch tập'}
+            eyebrow={
+              isCoach
+                ? 'Lịch giảng dạy'
+                : isReceptionist
+                  ? 'Quầy lễ tân · Đặt lớp hộ'
+                  : 'Đặt lớp & Lịch tập'
+            }
+            title={
+              isCoach
+                ? 'Lịch giảng dạy của tôi'
+                : isReceptionist
+                  ? 'Hỗ trợ đặt lớp cho hội viên'
+                  : 'Đặt lớp, Danh sách chờ & Lịch tập'
+            }
             description={
               isCoach
                 ? 'Theo dõi các buổi lớp được phân công giảng dạy theo lịch sắp tới hoặc toàn bộ lịch sử.'
-                : 'Khám phá các lớp nhóm đang mở, hỗ trợ đặt chỗ hộ hội viên và theo dõi lịch tập theo vai trò.'
+                : isReceptionist
+                  ? 'Tra cứu các lớp nhóm đang mở, kiểm tra số chỗ trống và hỗ trợ đặt hoặc hủy lớp tại quầy cho hội viên.'
+                  : 'Khám phá các lớp nhóm đang mở, hỗ trợ đặt chỗ hộ hội viên và theo dõi lịch tập theo vai trò.'
             }
             badge={
               <StatusBadge
@@ -410,9 +429,13 @@ export function EnrollmentModulePage() {
                 accent="sky"
               />
               <StatCard
-                label={scheduleTabLabel}
-                value={hasSchedule ? schedule.length : '—'}
-                hint={hasSchedule ? 'Buổi tập trong lịch hiện tại' : 'Quầy lễ tân hỗ trợ đặt lớp hộ'}
+                label={hasSchedule ? scheduleTabLabel : 'Lớp đã đầy chỗ (Chờ)'}
+                value={hasSchedule ? schedule.length : fullClassesCount}
+                hint={
+                  hasSchedule
+                    ? 'Buổi tập trong lịch hiện tại'
+                    : 'Hội viên đăng ký sẽ vào danh sách chờ'
+                }
                 icon={CalendarClock}
                 accent="orange"
               />
