@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   ChevronRight,
@@ -7,7 +7,6 @@ import {
   KeyRound,
   LogOut,
   Menu,
-  Search,
   X,
 } from 'lucide-react';
 import { ThemeModeToggle } from '@/components/ui';
@@ -35,7 +34,6 @@ export function AppLayout() {
   const navigate = useNavigate();
   const location = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [quickSearch, setQuickSearch] = useState('');
 
   const visibleItems = getNavigationItems(role).filter(
     (item) => role !== null && item.roles.includes(role),
@@ -48,15 +46,6 @@ export function AppLayout() {
   const handleLogout = () => {
     logout();
     navigate('/login', { replace: true });
-  };
-
-  const handleQuickSearchSubmit = (event: FormEvent) => {
-    event.preventDefault();
-    const query = quickSearch.trim();
-    if (!query) return;
-    const targetPath = role === USER_ROLES.COACH ? '/bookings' : '/memberships';
-    navigate(`${targetPath}?q=${encodeURIComponent(query)}`);
-    setQuickSearch('');
   };
 
   const roleBadge = role ? ROLE_LABELS[role] : user?.role ?? 'Người dùng';
@@ -427,24 +416,6 @@ export function AppLayout() {
                 {currentItemLabel}
               </span>
             </div>
-
-            <form
-              onSubmit={handleQuickSearchSubmit}
-              className="relative ml-2 hidden max-w-md flex-1 xl:block"
-            >
-              <Search
-                className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[var(--scms-text-muted)]"
-                aria-hidden="true"
-              />
-              <input
-                type="search"
-                value={quickSearch}
-                onChange={(e) => setQuickSearch(e.target.value)}
-                aria-label="Tìm kiếm nhanh"
-                placeholder="Tìm hội viên (Mã MB/MEM, SĐT), lớp học, hóa đơn..."
-                className="h-10 w-full rounded-full border border-[var(--scms-border)] bg-[var(--scms-surface-alt)] pr-4 pl-10 text-xs text-[var(--scms-text)] placeholder:text-[var(--scms-text-muted)] transition-colors focus:border-[var(--scms-accent-hover)] focus:bg-[var(--scms-surface)] focus:outline-none"
-              />
-            </form>
           </div>
 
           <div className="flex shrink-0 items-center gap-2.5 sm:gap-3">

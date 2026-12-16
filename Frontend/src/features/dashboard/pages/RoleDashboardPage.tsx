@@ -576,11 +576,8 @@ export function RoleDashboardPage({ expectedRole }: RoleDashboardPageProps) {
               <Fingerprint className="h-5 w-5" aria-hidden="true" />
             </div>
           </div>
-          <p
-            title={`Hết hạn: ${sessionExpiryText}`}
-            className="mt-3 truncate text-xs text-[var(--scms-text-muted)] tabular-nums"
-          >
-            Hết hạn: {sessionExpiryText}
+          <p className="mt-3 truncate text-xs text-[var(--scms-text-muted)]">
+            Phiên đăng nhập bảo mật
           </p>
         </div>
 

@@ -104,7 +104,7 @@ export function getNavigationItems(role: UserRole | null): NavigationItem[] {
     },
     {
       id: 'enrollment',
-      label: 'Đặt lớp & Lịch học',
+      label: role === USER_ROLES.COACH ? 'Lịch giảng dạy' : 'Đặt lớp & Lịch học',
       to: '/bookings',
       section: 'flow2',
       icon: ShieldCheck,

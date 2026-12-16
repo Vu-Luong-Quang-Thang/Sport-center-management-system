@@ -74,9 +74,11 @@ const formatDateTime = (value: string) =>
 export function EnrollmentModulePage() {
   const { role } = useAuth();
   const isMember = role === USER_ROLES.MEMBER;
+  const isCoach = role === USER_ROLES.COACH;
   const [tab, setTab] = useState<Tab>(
     role === USER_ROLES.MEMBER || role === USER_ROLES.RECEPTIONIST ? 'classes' : 'schedule',
   );
+  const [scheduleScope, setScheduleScope] = useState<'upcoming' | 'all'>('upcoming');
   const [classes, setClasses] = useState<AvailableClass[]>([]);
   const [members, setMembers] = useState<UserDirectoryEntry[]>([]);
   const [schedule, setSchedule] = useState<ScheduleEntry[]>([]);
@@ -321,8 +323,14 @@ export function EnrollmentModulePage() {
         ? 'Lịch toàn trung tâm'
         : 'Lịch của tôi';
 
+  const visibleSchedule = useMemo(() => {
+    if (scheduleScope === 'all') return schedule;
+    const now = Date.now();
+    return schedule.filter((entry) => new Date(entry.endsAt).getTime() >= now);
+  }, [schedule, scheduleScope]);
+
   const tabs = [
-    { id: 'classes' as const, label: 'Lớp đang mở', icon: CalendarCheck2, show: true },
+    { id: 'classes' as const, label: 'Lớp đang mở', icon: CalendarCheck2, show: !isCoach },
     { id: 'schedule' as const, label: scheduleTabLabel, icon: CalendarRange, show: hasSchedule },
     { id: 'assisted' as const, label: 'Đặt lớp hộ', icon: UserRoundCog, show: canAssist },
   ].filter((item) => item.show);
@@ -369,9 +377,13 @@ export function EnrollmentModulePage() {
       ) : (
         <>
           <PageHeader
-            eyebrow="Đặt lớp & Lịch tập"
-            title="Đặt lớp, Danh sách chờ & Lịch tập"
-            description="Khám phá các lớp nhóm đang mở, hỗ trợ đặt chỗ hộ hội viên và theo dõi lịch tập theo vai trò."
+            eyebrow={isCoach ? 'Lịch giảng dạy' : 'Đặt lớp & Lịch tập'}
+            title={isCoach ? 'Lịch giảng dạy của tôi' : 'Đặt lớp, Danh sách chờ & Lịch tập'}
+            description={
+              isCoach
+                ? 'Theo dõi các buổi lớp được phân công giảng dạy theo lịch sắp tới hoặc toàn bộ lịch sử.'
+                : 'Khám phá các lớp nhóm đang mở, hỗ trợ đặt chỗ hộ hội viên và theo dõi lịch tập theo vai trò.'
+            }
             badge={
               <StatusBadge
                 label={role ? ROLE_LABELS[role] : 'Thành viên'}
@@ -381,56 +393,60 @@ export function EnrollmentModulePage() {
           />
 
           {/* KPI Summary Row */}
-          <div className="grid gap-4 sm:grid-cols-3">
-            <StatCard
-              label="Lớp đang mở đăng ký"
-              value={classes.length}
-              hint="Đã phê duyệt và sắp diễn ra"
-              icon={CalendarCheck2}
-              accent="lime"
-            />
-            <StatCard
-              label="Tổng chỗ còn trống"
-              value={totalOpenSpots}
-              hint="Sẵn sàng xác nhận ngay lập tức"
-              icon={Users}
-              accent="sky"
-            />
-            <StatCard
-              label={scheduleTabLabel}
-              value={hasSchedule ? schedule.length : '—'}
-              hint={hasSchedule ? 'Buổi tập trong lịch hiện tại' : 'Quầy lễ tân hỗ trợ đặt lớp hộ'}
-              icon={CalendarClock}
-              accent="orange"
-            />
-          </div>
+          {!isCoach ? (
+            <div className="grid gap-4 sm:grid-cols-3">
+              <StatCard
+                label="Lớp đang mở đăng ký"
+                value={classes.length}
+                hint="Đã phê duyệt và sắp diễn ra"
+                icon={CalendarCheck2}
+                accent="lime"
+              />
+              <StatCard
+                label="Tổng chỗ còn trống"
+                value={totalOpenSpots}
+                hint="Sẵn sàng xác nhận ngay lập tức"
+                icon={Users}
+                accent="sky"
+              />
+              <StatCard
+                label={scheduleTabLabel}
+                value={hasSchedule ? schedule.length : '—'}
+                hint={hasSchedule ? 'Buổi tập trong lịch hiện tại' : 'Quầy lễ tân hỗ trợ đặt lớp hộ'}
+                icon={CalendarClock}
+                accent="orange"
+              />
+            </div>
+          ) : null}
         </>
       )}
 
       {/* Segmented Tab Bar */}
-      <nav
-        aria-label="Phân hệ đặt lớp"
-        className="inline-flex w-full flex-wrap gap-1 rounded-[var(--scms-radius-card)] border border-[var(--scms-border)] bg-[var(--scms-surface-alt)] p-1 sm:w-auto"
-      >
-        {tabs.map(({ id, label, icon: Icon }) => (
-          <button
-            key={id}
-            type="button"
-            onClick={() => {
-              setTab(id);
-              setNotice(null);
-            }}
-            className={`inline-flex items-center gap-2 rounded-[var(--scms-radius-btn)] px-3.5 py-2 text-xs transition-all ${
-              tab === id
-                ? 'bg-[var(--scms-accent)] font-bold text-[var(--scms-accent-ink)] shadow-xs'
-                : 'font-medium text-[var(--scms-text-secondary)] hover:bg-[var(--scms-surface)] hover:text-[var(--scms-text)]'
-            }`}
-          >
-            <Icon className="h-4 w-4 shrink-0" />
-            <span>{label}</span>
-          </button>
-        ))}
-      </nav>
+      {tabs.length > 1 ? (
+        <nav
+          aria-label="Phân hệ đặt lớp"
+          className="inline-flex w-full flex-wrap gap-1 rounded-[var(--scms-radius-card)] border border-[var(--scms-border)] bg-[var(--scms-surface-alt)] p-1 sm:w-auto"
+        >
+          {tabs.map(({ id, label, icon: Icon }) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => {
+                setTab(id);
+                setNotice(null);
+              }}
+              className={`inline-flex items-center gap-2 rounded-[var(--scms-radius-btn)] px-3.5 py-2 text-xs transition-all ${
+                tab === id
+                  ? 'bg-[var(--scms-accent)] font-bold text-[var(--scms-accent-ink)] shadow-xs'
+                  : 'font-medium text-[var(--scms-text-secondary)] hover:bg-[var(--scms-surface)] hover:text-[var(--scms-text)]'
+              }`}
+            >
+              <Icon className="h-4 w-4 shrink-0" />
+              <span>{label}</span>
+            </button>
+          ))}
+        </nav>
+      ) : null}
 
       {notice ? (
         <div ref={noticeRef} className="scroll-mt-24">
@@ -791,17 +807,47 @@ export function EnrollmentModulePage() {
       {tab === 'schedule' ? (
         <SectionCard
           title={scheduleTabLabel}
-          subtitle="Các buổi lớp đã xác nhận hoặc nằm trong lịch phụ trách của bạn."
+          subtitle={
+            isCoach
+              ? 'Danh sách các buổi lớp bạn được phân công đứng lớp.'
+              : 'Các buổi lớp đã xác nhận hoặc nằm trong lịch phụ trách của bạn.'
+          }
           actions={
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => void loadSchedule()}
-              disabled={loading}
-              leftIcon={<RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />}
-            >
-              Làm mới
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="inline-flex rounded-[var(--scms-radius-btn)] border border-[var(--scms-border)] bg-[var(--scms-surface-alt)] p-0.5 text-xs">
+                <button
+                  type="button"
+                  onClick={() => setScheduleScope('upcoming')}
+                  className={`rounded-[var(--scms-radius-btn)] px-2.5 py-1 transition-colors ${
+                    scheduleScope === 'upcoming'
+                      ? 'bg-[var(--scms-accent)] font-bold text-[var(--scms-accent-ink)]'
+                      : 'font-medium text-[var(--scms-text-secondary)] hover:text-[var(--scms-text)]'
+                  }`}
+                >
+                  Sắp diễn ra
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setScheduleScope('all')}
+                  className={`rounded-[var(--scms-radius-btn)] px-2.5 py-1 transition-colors ${
+                    scheduleScope === 'all'
+                      ? 'bg-[var(--scms-accent)] font-bold text-[var(--scms-accent-ink)]'
+                      : 'font-medium text-[var(--scms-text-secondary)] hover:text-[var(--scms-text)]'
+                  }`}
+                >
+                  Tất cả ({schedule.length})
+                </button>
+              </div>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => void loadSchedule()}
+                disabled={loading}
+                leftIcon={<RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />}
+              >
+                Làm mới
+              </Button>
+            </div>
           }
         >
           {loading ? (
@@ -809,15 +855,25 @@ export function EnrollmentModulePage() {
               <SkeletonCard lines={2} />
               <SkeletonCard lines={2} />
             </div>
-          ) : schedule.length === 0 ? (
+          ) : visibleSchedule.length === 0 ? (
             <EmptyState
               icon={CalendarRange}
-              title="Chưa có lịch phù hợp với vai trò hiện tại"
-              description="Hãy chuyển sang mục Lớp đang mở để đăng ký buổi tập mới."
+              title={
+                scheduleScope === 'upcoming' && schedule.length > 0
+                  ? 'Không có buổi lớp nào sắp diễn ra'
+                  : 'Chưa có lịch phù hợp với vai trò hiện tại'
+              }
+              description={
+                scheduleScope === 'upcoming' && schedule.length > 0
+                  ? 'Bạn có thể chuyển sang mục "Tất cả" để xem lại lịch sử các buổi đã qua.'
+                  : isCoach
+                    ? 'Khi quản lý duyệt đề xuất hoặc phân công lớp mới, lịch dạy sẽ hiển thị tại đây.'
+                    : 'Hãy chuyển sang mục Lớp đang mở để đăng ký buổi tập mới.'
+              }
             />
           ) : (
             <div className="space-y-3">
-              {schedule.map((entry) => {
+              {visibleSchedule.map((entry) => {
                 const matchedClass = classesById.get(entry.classId);
                 const roomLabel = entry.roomName ?? matchedClass?.room ?? null;
                 const facilityLabel = matchedClass?.facilityName ?? null;
