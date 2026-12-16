@@ -305,7 +305,6 @@ export function MembershipsModulePage() {
       fullName: String(form.get('fullName') ?? '').trim(),
       email: nullable('email'),
       phoneNumber: nullable('phoneNumber'),
-      avatarUrl: nullable('avatarUrl'),
       dateOfBirth: nullable('dateOfBirth'),
       gender: nullable('gender'),
       emergencyContact: nullable('emergencyContact'),
@@ -2169,19 +2168,6 @@ export function MembershipsModulePage() {
                 </div>
 
                 <div className="space-y-1.5">
-                  <label htmlFor="prof-avatar" className="scms-label">
-                    Ảnh đại diện URL
-                  </label>
-                  <input
-                    id="prof-avatar"
-                    name="avatarUrl"
-                    type="url"
-                    defaultValue={profile.avatarUrl ?? ''}
-                    className="scms-input"
-                  />
-                </div>
-
-                <div className="space-y-1.5">
                   <label htmlFor="prof-emergency" className="scms-label">
                     Liên hệ khẩn cấp
                   </label>
@@ -2193,7 +2179,7 @@ export function MembershipsModulePage() {
                   />
                 </div>
 
-                <div className="space-y-1.5 sm:col-span-2">
+                <div className="space-y-1.5 sm:col-span-2 lg:col-span-3">
                   <label htmlFor="prof-address" className="scms-label">
                     Địa chỉ
                   </label>
@@ -2292,7 +2278,14 @@ export function MembershipsModulePage() {
                   </>
                 ) : null}
 
-                <div className="flex justify-end border-t border-[var(--scms-border)] pt-4 sm:col-span-2 lg:col-span-3">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--scms-border)] pt-4 sm:col-span-2 lg:col-span-3">
+                  <div className="min-w-0 flex-1">
+                    {error !== null ? (
+                      <ApiProblemAlert error={error} fallback="Không thể lưu hồ sơ cá nhân." />
+                    ) : notice ? (
+                      <AlertBanner variant="success" message={notice} />
+                    ) : null}
+                  </div>
                   <Button
                     type="submit"
                     variant="primary"
