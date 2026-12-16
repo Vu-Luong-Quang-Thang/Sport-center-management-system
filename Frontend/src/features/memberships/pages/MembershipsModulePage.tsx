@@ -109,6 +109,7 @@ export function MembershipsModulePage() {
   >({});
   const [renewalBillingPeriod, setRenewalBillingPeriod] = useState('monthly');
   const [renewalQuantity, setRenewalQuantity] = useState(1);
+  const [showPastSubscriptions, setShowPastSubscriptions] = useState(false);
   const [packageQuantities, setPackageQuantities] = useState<Record<string, number>>({});
   const [upgradeTargets, setUpgradeTargets] = useState<Record<string, string>>({});
   const [upgradeBillingPeriods, setUpgradeBillingPeriods] = useState<Record<string, 'monthly' | 'yearly'>>({});
@@ -163,7 +164,7 @@ export function MembershipsModulePage() {
   };
 
   const getPackageQuantity = (pkg: PackageItem) =>
-    Math.min(packageQuantities[pkg.id] ?? 1, getPackageBillingPeriod(pkg) === 'yearly' ? 3 : 12);
+    Math.min(packageQuantities[pkg.id] ?? 1, getPackageBillingPeriod(pkg) === 'yearly' ? 3 : 6);
 
   const getUpgradeBillingPeriod = (subscriptionId: string, pkg: PackageItem): 'monthly' | 'yearly' => {
     const selected = upgradeBillingPeriods[subscriptionId];
@@ -173,7 +174,7 @@ export function MembershipsModulePage() {
   };
 
   const getUpgradeQuantity = (subscriptionId: string, pkg: PackageItem) => {
-    const maximum = getUpgradeBillingPeriod(subscriptionId, pkg) === 'yearly' ? 3 : 12;
+    const maximum = getUpgradeBillingPeriod(subscriptionId, pkg) === 'yearly' ? 3 : 6;
     return Math.min(Math.max(upgradeQuantities[subscriptionId] ?? 1, 1), maximum);
   };
 
@@ -460,6 +461,23 @@ export function MembershipsModulePage() {
   const primaryActiveSub = activeSubs[0] ?? null;
   const pendingSub =
     subscriptions.find((s) => s.paymentStatus.toLowerCase() === 'pending') ?? null;
+  const isCurrentSubscription = (s: SubscriptionItem) => {
+    const st = s.paymentStatus.toLowerCase();
+    if (st === 'completed' && s.isActive) return true;
+    if (st === 'pending') return true;
+    if (st === 'suspended' && s.endDate.slice(0, 10) >= today) return true;
+    return false;
+  };
+  const currentSubscriptions = [...subscriptions.filter(isCurrentSubscription)].sort((a, b) => {
+    const rank = (s: SubscriptionItem) => {
+      const st = s.paymentStatus.toLowerCase();
+      if (st === 'completed' && s.isActive) return 0;
+      if (st === 'pending') return 1;
+      return 2;
+    };
+    return rank(a) - rank(b);
+  });
+  const pastSubscriptions = subscriptions.filter((s) => !isCurrentSubscription(s));
   const primaryActivePackage = primaryActiveSub
     ? (packages.find((p) => p.id === primaryActiveSub.packageId) ?? null)
     : null;
@@ -638,7 +656,7 @@ export function MembershipsModulePage() {
                     {
                       key: 'subscriptions' as const,
                       label: 'Gói tập của tôi',
-                      count: subscriptions.length,
+                      count: currentSubscriptions.length,
                     },
                   ]
                 : []),
@@ -829,7 +847,7 @@ export function MembershipsModulePage() {
                               const qty = getPackageQuantity(pkg);
                               const quote = quotePackage(pkg, billing, qty);
                               const discountAmount = quote.gross - quote.total;
-                              const maxQty = billing === 'yearly' ? 3 : 12;
+                              const maxQty = billing === 'yearly' ? 3 : 6;
                               return (
                                 <div className="mt-3 space-y-2 rounded-[2px] border border-white/15 bg-black/20 p-3">
                                   <div className="flex items-center justify-between gap-2">
@@ -1072,7 +1090,7 @@ export function MembershipsModulePage() {
                             const qty = getPackageQuantity(pkg);
                             const quote = quotePackage(pkg, billing, qty);
                             const discountAmount = quote.gross - quote.total;
-                            const maxQty = billing === 'yearly' ? 3 : 12;
+                            const maxQty = billing === 'yearly' ? 3 : 6;
                             return (
                               <div className="mt-3 space-y-2 rounded-[var(--scms-radius-card)] border border-[var(--scms-border)] bg-[var(--scms-surface)] p-3">
                                 <div className="flex items-center justify-between gap-2">
@@ -1466,32 +1484,47 @@ export function MembershipsModulePage() {
                   }
                 />
               ) : (
-                <div className="space-y-3">
-                  {subscriptions.map((sub) => {
-                    const status = sub.paymentStatus.toLowerCase();
-                    const statusMeta = SUBSCRIPTION_STATUS_META[status] ?? {
-                      label: sub.paymentStatus,
-                      tone: 'slate' as StatusTone,
-                    };
-                    const canRenew = ['completed', 'expired'].includes(status);
-                    const canCancel = isMember
-                      ? status === 'pending'
-                      : ['pending', 'completed', 'suspended'].includes(status) &&
-                        sub.endDate.slice(0, 10) >= today;
-                    const isMemberActivePass = isMember && sub.isActive && status === 'completed';
-                    const currentPackage = packages.find((pkg) => pkg.id === sub.packageId);
-                    const upgradeCandidates = currentPackage
-                      ? activePackages.filter((pkg) => pkg.tierRank > currentPackage.tierRank)
-                      : [];
-                    const selectedUpgradePackage = upgradeCandidates.find((pkg) => pkg.id === upgradeTargets[sub.id]);
-                    const selectedUpgradePeriod = selectedUpgradePackage
-                      ? getUpgradeBillingPeriod(sub.id, selectedUpgradePackage)
-                      : null;
-                    const selectedUpgradeQuantity = selectedUpgradePackage
-                      ? getUpgradeQuantity(sub.id, selectedUpgradePackage)
-                      : 1;
-                    const selectedUpgradeMaximum = selectedUpgradePeriod === 'yearly' ? 3 : 12;
-                    const activeQuote = upgradeQuotes[sub.id];
+                <div className="space-y-4">
+                  {(() => {
+                    const renderSubscriptionCard = (sub: SubscriptionItem) => {
+                      const status = sub.paymentStatus.toLowerCase();
+                      const statusMeta = SUBSCRIPTION_STATUS_META[status] ?? {
+                        label: sub.paymentStatus,
+                        tone: 'slate' as StatusTone,
+                      };
+                      const canRenew = ['completed', 'expired'].includes(status);
+                      const canCancel = isMember
+                        ? status === 'pending'
+                        : ['pending', 'completed', 'suspended'].includes(status) &&
+                          sub.endDate.slice(0, 10) >= today;
+                      const isMemberActivePass = isMember && sub.isActive && status === 'completed';
+                      const currentPackage = packages.find((pkg) => pkg.id === sub.packageId);
+                      const upgradeCandidates = currentPackage
+                        ? activePackages.filter((pkg) => pkg.tierRank > currentPackage.tierRank)
+                        : [];
+                      const selectedUpgradePackage = upgradeCandidates.find((pkg) => pkg.id === upgradeTargets[sub.id]);
+                      const selectedUpgradePeriod = selectedUpgradePackage
+                        ? getUpgradeBillingPeriod(sub.id, selectedUpgradePackage)
+                        : null;
+                      const selectedUpgradeQuantity = selectedUpgradePackage
+                        ? getUpgradeQuantity(sub.id, selectedUpgradePackage)
+                        : 1;
+                      const selectedUpgradeMaximum = selectedUpgradePeriod === 'yearly' ? 3 : 6;
+                      const activeQuote = upgradeQuotes[sub.id];
+                      const clampedRenewalQty = Math.min(
+                        renewalQuantity,
+                        renewalBillingPeriod === 'yearly' ? 3 : 6,
+                      );
+                      const renewalQuote = currentPackage
+                        ? quotePackage(
+                            currentPackage,
+                            renewalBillingPeriod as 'monthly' | 'yearly',
+                            clampedRenewalQty,
+                          )
+                        : null;
+                      const renewalDiscountAmount = renewalQuote
+                        ? renewalQuote.gross - renewalQuote.total
+                        : 0;
 
                     if (isMemberActivePass) {
                       return (
@@ -1561,7 +1594,7 @@ export function MembershipsModulePage() {
                                         setUpgradeBillingPeriods((values) => ({ ...values, [sub.id]: period }));
                                         setUpgradeQuantities((values) => ({
                                           ...values,
-                                          [sub.id]: Math.min(values[sub.id] ?? 1, period === 'yearly' ? 3 : 12),
+                                          [sub.id]: Math.min(values[sub.id] ?? 1, period === 'yearly' ? 3 : 6),
                                         }));
                                         setUpgradeQuotes((quotes) => { const next = { ...quotes }; delete next[sub.id]; return next; });
                                       }}
@@ -1703,12 +1736,12 @@ export function MembershipsModulePage() {
                                 </select>
                                 <select
                                   aria-label="Số chu kỳ gia hạn"
-                                  value={Math.min(renewalQuantity, renewalBillingPeriod === 'yearly' ? 3 : 12)}
+                                  value={clampedRenewalQty}
                                   onChange={(event) => setRenewalQuantity(Number(event.target.value) || 1)}
                                   className="h-8 rounded-[2px] border border-white/25 bg-white/10 px-2 text-xs text-white"
                                 >
                                   {Array.from(
-                                    { length: renewalBillingPeriod === 'yearly' ? 3 : 12 },
+                                    { length: renewalBillingPeriod === 'yearly' ? 3 : 6 },
                                     (_, idx) => {
                                       const n = idx + 1;
                                       const pct =
@@ -1738,7 +1771,7 @@ export function MembershipsModulePage() {
                                           sub.id,
                                           renewalBillingPeriod,
                                           paymentMethod,
-                                          renewalQuantity,
+                                          clampedRenewalQty,
                                         ),
                                       'Đã gửi yêu cầu gia hạn gói tập.',
                                     )
@@ -1747,6 +1780,27 @@ export function MembershipsModulePage() {
                                 >
                                   Gia hạn
                                 </button>
+                                {renewalQuote && renewalQuote.total > 0 ? (
+                                  <div className="w-full flex flex-wrap items-center justify-between gap-2 rounded-[2px] border border-white/15 bg-white/5 px-3 py-2 text-xs text-white/80 tabular-nums">
+                                    <span>
+                                      Tạm tính gia hạn ({clampedRenewalQty}{' '}
+                                      {renewalBillingPeriod === 'yearly' ? 'năm' : 'tháng'})
+                                      {renewalQuote.discountPct > 0
+                                        ? ` · Ưu đãi −${renewalQuote.discountPct}% (−${renewalDiscountAmount.toLocaleString('vi-VN')}₫)`
+                                        : ''}
+                                    </span>
+                                    <span className="flex items-baseline gap-1.5">
+                                      {renewalQuote.discountPct > 0 ? (
+                                        <span className="text-[11px] text-white/45 line-through">
+                                          {renewalQuote.gross.toLocaleString('vi-VN')}₫
+                                        </span>
+                                      ) : null}
+                                      <span className="font-extrabold text-[#D6FF68]">
+                                        {renewalQuote.total.toLocaleString('vi-VN')}₫
+                                      </span>
+                                    </span>
+                                  </div>
+                                ) : null}
                               </>
                             ) : null}
 
@@ -1841,12 +1895,12 @@ export function MembershipsModulePage() {
                               </select>
                               <select
                                 aria-label="Số chu kỳ gia hạn"
-                                value={Math.min(renewalQuantity, renewalBillingPeriod === 'yearly' ? 3 : 12)}
+                                value={clampedRenewalQty}
                                 onChange={(event) => setRenewalQuantity(Number(event.target.value) || 1)}
                                 className="scms-select w-auto py-1.5 text-xs"
                               >
                                 {Array.from(
-                                  { length: renewalBillingPeriod === 'yearly' ? 3 : 12 },
+                                  { length: renewalBillingPeriod === 'yearly' ? 3 : 6 },
                                   (_, idx) => {
                                     const n = idx + 1;
                                     const pct =
@@ -1877,7 +1931,7 @@ export function MembershipsModulePage() {
                                         sub.id,
                                         renewalBillingPeriod,
                                         paymentMethod,
-                                        renewalQuantity,
+                                        clampedRenewalQty,
                                       ),
                                     'Đã gửi yêu cầu gia hạn gói tập.',
                                   )
@@ -1885,6 +1939,27 @@ export function MembershipsModulePage() {
                               >
                                 Gia hạn
                               </Button>
+                              {renewalQuote && renewalQuote.total > 0 ? (
+                                <span className="text-xs font-semibold text-[var(--scms-text-secondary)] tabular-nums">
+                                  {renewalQuote.discountPct > 0 ? (
+                                    <>
+                                      <span className="mr-1 text-[var(--scms-text-muted)] line-through">
+                                        {renewalQuote.gross.toLocaleString('vi-VN')}₫
+                                      </span>
+                                      <span className="font-bold text-[var(--scms-accent-text)]">
+                                        {renewalQuote.total.toLocaleString('vi-VN')}₫
+                                      </span>
+                                      <span className="ml-1 text-[11px] text-[var(--scms-text-muted)]">
+                                        (−{renewalQuote.discountPct}%: −{renewalDiscountAmount.toLocaleString('vi-VN')}₫)
+                                      </span>
+                                    </>
+                                  ) : (
+                                    <span className="font-bold text-[var(--scms-accent-text)]">
+                                      {renewalQuote.total.toLocaleString('vi-VN')}₫
+                                    </span>
+                                  )}
+                                </span>
+                              ) : null}
                             </>
                           ) : null}
 
@@ -1916,7 +1991,7 @@ export function MembershipsModulePage() {
                               onClick={() =>
                                 void runAction(
                                   () => membershipApi.reactivateSubscription(sub.id),
-                                  'Đã kích hoạt lại subscription.',
+                                  'Đã kích hoạt lại gói tập.',
                                 )
                               }
                             >
@@ -1931,10 +2006,10 @@ export function MembershipsModulePage() {
                               disabled={saving}
                               leftIcon={<XCircle className="h-3.5 w-3.5" />}
                               onClick={() => {
-                                if (window.confirm('Bạn muốn hủy subscription này?')) {
+                                if (window.confirm('Bạn muốn hủy gói tập này?')) {
                                   void runAction(
                                     () => membershipApi.cancel(sub.id),
-                                    'Đã hủy subscription.',
+                                    'Đã hủy gói tập.',
                                   );
                                 }
                               }}
@@ -1945,7 +2020,50 @@ export function MembershipsModulePage() {
                         </div>
                       </article>
                     );
-                  })}
+                    };
+
+                    return (
+                      <>
+                        {currentSubscriptions.length > 0 ? (
+                          <div className="space-y-3">
+                            {currentSubscriptions.map(renderSubscriptionCard)}
+                          </div>
+                        ) : (
+                          <div className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--scms-radius-card)] border border-[var(--scms-border)] bg-[var(--scms-surface-alt)] px-4 py-3 text-sm text-[var(--scms-text-secondary)]">
+                            <span>Hiện tại bạn chưa có gói tập nào đang hiệu lực hoặc chờ thanh toán.</span>
+                            <Button
+                              variant="primary"
+                              size="sm"
+                              onClick={() => setActiveTab('packages')}
+                            >
+                              Xem gói đang mở bán
+                            </Button>
+                          </div>
+                        )}
+
+                        {pastSubscriptions.length > 0 ? (
+                          <div className="border-t border-[var(--scms-border)] pt-3">
+                            <button
+                              type="button"
+                              onClick={() => setShowPastSubscriptions((v) => !v)}
+                              className="inline-flex items-center gap-2 rounded-[var(--scms-radius-btn)] border border-[var(--scms-border)] bg-[var(--scms-surface-alt)] px-3 py-1.5 text-xs font-semibold text-[var(--scms-text-secondary)] transition-colors hover:border-[var(--scms-border-strong)] hover:text-[var(--scms-text)]"
+                            >
+                              <span>
+                                {showPastSubscriptions
+                                  ? `Ẩn lịch sử gói tập cũ (${pastSubscriptions.length})`
+                                  : `Xem lịch sử gói tập cũ (${pastSubscriptions.length})`}
+                              </span>
+                            </button>
+                            {showPastSubscriptions ? (
+                              <div className="mt-3 space-y-2.5 opacity-90">
+                                {pastSubscriptions.map(renderSubscriptionCard)}
+                              </div>
+                            ) : null}
+                          </div>
+                        ) : null}
+                      </>
+                    );
+                  })()}
                 </div>
               )}
             </SectionCard>

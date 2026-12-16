@@ -375,7 +375,11 @@ export function FrontDeskModulePage() {
                       id="fd-billing"
                       name="billingPeriod"
                       value={billingPeriod}
-                      onChange={(e) => setBillingPeriod(e.target.value as 'monthly' | 'yearly')}
+                      onChange={(e) => {
+                        const next = e.target.value as 'monthly' | 'yearly';
+                        setBillingPeriod(next);
+                        setQuantity((cur) => Math.min(cur, next === 'yearly' ? 3 : 6));
+                      }}
                       className="scms-select"
                     >
                       <option value="monthly">Hàng tháng</option>
@@ -385,9 +389,25 @@ export function FrontDeskModulePage() {
 
                   <div className="space-y-1.5 sm:col-span-1">
                     <label htmlFor="fd-quantity" className="scms-label">Số kỳ mua trước</label>
-                    <input id="fd-quantity" name="quantity" type="number" min="1" max={billingPeriod === 'yearly' ? 3 : 12}
-                      value={quantity} onChange={(event) => setQuantity(Math.max(1, Math.min(Number(event.target.value) || 1, billingPeriod === 'yearly' ? 3 : 12)))}
-                      className="scms-input" />
+                    <select
+                      id="fd-quantity"
+                      name="quantity"
+                      value={Math.min(quantity, billingPeriod === 'yearly' ? 3 : 6)}
+                      onChange={(event) => setQuantity(Number(event.target.value) || 1)}
+                      className="scms-select"
+                    >
+                      {Array.from({ length: billingPeriod === 'yearly' ? 3 : 6 }, (_, idx) => {
+                        const n = idx + 1;
+                        const pct =
+                          billingPeriod === 'monthly' ? (n >= 6 ? 10 : n >= 3 ? 5 : 0) : 0;
+                        return (
+                          <option key={n} value={n}>
+                            {n} {billingPeriod === 'yearly' ? 'năm' : 'tháng'}
+                            {pct > 0 ? ` (−${pct}%)` : ''}
+                          </option>
+                        );
+                      })}
+                    </select>
                   </div>
 
                   <div className="space-y-1.5 sm:col-span-2">

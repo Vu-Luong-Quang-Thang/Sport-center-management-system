@@ -199,7 +199,7 @@ export function FrontDeskUpgradePanel({ packages }: FrontDeskUpgradePanelProps) 
     };
   }, [billingPeriod, paymentMethod, quantity, selectedSub, targetPackageId]);
 
-  const quantityOptions = billingPeriod === 'yearly' ? [1, 2, 3] : [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+  const quantityOptions = billingPeriod === 'yearly' ? [1, 2, 3] : [1, 2, 3, 4, 5, 6];
 
   const handleConfirmUpgrade = async () => {
     if (!selectedSub || !targetPackageId || !preview || !selectedMember) return;
@@ -396,7 +396,7 @@ export function FrontDeskUpgradePanel({ packages }: FrontDeskUpgradePanelProps) 
                         onChange={(e) => {
                           const next = e.target.value as 'monthly' | 'yearly';
                           setBillingPeriod(next);
-                          setQuantity((q) => Math.min(next === 'yearly' ? 3 : 12, Math.max(1, q)));
+                          setQuantity((q) => Math.min(next === 'yearly' ? 3 : 6, Math.max(1, q)));
                         }}
                         className="scms-select"
                       >
