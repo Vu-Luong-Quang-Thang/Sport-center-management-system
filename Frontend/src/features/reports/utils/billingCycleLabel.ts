@@ -6,4 +6,3 @@ export interface BillingCycleLabelSource {
 export function resolveBillingCycleDisplayName(cycle: BillingCycleLabelSource): string {
   return cycle.displayName;
 }
-

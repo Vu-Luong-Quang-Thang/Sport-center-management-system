@@ -1,10 +1,6 @@
 import { CalendarDays, Clock3, Dumbbell, MapPin, UserCheck, UserRound } from 'lucide-react';
 import { Button, StatusBadge } from '@/components/ui';
 import type { AvailableClass } from '../types/booking';
-import {
-  handleClassCardActionClick,
-  handleClassCardKeyDown,
-} from '../utils/classCardInteraction';
 
 const LEVEL_LABELS: Record<string, string> = {
   beginner: 'Cơ bản',
@@ -69,19 +65,10 @@ export function ClassCard({
       : 'bg-[var(--scms-accent-hover)]';
 
   if (memberEditorial) {
-    return (
-      <article
-        onClick={() => onSelect?.(item)}
-        onKeyDown={(event) => handleClassCardKeyDown(event, item, onSelect)}
-        tabIndex={onSelect ? 0 : undefined}
-        role={onSelect ? 'button' : undefined}
-        aria-pressed={onSelect ? selected : undefined}
-        className={`scms-card-interactive group flex h-full flex-col overflow-hidden ${
-          onSelect ? 'cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0A0806]' : ''
-        } ${selected ? 'ring-2 ring-[#0A0806] border-[#0A0806]' : ''}`}
-      >
+    const cardDetails = (
+      <>
         {/* Sharp #0A0806 Schedule Badge Strip */}
-        <div className="flex flex-wrap items-center justify-between gap-2 bg-[#0A0806] px-4 py-2.5 text-white">
+        <div className="flex w-full flex-wrap items-center justify-between gap-2 bg-[#0A0806] px-4 py-2.5 text-white">
           <div className="flex items-center gap-1.5 text-xs font-bold tracking-wide uppercase">
             <CalendarDays className="h-3.5 w-3.5 shrink-0 text-[#D6FF68]" />
             <span>{formatDateShort(item.scheduleTime)}</span>
@@ -95,7 +82,7 @@ export function ClassCard({
           </div>
         </div>
 
-        <div className="flex flex-1 flex-col p-5">
+        <div className="flex w-full flex-1 flex-col p-5 pb-4">
           {/* Sport Tag + Availability */}
           <div className="flex items-start justify-between gap-2.5">
             <StatusBadge label={item.sportName ?? 'Lớp nhóm'} tone="lime" dot={false} />
@@ -157,34 +144,54 @@ export function ClassCard({
               />
             </div>
           </div>
-
-          {/* Actions */}
-          {canBook ? (
-            <div className="mt-auto grid grid-cols-2 gap-2 pt-5">
-              <Button
-                variant="primary"
-                size="sm"
-                loading={busy}
-                onClick={(e) => handleClassCardActionClick(e, () => onBook(item))}
-                onKeyDown={(e) => e.stopPropagation()}
-                fullWidth
-                className="tracking-wide uppercase"
-              >
-                {isFull ? 'Vào ds chờ' : 'Đặt lớp'}
-              </Button>
-              <Button
-                variant="secondary"
-                size="sm"
-                disabled={busy}
-                onClick={(e) => handleClassCardActionClick(e, () => onCancel(item))}
-                onKeyDown={(e) => e.stopPropagation()}
-                fullWidth
-              >
-                Hủy đặt chỗ
-              </Button>
-            </div>
-          ) : null}
         </div>
+      </>
+    );
+
+    return (
+      <article
+        className={`scms-card-interactive group flex h-full flex-col overflow-hidden ${
+          selected ? 'ring-2 ring-[#0A0806] border-[#0A0806]' : ''
+        }`}
+      >
+        {onSelect ? (
+          <button
+            type="button"
+            aria-pressed={selected}
+            aria-label={`Chọn lớp ${item.className} để xem tóm tắt đặt nhanh`}
+            onClick={() => onSelect(item)}
+            className="flex w-full flex-1 cursor-pointer flex-col text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#0A0806]"
+          >
+            {cardDetails}
+          </button>
+        ) : (
+          <div className="flex flex-1 flex-col">{cardDetails}</div>
+        )}
+
+        {/* Sibling Actions — kept outside the select button to avoid nested interactive controls */}
+        {canBook ? (
+          <div className="mt-auto grid grid-cols-2 gap-2 px-5 pt-1 pb-5">
+            <Button
+              variant="primary"
+              size="sm"
+              loading={busy}
+              onClick={() => onBook(item)}
+              fullWidth
+              className="tracking-wide uppercase"
+            >
+              {isFull ? 'Vào ds chờ' : 'Đặt lớp'}
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={busy}
+              onClick={() => onCancel(item)}
+              fullWidth
+            >
+              Hủy đặt chỗ
+            </Button>
+          </div>
+        ) : null}
       </article>
     );
   }

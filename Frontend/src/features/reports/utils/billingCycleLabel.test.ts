@@ -27,4 +27,3 @@ test('preserves backend cycle.displayName for other billing cycles', () => {
     'Gói năm (12 tháng)',
   );
 });
-
