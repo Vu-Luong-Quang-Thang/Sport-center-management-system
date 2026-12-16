@@ -66,7 +66,7 @@ export function FacilityDetailPanel({
   isManager,
   onDataChanged,
 }: FacilityDetailPanelProps) {
-  const [subTab, setSubTab] = useState<'rooms' | 'sports'>('rooms');
+  const [subTab] = useState<'rooms' | 'sports'>('sports');
   const [roomTypes, setRoomTypes] = useState<CatalogOptionItem[]>(DEFAULT_ROOM_TYPES);
 
   // Rooms state
@@ -321,36 +321,15 @@ export function FacilityDetailPanel({
 
   return (
     <SectionCard
-      title={`Chi tiết vận hành: ${facility.name}`}
-      subtitle="Quản lý danh sách phòng tập (kèm sức chứa & bộ môn phù hợp) và các bộ môn được tổ chức tại cơ sở này."
+      title={`Bộ môn tại cơ sở: ${facility.name}`}
+      subtitle={
+        isManager
+          ? 'Quản lý các bộ môn được tổ chức giảng dạy tại cơ sở này. Danh sách phòng tập được quản lý riêng tại mục Phòng tập.'
+          : 'Danh sách các bộ môn thể thao hiện đang được tổ chức tại cơ sở này.'
+      }
       actions={
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex rounded-[var(--scms-radius-btn)] border border-[var(--scms-border)] bg-[var(--scms-surface-alt)] p-0.5">
-            <button
-              type="button"
-              onClick={() => setSubTab('rooms')}
-              className={`inline-flex items-center gap-1.5 rounded-[var(--scms-radius-btn)] px-3 py-1.5 text-xs transition-colors ${
-                subTab === 'rooms'
-                  ? 'bg-[var(--scms-accent)] font-bold text-[var(--scms-accent-ink)]'
-                  : 'font-medium text-[var(--scms-text-secondary)] hover:text-[var(--scms-text)]'
-              }`}
-            >
-              <DoorOpen className="h-3.5 w-3.5" />
-              Phòng tập ({rooms.length})
-            </button>
-            <button
-              type="button"
-              onClick={() => setSubTab('sports')}
-              className={`inline-flex items-center gap-1.5 rounded-[var(--scms-radius-btn)] px-3 py-1.5 text-xs transition-colors ${
-                subTab === 'sports'
-                  ? 'bg-[var(--scms-accent)] font-bold text-[var(--scms-accent-ink)]'
-                  : 'font-medium text-[var(--scms-text-secondary)] hover:text-[var(--scms-text)]'
-              }`}
-            >
-              <Dumbbell className="h-3.5 w-3.5" />
-              Bộ môn tại cơ sở ({offeredSports.length})
-            </button>
-          </div>
+          <StatusBadge label={`${offeredSports.length} bộ môn`} tone="lime" dot={false} />
 
           <Button
             variant="secondary"

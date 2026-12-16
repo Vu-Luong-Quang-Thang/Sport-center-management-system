@@ -15,12 +15,23 @@ import { getErrorMessage } from './catalogFormatters';
 
 const ROOM_TYPE_OPTIONS = [
   { value: 'general', label: 'Phòng tập chung' },
+  { value: 'studio', label: 'Phòng Studio' },
+  { value: 'pool', label: 'Hồ bơi' },
+  { value: 'court', label: 'Sân thi đấu' },
   { value: 'sport_specific', label: 'Phòng chuyên môn' },
-  { value: 'private', label: 'Phòng tập riêng 1-1' },
 ] as const;
 
+const ROOM_TYPE_LABEL_MAP: Record<string, string> = {
+  general: 'Phòng tập chung',
+  studio: 'Phòng Studio',
+  pool: 'Hồ bơi',
+  court: 'Sân thi đấu',
+  sport_specific: 'Phòng chuyên môn',
+  private: 'Phòng tập riêng 1-1',
+};
+
 function getRoomTypeLabel(roomType: string): string {
-  return ROOM_TYPE_OPTIONS.find((opt) => opt.value === roomType)?.label ?? roomType;
+  return ROOM_TYPE_LABEL_MAP[roomType.trim().toLowerCase()] ?? roomType;
 }
 
 interface RoomsSectionProps {
