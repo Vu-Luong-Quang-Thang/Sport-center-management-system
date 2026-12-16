@@ -583,35 +583,84 @@ export function CoachSpecializationsSection({
                       />
                     </div>
 
-                    {isManager ? (
+                    {isManager && (facilities.length > 1 || !assignment?.facilityId) ? (
                       <div className="mt-3 flex flex-wrap items-center gap-2">
-                        <select
-                          value={draftFacilityId}
-                          onChange={(e) => setDraftFacilityId(e.target.value)}
-                          disabled={!selectedCoach.isActive || savingFacility}
-                          aria-label="Chọn cơ sở trực thuộc của huấn luyện viên"
-                          className="scms-select min-w-[220px] flex-1"
-                        >
-                          <option value="">-- Chọn cơ sở trực thuộc --</option>
-                          {facilities.map((f) => (
-                            <option key={f.id} value={f.id}>
-                              {f.name}
-                            </option>
-                          ))}
-                        </select>
+                        {facilities.length > 1 ? (
+                          <select
+                            value={draftFacilityId}
+                            onChange={(e) => setDraftFacilityId(e.target.value)}
+                            disabled={!selectedCoach.isActive || savingFacility}
+                            aria-label="Chọn cơ sở trực thuộc của huấn luyện viên"
+                            className="scms-select min-w-[220px] flex-1"
+                          >
+                            <option value="">-- Chọn cơ sở trực thuộc --</option>
+                            {facilities.map((f) => (
+                              <option key={f.id} value={f.id}>
+                                {f.name}
+                              </option>
+                            ))}
+                          </select>
+                        ) : null}
                         <Button
                           variant="primary"
                           size="sm"
                           disabled={
                             !selectedCoach.isActive ||
-                            !draftFacilityId ||
-                            draftFacilityId === (assignment?.facilityId ?? '')
+                            (facilities.length > 1
+                              ? !draftFacilityId || draftFacilityId === (assignment?.facilityId ?? '')
+                              : facilities.length === 0)
                           }
                           loading={savingFacility}
-                          onClick={() => void handleSaveFacility()}
+                          onClick={() => {
+                            if (facilities.length === 1 && !assignment?.facilityId) {
+                              const onlyFacilityId = facilities[0].id;
+                              setDraftFacilityId(onlyFacilityId);
+                              void (async () => {
+                                if (!selectedCoachId || !isCoachLoaded) return;
+                                setSavingFacility(true);
+                                setFeedback(null);
+                                try {
+                                  const updated = await catalogApi.assignCoachFacility(
+                                    selectedCoachId,
+                                    onlyFacilityId,
+                                  );
+                                  setCoaches((prev) =>
+                                    prev.map((c) =>
+                                      c.coachId === updated.coachId
+                                        ? {
+                                            ...c,
+                                            facilityId: updated.facilityId,
+                                            facilityName: updated.facilityName,
+                                          }
+                                        : c,
+                                    ),
+                                  );
+                                  setFeedback({
+                                    variant: 'success',
+                                    message: `Đã gán HLV ${selectedCoach.fullName} trực thuộc ${updated.facilityName ?? 'cơ sở'}.`,
+                                  });
+                                  await loadCoachAssignment(selectedCoachId);
+                                } catch (error) {
+                                  setFeedback({
+                                    variant: 'error',
+                                    message: getErrorMessage(
+                                      error,
+                                      'Không thể gán cơ sở trực thuộc cho huấn luyện viên.',
+                                    ),
+                                  });
+                                } finally {
+                                  setSavingFacility(false);
+                                }
+                              })();
+                              return;
+                            }
+                            void handleSaveFacility();
+                          }}
                           leftIcon={<Save className="h-3.5 w-3.5" />}
                         >
-                          Lưu cơ sở
+                          {facilities.length === 1 && !assignment?.facilityId
+                            ? `Gán vào ${facilities[0].name}`
+                            : 'Lưu cơ sở'}
                         </Button>
                       </div>
                     ) : null}

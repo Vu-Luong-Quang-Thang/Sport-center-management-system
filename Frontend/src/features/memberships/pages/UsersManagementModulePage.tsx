@@ -595,13 +595,17 @@ export function UsersManagementModulePage() {
               <label htmlFor="staff-gender" className="scms-label">
                 Giới tính
               </label>
-              <input
+              <select
                 id="staff-gender"
                 name="gender"
-                maxLength={20}
-                placeholder="Nam / Nữ / Khác"
-                className="scms-input"
-              />
+                defaultValue=""
+                className="scms-select"
+              >
+                <option value="">Chưa chọn</option>
+                <option value="Nam">Nam</option>
+                <option value="Nữ">Nữ</option>
+                <option value="Khác">Khác</option>
+              </select>
             </div>
           </div>
 
@@ -733,13 +737,21 @@ export function UsersManagementModulePage() {
                 <label htmlFor="edit-gender" className="scms-label">
                   Giới tính
                 </label>
-                <input
+                <select
                   id="edit-gender"
                   name="gender"
-                  maxLength={30}
                   defaultValue={selectedUser.gender ?? ''}
-                  className="scms-input"
-                />
+                  className="scms-select"
+                >
+                  <option value="">Chưa chọn</option>
+                  {selectedUser.gender &&
+                  !['Nam', 'Nữ', 'Khác'].includes(selectedUser.gender) ? (
+                    <option value={selectedUser.gender}>{selectedUser.gender}</option>
+                  ) : null}
+                  <option value="Nam">Nam</option>
+                  <option value="Nữ">Nữ</option>
+                  <option value="Khác">Khác</option>
+                </select>
               </div>
 
               <div className="space-y-1.5">

@@ -2159,12 +2159,20 @@ export function MembershipsModulePage() {
                   <label htmlFor="prof-gender" className="scms-label">
                     Giới tính
                   </label>
-                  <input
+                  <select
                     id="prof-gender"
                     name="gender"
                     defaultValue={profile.gender ?? ''}
-                    className="scms-input"
-                  />
+                    className="scms-select"
+                  >
+                    <option value="">Chưa chọn</option>
+                    {profile.gender && !['Nam', 'Nữ', 'Khác'].includes(profile.gender) ? (
+                      <option value={profile.gender}>{profile.gender}</option>
+                    ) : null}
+                    <option value="Nam">Nam</option>
+                    <option value="Nữ">Nữ</option>
+                    <option value="Khác">Khác</option>
+                  </select>
                 </div>
 
                 <div className="space-y-1.5">

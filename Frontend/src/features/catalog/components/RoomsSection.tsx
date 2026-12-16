@@ -206,18 +206,22 @@ export function RoomsSection({ isManager, onDataChanged }: RoomsSectionProps) {
         subtitle="Quản lý sức chứa tối đa của từng phòng tập (sĩ số lớp không vượt sức chứa phòng) và các bộ môn đặc thù được phép giảng dạy."
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <select
-              aria-label="Chọn cơ sở"
-              value={selectedFacilityId}
-              onChange={(e) => setSelectedFacilityId(e.target.value)}
-              className="scms-select w-auto min-w-[200px]"
-            >
-              {facilities.map((f) => (
-                <option key={f.id} value={f.id}>
-                  {f.name}
-                </option>
-              ))}
-            </select>
+            {facilities.length > 1 ? (
+              <select
+                aria-label="Chọn cơ sở"
+                value={selectedFacilityId}
+                onChange={(e) => setSelectedFacilityId(e.target.value)}
+                className="scms-select w-auto min-w-[200px]"
+              >
+                {facilities.map((f) => (
+                  <option key={f.id} value={f.id}>
+                    {f.name}
+                  </option>
+                ))}
+              </select>
+            ) : facilities[0] ? (
+              <StatusBadge label={facilities[0].name} tone="slate" dot={false} />
+            ) : null}
             <Button
               variant="secondary"
               size="sm"
