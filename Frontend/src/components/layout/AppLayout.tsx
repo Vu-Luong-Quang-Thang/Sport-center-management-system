@@ -280,7 +280,13 @@ export function AppLayout() {
               SMARTGYM
             </p>
             <p className="truncate text-[10px] font-bold tracking-widest text-[var(--scms-accent-text)] uppercase">
-              QUẢN TRỊ SMARTGYM
+              {role === USER_ROLES.CENTER_MANAGER
+                ? 'QUẢN TRỊ SMARTGYM'
+                : role === USER_ROLES.RECEPTIONIST
+                  ? 'QUẦY LỄ TÂN'
+                  : role === USER_ROLES.COACH
+                    ? 'CỔNG HUẤN LUYỆN VIÊN'
+                    : 'SMARTGYM SCMS'}
             </p>
           </div>
         </Link>
