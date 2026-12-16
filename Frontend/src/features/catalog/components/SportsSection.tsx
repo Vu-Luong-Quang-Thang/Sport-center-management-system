@@ -500,37 +500,6 @@ export function SportsSection({ isManager, isMember = false, onDataChanged }: Sp
             </p>
           </div>
 
-          <div className="space-y-2.5 rounded-[var(--scms-radius-card)] border border-[var(--scms-border)] bg-[var(--scms-surface-alt)] p-3.5">
-            <p className="text-xs font-bold text-[var(--scms-text)]">Phân loại lớp học đặc thù</p>
-            <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-[var(--scms-text-secondary)]">
-              <input
-                type="checkbox"
-                checked={form.requiresPrivateClass || form.supportsPrivateClass}
-                disabled={form.requiresPrivateClass}
-                onChange={(e) =>
-                  setForm((prev) => ({ ...prev, supportsPrivateClass: e.target.checked }))
-                }
-                className="h-4 w-4 rounded accent-[var(--scms-accent-hover)]"
-              />
-              Hỗ trợ mở lớp riêng 1-1 / nhóm nhỏ (private class)
-            </label>
-            <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-[var(--scms-text-secondary)]">
-              <input
-                type="checkbox"
-                checked={form.requiresPrivateClass}
-                onChange={(e) =>
-                  setForm((prev) => ({
-                    ...prev,
-                    requiresPrivateClass: e.target.checked,
-                    supportsPrivateClass: e.target.checked ? true : prev.supportsPrivateClass,
-                  }))
-                }
-                className="h-4 w-4 rounded accent-[var(--scms-accent-hover)]"
-              />
-              Bộ môn đặc thù bắt buộc lớp riêng (không cho mở lớp nhóm đông)
-            </label>
-          </div>
-
           {editingSport ? (
             <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-[var(--scms-text-secondary)]">
               <input
